@@ -6,14 +6,19 @@
  * and the selection are taken when the button is pressed, so a refresh under an open dialog does not change what it
  * acts on. An action with `RenderModal` opens it in a modal, with `items` (the ticked rows, none for „all matching”)
  * and `selection`; one with `callback` is called with the rows.
+ *
+ * With `menu` (a phone-width window) the buttons become the items of one overflow ⋮ menu named `menuLabel`, followed by
+ * the `extra` items (`{ title, onClick, disabled }`); each item does exactly what its button does, and the modal stays
+ * outside the menu, so it survives the menu closing.
  */
 import { useState } from '@wordpress/element';
-import { Button, Modal } from '@wordpress/components';
+import { Button, DropdownMenu, MenuGroup, MenuItem, Modal } from '@wordpress/components';
+import { moreVertical } from '@wordpress/icons';
 
-export default function BulkSlot( { actions, rows, selectionOf, total = 0 } ) {
+export default function BulkSlot( { actions, rows, selectionOf, total = 0, menu = false, menuLabel = '', extra = [] } ) {
 	const [ opened, setOpened ] = useState( null );
 	const bulk = actions.filter( ( action ) => action.supportsBulk );
-	if ( bulk.length === 0 ) {
+	if ( bulk.length === 0 && ! menu ) {
 		return null;
 	}
 	const itemsOf = ( action ) =>
@@ -31,6 +36,55 @@ export default function BulkSlot( { actions, rows, selectionOf, total = 0 } ) {
 	// The label never changes with the state (nothing ticked, filtered, ticked): the action bar's count prefix says
 	// what the button acts on.
 	const labelOf = ( action ) => ( typeof action.label === 'function' ? action.label( rows ) : action.label );
+	const modal = opened && (
+		<Modal
+			title={ opened.action.modalHeader || opened.action.label }
+			onRequestClose={ close }
+			focusOnMount="firstContentElement"
+		>
+			<opened.action.RenderModal items={ opened.items } selection={ opened.selection } closeModal={ close } />
+		</Modal>
+	);
+	const disabledOf = ( action ) => itemsOf( action ).length === 0 && ( rows.length > 0 || total === 0 );
+	if ( menu ) {
+		return (
+			<>
+				<DropdownMenu icon={ moreVertical } label={ menuLabel } toggleProps={ { size: 'compact' } }>
+					{ ( { onClose } ) => (
+						<MenuGroup>
+							{ bulk.map( ( action ) => (
+								<MenuItem
+									key={ action.id }
+									disabled={ disabledOf( action ) }
+									accessibleWhenDisabled
+									onClick={ () => {
+										onClose();
+										press( action );
+									} }
+								>
+									{ labelOf( action ) }
+								</MenuItem>
+							) ) }
+							{ extra.map( ( item ) => (
+								<MenuItem
+									key={ item.title }
+									disabled={ item.disabled }
+									accessibleWhenDisabled
+									onClick={ () => {
+										onClose();
+										item.onClick();
+									} }
+								>
+									{ item.title }
+								</MenuItem>
+							) ) }
+						</MenuGroup>
+					) }
+				</DropdownMenu>
+				{ modal }
+			</>
+		);
+	}
 	return (
 		<>
 			{ bulk.map( ( action ) => (
@@ -39,21 +93,13 @@ export default function BulkSlot( { actions, rows, selectionOf, total = 0 } ) {
 					variant="secondary"
 					size="compact"
 					onClick={ () => press( action ) }
-					disabled={ itemsOf( action ).length === 0 && ( rows.length > 0 || total === 0 ) }
+					disabled={ disabledOf( action ) }
 					accessibleWhenDisabled
 				>
 					{ labelOf( action ) }
 				</Button>
 			) ) }
-			{ opened && (
-				<Modal
-					title={ opened.action.modalHeader || opened.action.label }
-					onRequestClose={ close }
-					focusOnMount="firstContentElement"
-				>
-					<opened.action.RenderModal items={ opened.items } selection={ opened.selection } closeModal={ close } />
-				</Modal>
-			) }
+			{ modal }
 		</>
 	);
 }

@@ -41,6 +41,7 @@ import DetailPanel from './DetailPanel';
 import { manualMailAction } from '../mail/bulk';
 import { GRIDACTION } from '../mail/texts';
 import { GRID, PANEL, SUM } from './texts';
+import useNarrow from './phone';
 
 /**
  * The default order: Kód ascending, when the view lists Kód (the ordering time, then the code); a view without
@@ -97,6 +98,8 @@ export default function Page( { config } ) {
 	const [ open, setOpen ] = useState( null );
 	const openRef = useRef( null );
 	openRef.current = open;
+	// At phone width the toolbar's actions are the items of one „Műveletek” menu (`phone.js`).
+	const narrowWindow = useNarrow();
 	const v = view._tab === tab.key ? view : freshView( tab, view.perPage );
 	const sort = v.sort ? v.sort.field : null;
 	const desc = v.sort ? v.sort.direction === 'desc' : false;
@@ -607,8 +610,11 @@ export default function Page( { config } ) {
 								rows={ selectedRows }
 								selectionOf={ ( items ) => selectionBody( items, tab, narrow ) }
 								total={ data.total }
+								menu={ narrowWindow }
+								menuLabel={ GRID.toolbar }
+								extra={ [ { title: GRID.copy, onClick: copy, disabled: ! loading && ! data.total } ] }
 							/>
-							{ narrowed && selectedRows.length === 0 ? <Tooltip text={ GRID.followsFilter }>{ copyButton }</Tooltip> : copyButton }
+							{ narrowWindow ? null : narrowed && selectedRows.length === 0 ? <Tooltip text={ GRID.followsFilter }>{ copyButton }</Tooltip> : copyButton }
 						</div>
 					</div>
 					<DataViews.Layout />

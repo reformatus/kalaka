@@ -18,14 +18,27 @@ jest.mock( '../../src/Admin/app/grid/api', () => ( {
 jest.mock( '@wordpress/components', () => {
 	const { createElement: h } = require( 'react' );
 	const Button = ( { children, label } ) => h( 'button', null, children || label );
+	// The menu stand-in: a toggle named by `label`; its items show only while it is open.
+	const DropdownMenu = ( { label, children } ) => {
+		const [ open, setOpen ] = require( 'react' ).useState( false );
+		return h(
+			'div',
+			{ className: 'menu' },
+			h( 'button', { className: 'toggle', 'aria-label': label, onClick: () => setOpen( ! open ) } ),
+			open && children( { onClose: () => setOpen( false ) } )
+		);
+	};
 	return {
 		Button,
+		DropdownMenu,
+		MenuGroup: ( { children } ) => h( 'div', null, children ),
+		MenuItem: ( { children, onClick } ) => h( 'button', { className: 'item', onClick }, children ),
 		SelectControl: () => null,
 		SnackbarList: () => null,
 		Tooltip: ( { children } ) => children,
 	};
 } );
-jest.mock( '@wordpress/icons', () => ( { update: null } ) );
+jest.mock( '@wordpress/icons', () => ( { update: null, moreVertical: null } ) );
 jest.mock( '@wordpress/dataviews/wp', () => {
 	const { createElement: h } = require( 'react' );
 	const DataViews = ( props ) => {
@@ -41,7 +54,9 @@ jest.mock( '@wordpress/dataviews/wp', () => {
 	return { DataViews };
 } );
 // The bulk action's dialog is the mail module's (its own test); here it is only offered.
-jest.mock( '../../src/Admin/app/mail/bulk', () => ( { manualMailAction: () => ( { id: 'mail' } ) } ) );
+jest.mock( '../../src/Admin/app/mail/bulk', () => ( {
+	manualMailAction: () => ( { id: 'mail', label: 'Levél küldése', supportsBulk: true, callback: () => globalThis.mailSent() } ),
+} ) );
 jest.mock( '../../src/Admin/app/grid/Tabs', () => ( { __esModule: true, default: () => null, tabUrl: () => '' } ) );
 // The sum row shows the column menu in place; the menu is one button that ticks the member „x”.
 jest.mock( '../../src/Admin/app/grid/SumRow', () => ( {
@@ -84,8 +99,13 @@ const config = {
 let root;
 let host;
 const flush = () => act( async () => {} );
+const matchMedia = ( matches ) => {
+	window.matchMedia = ( query ) => ( { matches, media: query, addEventListener: () => {}, removeEventListener: () => {} } );
+};
 
 beforeEach( () => {
+	globalThis.mailSent = jest.fn();
+	delete window.matchMedia;
 	api.fetchPage.mockReset().mockResolvedValue( { rows: [ { key: 'K1', values: { state: 'a' } } ], total: 1 } );
 	api.fetchSums.mockReset().mockResolvedValue( { state: { members: [] } } );
 	host = document.createElement( 'div' );
@@ -175,5 +195,45 @@ describe( 'the action bar\'s count prefix', () => {
 		await act( async () => globalThis.lastDataViews.onChangeSelection( [ 'K1' ] ) );
 		const after = Array.from( host.querySelectorAll( '.kg-bulkbar-actions button' ) ).map( ( b ) => b.textContent );
 		expect( after ).toEqual( before );
+	} );
+} );
+
+describe( 'the toolbar at the phone breakpoint', () => {
+	const load = async () => {
+		await act( async () => root.render( createElement( Page, { config } ) ) );
+		await flush();
+	};
+	const toolbar = () => host.querySelector( '.kg-bulkbar-actions' );
+	const texts = ( selector ) => [ ...toolbar().querySelectorAll( selector ) ].map( ( b ) => b.textContent );
+
+	test( 'wide: the two buttons, no menu', async () => {
+		matchMedia( false );
+		await load();
+		expect( texts( 'button' ) ).toEqual( [ 'Levél küldése', 'Táblázat másolása' ] );
+		expect( toolbar().querySelector( '.menu' ) ).toBeNull();
+	} );
+
+	test( 'narrow: one „Műveletek” menu with the two items, the mail one doing what its button does', async () => {
+		matchMedia( true );
+		await load();
+		expect( texts( 'button' ) ).toEqual( [ '' ] );
+		expect( toolbar().querySelector( '.toggle' ).getAttribute( 'aria-label' ) ).toBe( 'Műveletek' );
+		await act( async () => toolbar().querySelector( '.toggle' ).click() );
+		expect( texts( '.item' ) ).toEqual( [ 'Levél küldése', 'Táblázat másolása' ] );
+		await act( async () => toolbar().querySelectorAll( '.item' )[ 0 ].click() );
+		expect( globalThis.mailSent ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	test( 'narrow: the copy item copies the table', async () => {
+		matchMedia( true );
+		api.fetchAll.mockReset().mockResolvedValue( [ { key: 'K1', values: { state: 'a' } } ] );
+		const write = jest.fn().mockReturnValue( true );
+		document.execCommand = write;
+		await load();
+		await act( async () => toolbar().querySelector( '.toggle' ).click() );
+		await act( async () => toolbar().querySelectorAll( '.item' )[ 1 ].click() );
+		await flush();
+		expect( api.fetchAll ).toHaveBeenCalledTimes( 1 );
+		expect( write ).toHaveBeenCalledTimes( 1 );
 	} );
 } );
