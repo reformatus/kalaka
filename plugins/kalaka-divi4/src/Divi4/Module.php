@@ -283,7 +283,7 @@ final class Module extends AbstractModule
         return has_block('kalaka/status', $content) || str_contains($content, '[kalaka_status');
     }
 
-    /** Whether the active theme is Divi, at a known version (the adapter's own rule). */
+    /** Whether the active theme is Divi 4 or Divi 5 (the adapter's own rule). */
     private function isDivi(): bool
     {
         return $this->adapter->applies(get_template());

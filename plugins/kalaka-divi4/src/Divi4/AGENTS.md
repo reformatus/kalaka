@@ -20,9 +20,9 @@ Divi4 is the Divi theme adapter for Divi 4 and Divi 5: one extension plugin,
 - The adapter returns data only (classes per element role, the `p` wrapper,
   Divi's form red, the card return page's `ContentFrame` case and body classes, all from core's closed lists); it
   never returns HTML and never changes or filters core's markup.
-- It applies only when the active theme's template is `Divi` at a known
-  version (the theme's `Version` header), Divi 4 or Divi 5; an unknown version
-  does not apply. Anything that differs by major (the asset hooks, the choice
+- It applies only when the active theme's template is `Divi` at major
+  version 4 or 5 (the first number of the theme's `Version` header); an unknown
+  version or another major does not apply. Anything that differs by major (the asset hooks, the choice
   wrapper's class and spacing) is switched on the version inside this plugin.
 - Labels stay visible and radio buttons and checkboxes stay the browser's
   own: no Divi class that hides them (`et_pb_contact_form_label`, Divi's drawn

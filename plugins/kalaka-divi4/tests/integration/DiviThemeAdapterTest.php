@@ -38,6 +38,13 @@ final class DiviThemeAdapterTest extends WP_UnitTestCase
         self::assertTrue(self::divi('4.0')->applies('Divi'));
         self::assertTrue(self::divi('5.1')->applies('Divi'));
         self::assertFalse(self::divi('')->applies('Divi'));
+        // Only the majors this adapter knows: Divi 3 and a future Divi 6 get no adaptation.
+        self::assertFalse(self::divi('3.29.3')->applies('Divi'));
+        self::assertFalse(self::divi('6.0.0')->applies('Divi'));
+        self::assertNull(self::divi('6.0.0')->adapt(new ThemeAdapterInput('Divi', 'Divi')));
+        self::assertFalse(self::divi('6.0.0')->isDivi5('Divi'));
+        self::assertFalse(self::divi('3.29.3')->isDivi5('Divi'));
+        self::assertFalse(self::divi('6.0.0-beta.1')->applies('Divi'));
         self::assertFalse(self::divi('5.1')->applies('twentytwentyfive'));
     }
 

@@ -71,15 +71,30 @@ final class DiviThemeAdapter implements ThemeAdapter
         );
     }
 
-    /** Whether the template is Divi at a known version (any major); an unknown version does not apply. */
+    /**
+     * Whether the template is Divi 4 or Divi 5 (the theme's `Version` header); an unknown version or another
+     * major does not apply, so a future major waits for its own check.
+     */
     public function applies(string $template): bool
     {
-        return $template === self::TEMPLATE && ($this->version)($template) !== '';
+        return $this->major($template) !== null;
     }
 
-    /** Whether the template is Divi at version 5 or later. */
+    /** Whether the template is Divi 5. */
     public function isDivi5(string $template): bool
     {
-        return $this->applies($template) && version_compare(($this->version)($template), '5', '>=');
+        return $this->major($template) === 5;
+    }
+
+    /** The Divi major the template runs, 4 or 5; null for another theme, an unknown version or another major. */
+    private function major(string $template): ?int
+    {
+        if ($template !== self::TEMPLATE) {
+            return null;
+        }
+        // The version's first number: a pre-release such as `6.0.0-beta.1` is still major 6.
+        $major = (int) preg_replace('/\D.*\z/s', '', ($this->version)($template));
+
+        return in_array($major, [4, 5], true) ? $major : null;
     }
 }
