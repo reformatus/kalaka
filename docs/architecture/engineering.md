@@ -132,11 +132,11 @@ title: Engineering
   ([Modules](modules-and-extensions.md#the-extension-surface)). Core keeps
   producing the markup; the adapter supplies classes, a wrapper choice and
   the error colour, and maps the base's `--kalaka-…` properties and classes
-  onto the theme's look in its own stylesheet. The first is for **Divi 4**, which both organizations
-  run ([Extensions in view](modules-and-extensions.md#extensions-in-view)).
+  onto the theme's look in its own stylesheet. The first is for **Divi 4 and Divi 5**, which the
+  two organizations run ([Extensions in view](modules-and-extensions.md#extensions-in-view)).
   It keeps visible labels and the browser's own radio buttons and
-  checkboxes, which Divi's own form hides from the keyboard. Divi 5 and other
-  themes come later.
+  checkboxes, which Divi's own form hides from the keyboard. Other themes come
+  later.
 - **WordPress primitives are preferred** wherever they fit: `WP_Error`, Site
   Health, the `Requires Plugins` header, the privacy export and erase tools,
   post passwords.

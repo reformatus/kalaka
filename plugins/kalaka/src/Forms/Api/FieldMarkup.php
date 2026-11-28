@@ -30,11 +30,12 @@ final class FieldMarkup
 
     /**
      * The wrapper's attributes: the block's own (`wp-block-kalaka-…`, and what the block supports add),
-     * `kalaka-field`, the adapter's field classes and `data-kalaka-field`.
+     * `kalaka-field`, the adapter's field classes and `data-kalaka-field`. A field whose controls are the
+     * browser's own radio buttons or checkboxes passes `$choice`, for the adapter's `choice_field` classes.
      */
-    public static function wrapperAttributes(string $key): string
+    public static function wrapperAttributes(string $key, bool $choice = false): string
     {
-        return EngineFieldMarkup::wrapperAttributes($key);
+        return EngineFieldMarkup::wrapperAttributes($key, $choice);
     }
 
     /** ` class="…"` for an element of the role, with our own class first, or nothing when it has none. */

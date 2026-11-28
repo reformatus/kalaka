@@ -15,6 +15,13 @@ enum ElementRole: string
     case Form = 'form';
     /** The wrapper of one field (`div`, or `p` when the adapter chooses it for a single-control field). */
     case Field = 'field';
+    /**
+     * The wrapper of a field whose controls are the browser's own radio buttons or checkboxes (a choice, a
+     * consent, a scale), when the theme styles a `field` wrapper in a way that hides them. An adapter that names
+     * it gives those wrappers its classes instead of `field`'s (an empty list included); one that does not
+     * leaves them with `field`'s. [UNAPPROVED N1320]
+     */
+    case ChoiceField = 'choice_field';
     /** A field's title: the `label` of a single control, the `legend` of a choice, the `label` of a consent. */
     case Label = 'label';
     /** A text-like control: `input` (text, email, tel, date) or `textarea`. */

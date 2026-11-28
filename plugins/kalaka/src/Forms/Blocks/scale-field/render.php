@@ -23,7 +23,7 @@ $kalakaRange = ScaleFieldType::range($attributes);
 $kalakaPoints = $kalakaRange === null ? [] : range($kalakaRange[0], $kalakaRange[1]);
 // phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- FieldMarkup escapes what it builds
 ?>
-<div <?php echo FieldMarkup::wrapperAttributes($kalakaKey); ?>>
+<div <?php echo FieldMarkup::wrapperAttributes($kalakaKey, true); ?>>
     <fieldset<?php echo FieldMarkup::classAttribute(ElementRole::ChoiceGroup); ?>>
         <legend<?php echo FieldMarkup::classAttribute(ElementRole::Label); ?>><?php
             echo FieldMarkup::title(FieldMarkup::text($attributes, 'label')),

@@ -78,12 +78,17 @@ final class FieldMarkup
 
     /**
      * The wrapper's attributes: the block's own (`wp-block-kalaka-…`, and what the block supports add),
-     * `kalaka-field`, the adapter's field classes and `data-kalaka-field`.
+     * `kalaka-field`, the adapter's field classes and `data-kalaka-field`. A field whose controls are the
+     * browser's own radio buttons or checkboxes passes `$choice`: it gets the adapter's `choice_field` classes
+     * when the adapter names that role, else its `field` classes.
      */
-    public static function wrapperAttributes(string $key): string
+    public static function wrapperAttributes(string $key, bool $choice = false): string
     {
+        $adaptation = ThemeAdapters::current();
+        $role = $choice && $adaptation->names(ElementRole::ChoiceField) ? ElementRole::ChoiceField : ElementRole::Field;
+
         return get_block_wrapper_attributes([
-            'class' => implode(' ', ['kalaka-field', ...ThemeAdapters::current()->classes(ElementRole::Field)]),
+            'class' => implode(' ', ['kalaka-field', ...$adaptation->classes($role)]),
             'data-kalaka-field' => $key,
         ]);
     }

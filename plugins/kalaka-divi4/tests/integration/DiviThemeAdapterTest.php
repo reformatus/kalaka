@@ -12,7 +12,7 @@ use Kalaka\Forms\Api\FieldWrapper;
 use Kalaka\Forms\Api\ThemeAdapterInput;
 use WP_UnitTestCase;
 
-/** The Divi 4 adapter: it applies only to Divi 4 (also under a child theme), with Divi's contact-form look. */
+/** The Divi adapter: it applies to Divi 4 and Divi 5 (also under a child theme), with Divi's contact-form look. */
 final class DiviThemeAdapterTest extends WP_UnitTestCase
 {
     /** An adapter that sees the given Divi version. */
@@ -21,31 +21,75 @@ final class DiviThemeAdapterTest extends WP_UnitTestCase
         return new DiviThemeAdapter(static fn (string $template): string => $version);
     }
 
-    public function testItAppliesOnlyToDivi4(): void
+    public function testItAppliesOnlyToDivi(): void
     {
         self::assertNull(self::divi('4.27.4')->adapt(new ThemeAdapterInput('twentytwentyfive', 'twentytwentyfive')));
         self::assertNotNull(self::divi('4.27.4')->adapt(new ThemeAdapterInput('Divi', 'Divi')));
         self::assertNotNull(self::divi('4.27.4')->adapt(new ThemeAdapterInput('divi-child', 'Divi')));
     }
 
-    public function testDivi5AndAnUnknownVersionGetNoAdaptation(): void
+    public function testDivi5AppliesAndAnUnknownVersionGetsNoAdaptation(): void
     {
         $input = new ThemeAdapterInput('Divi', 'Divi');
 
-        self::assertNull(self::divi('5.0.0')->adapt($input));
-        self::assertNull(self::divi('5.0.0-public-beta.1')->adapt($input));
+        self::assertNotNull(self::divi('5.19.1')->adapt($input));
+        self::assertNotNull(self::divi('5.0.0-public-beta.1')->adapt($input));
         self::assertNull(self::divi('')->adapt($input));
         self::assertTrue(self::divi('4.0')->applies('Divi'));
-        self::assertFalse(self::divi('5.1')->applies('Divi'));
+        self::assertTrue(self::divi('5.1')->applies('Divi'));
+        self::assertFalse(self::divi('')->applies('Divi'));
+        self::assertFalse(self::divi('5.1')->applies('twentytwentyfive'));
+    }
+
+    public function testTheMajorIsTheVersionsFirstNumber(): void
+    {
+        self::assertFalse(self::divi('4.27.9')->isDivi5('Divi'));
+        self::assertFalse(self::divi('')->isDivi5('Divi'));
+        self::assertTrue(self::divi('5.19.1')->isDivi5('Divi'));
+        self::assertTrue(self::divi('5.0.0-public-beta.1')->isDivi5('Divi'));
+        self::assertFalse(self::divi('5.19.1')->isDivi5('twentytwentyfive'));
+    }
+
+    public function testDivi4NamesNoChoiceFieldRoleAndDivi5NamesItWithoutDivisFieldClass(): void
+    {
+        $input = new ThemeAdapterInput('Divi', 'Divi');
+        $divi4 = self::divi('4.27.9')->adapt($input);
+        $divi5 = self::divi('5.19.1')->adapt($input);
+
+        self::assertNotNull($divi4);
+        self::assertNotNull($divi5);
+        // Divi 4: unchanged, the choice wrappers keep the `field` classes.
+        self::assertFalse($divi4->names(ElementRole::ChoiceField));
+        self::assertSame([], $divi4->classes(ElementRole::ChoiceField));
+        // Divi 5 hides radio buttons and checkboxes inside `.et_pb_contact_field`: the wrapper does not carry it.
+        self::assertTrue($divi5->names(ElementRole::ChoiceField));
+        self::assertNotContains('et_pb_contact_field', $divi5->classes(ElementRole::ChoiceField));
+        self::assertSame(['et_pb_contact_field'], $divi5->classes(ElementRole::Field));
+        // The rest is the same under both majors.
+        foreach (['form', 'field', 'text_control', 'submit_button', 'page_body'] as $role) {
+            self::assertSame(
+                $divi4->classes(ElementRole::from($role)),
+                $divi5->classes(ElementRole::from($role)),
+                $role
+            );
+        }
+        self::assertSame($divi4->wrapper, $divi5->wrapper);
+        self::assertSame($divi4->errorColour, $divi5->errorColour);
+        self::assertSame($divi4->frame, $divi5->frame);
+        self::assertSame($divi4->pageBodyOff(), $divi5->pageBodyOff());
     }
 
     public function testTheVersionIsTheInstalledThemesByDefault(): void
     {
         $adapter = new DiviThemeAdapter();
 
-        // No Divi in the test environment: its version is unknown, so the adapter does not apply.
-        self::assertFalse($adapter->applies('Divi'));
+        // The default reads WordPress's theme header: no theme by that directory, no version, no application
+        // (a wp-env with Divi mapped in has one; the theme's directory here is not `Divi`).
         self::assertFalse($adapter->applies('twentytwentyfive'));
+        self::assertSame(
+            wp_get_theme('Divi')->exists() && (string) wp_get_theme('Divi')->get('Version') !== '',
+            $adapter->applies('Divi')
+        );
     }
 
     public function testDivisContactFormClassesThePWrapperAndDivisRed(): void
@@ -73,18 +117,18 @@ final class DiviThemeAdapterTest extends WP_UnitTestCase
         self::assertFalse(Module::holdsForm('<!-- wp:paragraph --><p>kalaka_form</p><!-- /wp:paragraph -->'));
     }
 
-    public function testDivisFormStylesAreAskedForOnlyWhereAFormIsAndOnlyUnderDivi4(): void
+    public function testDivisFormStylesAreAskedForOnlyWhereAFormIsAndOnlyUnderTheirOwnMajor(): void
     {
-        $module = new Module();
         $form = '[kalaka_form id="8"]';
 
-        self::assertSame([], $module->requiredAssets([], $form), 'not Divi');
+        self::assertSame([], (new Module(self::divi('5.19.1')))->requiredAssets([], $form), 'not Divi');
 
         $template = static fn (): string => 'Divi';
         add_filter('template', $template);
         try {
-            // Divi is not installed here, so its version is unknown: not Divi 4.
-            self::assertSame([], $module->requiredAssets([], $form), 'no Divi 4');
+            // An unknown version (no version header): neither Divi 4 nor Divi 5.
+            $unknown = new Module(self::divi(''));
+            self::assertSame([], $unknown->requiredAssets([], $form), 'no Divi 4');
 
             $divi4 = new Module(self::divi('4.27.4'));
             self::assertSame(['et_pb_contact_form'], $divi4->requiredAssets([], $form));
@@ -93,10 +137,59 @@ final class DiviThemeAdapterTest extends WP_UnitTestCase
             // The status block's card payment button wears the form's button class.
             self::assertSame(['et_pb_contact_form'], $divi4->requiredAssets([], '[kalaka_status]'));
             self::assertSame(['et_pb_contact_form'], $divi4->requiredAssets([], '<!-- wp:kalaka/status /-->'));
-            self::assertSame([], (new Module(self::divi('5.0.0')))->requiredAssets([], $form), 'Divi 5');
+            self::assertSame([], (new Module(self::divi('5.0.0')))->requiredAssets([], $form), 'Divi 5, Divi 4 filter');
+
+            $divi5 = new Module(self::divi('5.19.1'));
+            self::assertSame(['divi/contact-form'], $divi5->requiredAssetsDivi5([], $form));
+            self::assertSame(['divi/contact-form'], $divi5->requiredAssetsDivi5(['divi/contact-form'], $form));
+            self::assertSame(['divi/text', 'divi/contact-form'], $divi5->aboveTheFoldAssetsDivi5(['divi/text'], $form));
+            self::assertSame([], $divi5->requiredAssetsDivi5([], 'no form here'));
+            self::assertSame(['divi/contact-form'], $divi5->requiredAssetsDivi5([], '<!-- wp:kalaka/status /-->'));
+            self::assertSame([], $divi5->aboveTheFoldAssets([], $form), 'Divi 4 filter under Divi 5');
+            self::assertSame([], $divi4->requiredAssetsDivi5([], $form), 'Divi 5 filter under Divi 4');
+            self::assertSame([], $unknown->requiredAssetsDivi5([], $form), 'Divi 5 filter, unknown version');
         } finally {
             remove_filter('template', $template);
         }
+    }
+
+    public function testBothSetsOfFiltersAreHooked(): void
+    {
+        $module = new Module();
+        $module->boot();
+
+        self::assertNotFalse(has_filter('et_required_module_assets', [$module, 'requiredAssets']));
+        self::assertSame(11, has_filter('et_dynamic_assets_modules_atf', [$module, 'aboveTheFoldAssets']));
+        self::assertNotFalse(has_filter(
+            'divi_frontend_assets_dynamic_assets_required_module_assets',
+            [$module, 'requiredAssetsDivi5']
+        ));
+        self::assertSame(11, has_filter(
+            'divi_frontend_assets_dynamic_assets_modules_atf',
+            [$module, 'aboveTheFoldAssetsDivi5']
+        ));
+    }
+
+    public function testUnderDivi5APageWithAFormGetsTheChoiceWrappersSpacingNotDivi4s(): void
+    {
+        $post = self::factory()->post->create(['post_content' => '[kalaka_form id="8"]']);
+        $this->go_to((string) get_permalink($post));
+        $GLOBALS['wp_styles'] = null;
+        $template = static fn (): string => 'Divi';
+        add_filter('template', $template);
+        try {
+            (new Module(self::divi('5.19.1')))->enqueue();
+        } finally {
+            remove_filter('template', $template);
+        }
+
+        $css = implode('', (array) wp_styles()->get_data('kalaka-divi4', 'after'));
+        self::assertStringContainsString(
+            '.et_pb_contact_form div.kalaka-field:not(.et_pb_contact_field){padding:0;margin-bottom:22px}',
+            $css
+        );
+        self::assertStringNotContainsString('div.kalaka-field.et_pb_contact_field{', $css);
+        self::assertStringContainsString(Module::IPHONE_CONTROLS, $css);
     }
 
     public function testUnderDivi4APageWithAFormGetsTheBrowsersOwnCheckboxesAndRadiosBackOnAnIphone(): void
@@ -115,6 +208,8 @@ final class DiviThemeAdapterTest extends WP_UnitTestCase
 
         self::assertTrue(wp_style_is('kalaka-divi4', 'enqueued'));
         $css = implode('', (array) wp_styles()->get_data('kalaka-divi4', 'after'));
+        self::assertStringContainsString('div.kalaka-field.et_pb_contact_field{padding:0 0 0 3%', $css);
+        self::assertStringNotContainsString(':not(.et_pb_contact_field)', $css);
         self::assertStringContainsString(Module::IPHONE_CONTROLS, $css);
         self::assertStringContainsString('.et_pb_contact_form .kalaka-number__affix', $css);
         self::assertStringContainsString('--kalaka-number-affix-colour', $css);
@@ -213,7 +308,7 @@ final class DiviThemeAdapterTest extends WP_UnitTestCase
 
     public function testTheAboveTheFoldFilterNamesDivisFormStylesOnlyOnAFormOrStatusPageUnderDivi4(): void
     {
-        $module = new Module();
+        $module = new Module(self::divi(''));
         $module->boot();
         // After Divi's own callback (priority 10), which replaces the list.
         self::assertSame(11, has_filter('et_dynamic_assets_modules_atf', [$module, 'aboveTheFoldAssets']));

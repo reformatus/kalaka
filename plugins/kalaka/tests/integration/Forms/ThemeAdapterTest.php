@@ -118,6 +118,50 @@ final class ThemeAdapterTest extends WP_UnitTestCase
         self::assertSame(['et_pb_contact'], ThemeAdapters::current()->classes(ElementRole::Form));
     }
 
+    public function testChoiceWrappersTakeTheChoiceFieldClassesWhenNamedElseTheFieldOnes(): void
+    {
+        $choice = ['key' => 'size', 'label' => 'Méret', 'options' => [['value' => 'kicsi', 'label' => 'Kicsi']]];
+
+        // Not named: the `field` classes, as before.
+        $this->adapters(new TestThemeAdapter(new ThemeAdaptation(['field' => ['themed']])));
+        self::assertMatchesRegularExpression(
+            '/\A\s*<div class="kalaka-field themed wp-block-kalaka-choice-field"/',
+            $this->render('choice', $choice)
+        );
+        self::assertMatchesRegularExpression(
+            '/\A\s*<div class="kalaka-field themed wp-block-kalaka-consent-field"/',
+            $this->render('consent', ['key' => 'gdpr', 'label' => 'Elfogadom'])
+        );
+
+        // Named, empty: no `field` class on the choice, consent and scale wrappers, the others keep it.
+        $this->adapters(new TestThemeAdapter(new ThemeAdaptation(['field' => ['themed'], 'choice_field' => []])));
+        self::assertMatchesRegularExpression(
+            '/\A\s*<div class="kalaka-field wp-block-kalaka-choice-field"/',
+            $this->render('choice', $choice)
+        );
+        self::assertMatchesRegularExpression(
+            '/\A\s*<div class="kalaka-field wp-block-kalaka-consent-field"/',
+            $this->render('consent', ['key' => 'gdpr', 'label' => 'Elfogadom'])
+        );
+        self::assertMatchesRegularExpression(
+            '/\A\s*<div class="kalaka-field wp-block-kalaka-scale-field"/',
+            $this->render('scale', ['key' => 'mood', 'label' => 'Kedv', 'min' => 1, 'max' => 3])
+        );
+        self::assertMatchesRegularExpression(
+            '/\A\s*<div class="kalaka-field themed wp-block-kalaka-date-field"/',
+            $this->render('date', ['key' => 'born', 'label' => 'Született'])
+        );
+
+        // Named with classes: those, not the `field` ones.
+        $this->adapters(new TestThemeAdapter(
+            new ThemeAdaptation(['field' => ['themed'], 'choice_field' => ['pick']])
+        ));
+        self::assertMatchesRegularExpression(
+            '/\A\s*<div class="kalaka-field pick wp-block-kalaka-choice-field"/',
+            $this->render('choice', $choice)
+        );
+    }
+
     public function testAChoiceStaysInADivWithTheClassesOfItsRoles(): void
     {
         $this->adapters(new TestThemeAdapter($this->divi()));

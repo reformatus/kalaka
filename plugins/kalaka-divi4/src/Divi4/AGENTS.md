@@ -1,13 +1,13 @@
 # Divi4
 
-Divi4 is the Divi 4 theme adapter: one extension plugin, `kalaka-divi4`
-(module `divi4`), that uses only core's public API
+Divi4 is the Divi theme adapter for Divi 4 and Divi 5: one extension plugin,
+`kalaka-divi4` (module `divi4`), with a version switch, that uses only core's public API
 ([Packaging](../../../../docs/architecture/modules-and-extensions.md#packaging)).
 
 ## Sections it implements
 
 - modules-and-extensions.md: [Extensions in view](../../../../docs/architecture/modules-and-extensions.md#extensions-in-view)
-  (the Divi 4 theme adapter), the theme-adapter point of
+  (the Divi theme adapter), the theme-adapter point of
   [The extension surface](../../../../docs/architecture/modules-and-extensions.md#the-extension-surface),
   [Contracts](../../../../docs/architecture/modules-and-extensions.md#contracts).
 - engineering.md: [WordPress surfaces](../../../../docs/architecture/engineering.md#wordpress-surfaces)
@@ -20,16 +20,24 @@ Divi4 is the Divi 4 theme adapter: one extension plugin, `kalaka-divi4`
 - The adapter returns data only (classes per element role, the `p` wrapper,
   Divi's form red, the card return page's `ContentFrame` case and body classes, all from core's closed lists); it
   never returns HTML and never changes or filters core's markup.
-- It applies only when the active theme's template is `Divi` at a version
-  below 5 (the theme's `Version` header); an unknown version does not apply.
+- It applies only when the active theme's template is `Divi` at a known
+  version (the theme's `Version` header), Divi 4 or Divi 5; an unknown version
+  does not apply. Anything that differs by major (the asset hooks, the choice
+  wrapper's class and spacing) is switched on the version inside this plugin.
 - Labels stay visible and radio buttons and checkboxes stay the browser's
   own: no Divi class that hides them (`et_pb_contact_form_label`, Divi's drawn
-  `input` + `label > i` controls).
-- Divi's own form styles load through Divi's mechanism
-  (`et_required_module_assets`) on pages whose content places a form or the
-  status block, and are named above the fold too
-  (`et_dynamic_assets_modules_atf`, after Divi's own list), so Divi prints
-  them inline as critical CSS: its deferred stylesheets need JavaScript. The
+  `input` + `label > i` controls). Divi 5 hides them inside any
+  `.et_pb_contact_field`, so under Divi 5 the wrapper of a choice, a consent, a
+  scale and a ranking does not carry that class (the role `choice_field`, named
+  with no classes), and a rule of the plugin's gives it Divi 5's field spacing.
+- Divi's own form styles load through Divi's mechanism on pages whose content
+  places a form or the status block, and are named above the fold too (after
+  Divi's own list), so Divi prints them inline as critical CSS: its deferred
+  stylesheets need JavaScript. Under Divi 4 the filters are
+  `et_required_module_assets` and `et_dynamic_assets_modules_atf` with the slug
+  `et_pb_contact_form`; under Divi 5, `divi_frontend_assets_dynamic_assets_required_module_assets`
+  and `divi_frontend_assets_dynamic_assets_modules_atf` with the slug
+  `divi/contact-form`. Each set adds its slug only under its own major. The
   plugin's own CSS maps core's neutral base onto Divi's form look: the
   `--kalaka-…` properties set on Divi's contact form (Divi's input greys, no
   border or radius; the filled +/× in the same greys), plus what they cannot
