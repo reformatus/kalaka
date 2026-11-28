@@ -15,15 +15,17 @@ jest.mock( '@wordpress/components', () => {
 			{ 'data-variant': variant, 'data-40px': __next40pxDefaultSize ? 'true' : undefined, ...rest },
 			children
 		);
-	const Modal = ( { title, onRequestClose, children } ) =>
+	const Modal = ( { title, onRequestClose, className, children } ) =>
 		h(
 			'div',
-			{ role: 'dialog', 'aria-label': title },
+			{ role: 'dialog', 'aria-label': title, className },
 			h( 'h1', null, title ),
 			h( 'button', { type: 'button', 'aria-label': 'Close', onClick: onRequestClose } ),
 			children
 		);
-	return { Button, Modal };
+	const Flex = ( { children, direction, justify, align, gap } ) =>
+		h( 'div', { 'data-flex': direction, 'data-justify': justify, 'data-align': align, 'data-gap': gap }, children );
+	return { Button, Flex, Modal };
 } );
 
 window.IS_REACT_ACT_ENVIRONMENT = true;
@@ -85,9 +87,14 @@ test( 'the press opens the dialog from the data and does not navigate', async ()
 		Object.entries( DATA.fields )
 	);
 	const buttons = [ ...form.querySelectorAll( 'button' ) ];
-	expect( buttons.map( ( b ) => b.textContent ) ).toEqual( [ DATA.confirm, DATA.cancel ] );
-	expect( buttons[ 0 ].type ).toBe( 'submit' );
-	expect( buttons[ 1 ].type ).toBe( 'button' );
+	expect( buttons.map( ( b ) => b.textContent ) ).toEqual( [ DATA.cancel, DATA.confirm ] );
+	expect( buttons[ 0 ].type ).toBe( 'button' );
+	expect( buttons[ 1 ].type ).toBe( 'submit' );
+	// As core's confirm dialog: the Modal carries the class `portal.css` scopes to, the buttons are one right-aligned row, the cancel first.
+	expect( dialog().className ).toBe( 'kalaka-withdraw-modal' );
+	const row = buttons[ 0 ].parentElement;
+	expect( [ row.dataset.flex, row.dataset.justify ] ).toEqual( [ 'row', 'flex-end' ] );
+	expect( buttons.map( ( b ) => b.dataset.variant ) ).toEqual( [ 'secondary', 'primary' ] );
 } );
 
 test( 'the dialog is marked aria-modal and both buttons take the 40 px size, as the claim popup', async () => {
