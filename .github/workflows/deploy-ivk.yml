@@ -3,16 +3,24 @@
 # Started by hand only (Actions → "Deploy to IVK" → Run workflow). It builds the
 # zips with bin/build.sh, the same way the CI zip job does, and copies every
 # plugin onto the server next to the site. Then it swaps each plugin folder by
-# rename, keeps the previous copies outside wp-content/plugins, runs one wp-cli
-# command (the boot-time schema upgrade then runs here, not in a visitor's
-# request), and empties the page cache and Divi's et-cache. It never activates
-# or deactivates a plugin.
+# rename and keeps the previous copies outside wp-content/plugins. Then it runs
+# one wp-cli command, so the boot-time schema upgrade runs here and not in a
+# visitor's request, and checks that every Kaláka module loaded. Last it
+# empties the page cache and Divi's et-cache. It never activates or
+# deactivates a plugin.
 #
 # dry_run (the default) uploads and checks the release but changes nothing on
 # the site.
 #
-# Rollback by hand over SSH: move each folder from ~/kalaka-deploy/previous/
-# back into wp-content/plugins/, then purge the caches.
+# Rollback by hand over SSH: move each folder from
+# ~/kalaka-deploy/previous/<revision it replaced>/ back into
+# wp-content/plugins/, then purge the caches. A schema upgrade the new code
+# ran is not undone by that. A run whose commit is already live switches
+# nothing; it only repeats the boot check and empties the caches.
+#
+# The boot check reads Kaláka's own load state: its boot catches a module's
+# failure (a failed schema upgrade too) and closes the site instead of failing
+# the request, so the run fails when any module did not load.
 #
 # The SSH key, target and pinned host key are secrets of the ivk-live
 # environment, which only main can deploy to. The repository is public, so
