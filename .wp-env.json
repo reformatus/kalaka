@@ -5,7 +5,7 @@
 		"https://downloads.wordpress.org/plugin/woocommerce.latest-stable.zip",
 		"./plugins/kalaka",
 		"./plugins/kalaka-support",
-		"./plugins/kalaka-divi4",
+		"./plugins/kalaka-divi",
 		"./plugins/kalaka-ranking",
 		"./plugins/kalaka-woocommerce",
 		"./plugins/kalaka-price-ladder",

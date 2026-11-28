@@ -1,13 +1,13 @@
 {
-    "name": "kalaka/divi4",
-    "description": "Kaláka theme adapter for Divi 4",
+    "name": "kalaka/divi",
+    "description": "Kaláka theme adapter for Divi 4 and Divi 5",
     "type": "wordpress-plugin",
     "require": {
         "php": ">=8.3"
     },
     "autoload": {
         "psr-4": {
-            "Kalaka\\Divi4\\": "src/Divi4/"
+            "Kalaka\\Divi\\": "src/Divi/"
         }
     },
     "config": {

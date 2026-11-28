@@ -1,7 +1,7 @@
-# Divi4
+# Divi
 
-Divi4 is the Divi theme adapter for Divi 4 and Divi 5: one extension plugin,
-`kalaka-divi4` (module `divi4`), with a version switch, that uses only core's public API
+Divi is the Divi theme adapter for Divi 4 and Divi 5: one extension plugin,
+`kalaka-divi` (module `divi`), with a version switch, that uses only core's public API
 ([Packaging](../../../../docs/architecture/modules-and-extensions.md#packaging)).
 
 ## Sections it implements
@@ -64,3 +64,7 @@ Divi4 is the Divi theme adapter for Divi 4 and Divi 5: one extension plugin,
   the sidebar layout classes to drop; under any other theme core's neutral frame stays. The adapter returns no HTML
   and registers no filter for it.
 - The plugin stores nothing.
+
+## Known gaps
+
+- Known gap: keyboard focus is invisible on most controls under Divi (https://github.com/reformatus/kalaka/issues/326).

@@ -179,7 +179,7 @@ Besides the money plugins:
   inline as critical CSS, on pages that hold a form or the registrant's
   status block. It keeps visible labels and the browser's own radio
   buttons and checkboxes ([Engineering](engineering.md#wordpress-surfaces)).
-  Its plugin is `kalaka-divi4`, one plugin with a version switch for Divi 4
+  Its plugin is `kalaka-divi`, one plugin with a version switch for Divi 4
   and Divi 5. Other themes come later, each as its own adapter.
 - **The wallet** is designed later ([Deferred](deferred.md)).
 

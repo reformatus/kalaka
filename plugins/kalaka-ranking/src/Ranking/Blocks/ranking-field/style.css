@@ -4,7 +4,7 @@
  *   whatever the theme does;
  * - its neutral look, in the `kalaka` cascade layer with zero-specificity `:where()` selectors, on core's
  *   base (`Forms/Blocks/form/view.css`) and its `--kalaka-*` variables: any theme or site rule wins over
- *   it, and a theme adapter maps the variables onto the theme's look (`kalaka-divi4` under Divi 4).
+ *   it, and a theme adapter maps the variables onto the theme's look (`kalaka-divi`, under Divi 4 and Divi 5).
  */
 
 /* A row: the handle, the option's text, the up and down buttons, the +/× toggle. The row is a flex box

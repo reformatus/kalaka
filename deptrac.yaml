@@ -2,7 +2,7 @@ deptrac:
   paths:
     - plugins/kalaka/src
     - plugins/kalaka-support/src
-    - plugins/kalaka-divi4/src
+    - plugins/kalaka-divi/src
     - plugins/kalaka-ranking/src
     - plugins/kalaka-woocommerce/src
     - plugins/kalaka-price-ladder/src
@@ -179,14 +179,14 @@ deptrac:
       collectors:
         - type: classLike
           value: '^Kalaka\\Support\\Api\\'
-    - name: Divi4
+    - name: Divi
       collectors:
         - type: classLike
-          value: '^Kalaka\\Divi4\\(?!Api\\)'
-    - name: Divi4 Api
+          value: '^Kalaka\\Divi\\(?!Api\\)'
+    - name: Divi Api
       collectors:
         - type: classLike
-          value: '^Kalaka\\Divi4\\Api\\'
+          value: '^Kalaka\\Divi\\Api\\'
     - name: Ranking
       collectors:
         - type: classLike
@@ -498,9 +498,9 @@ deptrac:
       - Portal Api
       - Admin Api
       - View query
-    Divi4:
+    Divi:
       - WordPress
-      - Divi4 Api
+      - Divi Api
       - Foundation Api
       - Foundation Api Money
       - Events Api
@@ -839,9 +839,9 @@ deptrac:
       - Portal Api
       - Admin Api
       - View query
-    Divi4 Api:
+    Divi Api:
       - WordPress
-      - Divi4
+      - Divi
       - Foundation Api
       - Foundation Api Money
       - Events Api

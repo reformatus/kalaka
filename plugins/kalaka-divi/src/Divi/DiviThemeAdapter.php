@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kalaka\Divi4;
+namespace Kalaka\Divi;
 
 use Kalaka\Forms\Api\ContentFrame;
 use Kalaka\Forms\Api\FieldWrapper;

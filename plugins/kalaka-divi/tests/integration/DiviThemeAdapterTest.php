@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Kalaka\Tests\Integration\Divi4;
+namespace Kalaka\Tests\Integration\Divi;
 
-use Kalaka\Divi4\DiviThemeAdapter;
-use Kalaka\Divi4\Module;
+use Kalaka\Divi\DiviThemeAdapter;
+use Kalaka\Divi\Module;
 use Kalaka\Forms\Api\ContentFrame;
 use Kalaka\Forms\Api\ElementRole;
 use Kalaka\Forms\Api\FieldWrapper;
@@ -190,7 +190,7 @@ final class DiviThemeAdapterTest extends WP_UnitTestCase
             remove_filter('template', $template);
         }
 
-        $css = implode('', (array) wp_styles()->get_data('kalaka-divi4', 'after'));
+        $css = implode('', (array) wp_styles()->get_data('kalaka-divi', 'after'));
         self::assertStringContainsString(
             '.et_pb_contact_form div.kalaka-field:not(.et_pb_contact_field){padding:0;margin-bottom:22px}',
             $css
@@ -213,8 +213,8 @@ final class DiviThemeAdapterTest extends WP_UnitTestCase
             remove_filter('template', $template);
         }
 
-        self::assertTrue(wp_style_is('kalaka-divi4', 'enqueued'));
-        $css = implode('', (array) wp_styles()->get_data('kalaka-divi4', 'after'));
+        self::assertTrue(wp_style_is('kalaka-divi', 'enqueued'));
+        $css = implode('', (array) wp_styles()->get_data('kalaka-divi', 'after'));
         self::assertStringContainsString('div.kalaka-field.et_pb_contact_field{padding:0 0 0 3%', $css);
         self::assertStringNotContainsString(':not(.et_pb_contact_field)', $css);
         self::assertStringContainsString(Module::IPHONE_CONTROLS, $css);
@@ -255,7 +255,7 @@ final class DiviThemeAdapterTest extends WP_UnitTestCase
         } finally {
             remove_filter('template', $template);
         }
-        $css = implode('', (array) wp_styles()->get_data('kalaka-divi4', 'after'));
+        $css = implode('', (array) wp_styles()->get_data('kalaka-divi', 'after'));
 
         // The properties, set on Divi's contact form: Divi's input greys, no border or radius, the filled +/×.
         self::assertStringContainsString(
@@ -310,8 +310,8 @@ final class DiviThemeAdapterTest extends WP_UnitTestCase
             remove_filter('template', $template);
         }
 
-        return wp_style_is('kalaka-divi4', 'enqueued')
-            ? implode('', (array) wp_styles()->get_data('kalaka-divi4', 'after'))
+        return wp_style_is('kalaka-divi', 'enqueued')
+            ? implode('', (array) wp_styles()->get_data('kalaka-divi', 'after'))
             : '';
     }
 
@@ -395,7 +395,7 @@ final class DiviThemeAdapterTest extends WP_UnitTestCase
             remove_filter('template', $template);
         }
 
-        self::assertFalse(wp_style_is('kalaka-divi4', 'enqueued'));
+        self::assertFalse(wp_style_is('kalaka-divi', 'enqueued'));
     }
 
     public function testTheCardReturnPageGetsDivisPageFrameAndFullWidthBodyFromTheClosedLists(): void

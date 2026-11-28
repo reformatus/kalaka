@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kalaka\Divi4;
+namespace Kalaka\Divi;
 
 use Kalaka\Foundation\Api\Module\AbstractModule;
 use Kalaka\Foundation\Api\Module\Contributions;
@@ -144,7 +144,7 @@ final class Module extends AbstractModule
 
     public function id(): string
     {
-        return 'divi4';
+        return 'divi';
     }
 
     /** During 0.x a minor bump of VERSION updates this range in the same change. */
@@ -263,9 +263,9 @@ final class Module extends AbstractModule
         if ($css === '') {
             return;
         }
-        wp_register_style('kalaka-divi4', false, [], KALAKA_VERSION);
-        wp_add_inline_style('kalaka-divi4', $css);
-        wp_enqueue_style('kalaka-divi4');
+        wp_register_style('kalaka-divi', false, [], KALAKA_VERSION);
+        wp_add_inline_style('kalaka-divi', $css);
+        wp_enqueue_style('kalaka-divi');
     }
 
     /**
