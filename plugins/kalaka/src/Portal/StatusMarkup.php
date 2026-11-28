@@ -39,7 +39,7 @@ final class StatusMarkup
     public const WITHDRAW_BUTTON = 'Jelentkezés lemondása';
 
     /** [UNAPPROVED T766] The confirmation step's question (a heading, N779). */
-    public const WITHDRAW_QUESTION = 'Biztosan lemondod a jelentkezésedet?';
+    public const WITHDRAW_QUESTION = 'Biztosan lemondod?';
 
     /** [UNAPPROVED T767] The confirming button. */
     public const WITHDRAW_CONFIRM = 'Lemondom a jelentkezést';
@@ -51,22 +51,22 @@ final class StatusMarkup
     public const WITHDRAW_PAID = 'Befizetve:';
 
     /** [UNAPPROVED T1303] Case (a): nothing was paid (registered; a waitlisted one shows no line). */
-    public const WITHDRAW_NOTHING_PAID = 'Még nem fizettél be semmit, és a lemondás után már nem kell fizetned.';
+    public const WITHDRAW_NOTHING_PAID = 'Még nem fizettél be semmit, és ha lemondod, nem is kell fizetned.';
 
     /** [UNAPPROVED T1304] Case (b): paid, and all of it is kept; follows „Befizetve: X.”. */
-    public const WITHDRAW_KEPT_ALL = 'Ezt az összeget megtartjuk.';
+    public const WITHDRAW_KEPT_ALL = 'Ha lemondod, ezt nem kapod vissza.';
 
-    /** [UNAPPROVED T1305] Case (c): paid, part kept; follows „Befizetve: X.”, then the kept amount and a full stop. */
-    public const WITHDRAW_KEPT_PART = 'Ebből ennyit megtartunk:';
-
-    /** [UNAPPROVED T1305] Case (c), second sentence: then the surplus amount and a full stop. */
-    public const WITHDRAW_SURPLUS_REST = 'Túlfizetésed lesz:';
+    /**
+     * [UNAPPROVED T1305] Case (c): paid, part kept; follows „Befizetve: X.”. One sentence for `sprintf`: the kept
+     * amount, then the surplus (each `MoneyText`, which always ends in „Ft”, so „-ot” after the first is always right).
+     */
+    public const WITHDRAW_KEPT_PART = 'Ha lemondod, ebből %s-ot nem kapsz vissza, %s pedig túlfizetésnek számít.';
 
     /** [UNAPPROVED T1306] Case (d): paid, nothing kept; follows „Befizetve: X.”. */
-    public const WITHDRAW_KEPT_NONE = 'Ebből semmit nem tartunk meg, az egész összeg túlfizetésed lesz.';
+    public const WITHDRAW_KEPT_NONE = 'Ha lemondod, a teljes összeg túlfizetésnek számít.';
 
     /** [UNAPPROVED T772] Stands in the confirmation of a registered one when the preview gave nothing. */
-    public const WITHDRAW_NO_MONEY = 'A befizetett összeget most nem tudjuk megmutatni.';
+    public const WITHDRAW_NO_MONEY = 'Most nem tudjuk megmutatni, mi lesz a befizetéseddel, ha lemondod.';
 
     /**
      * [UNAPPROVED T770] `kalaka_withdraw_unavailable` (and, T774, `kalaka_status_act_refused`): shown only where
@@ -392,8 +392,11 @@ final class StatusMarkup
             return $line . ' ' . self::WITHDRAW_KEPT_NONE;
         }
 
-        return $line . ' ' . self::WITHDRAW_KEPT_PART . ' ' . MoneyText::of($offer->retained) . '. '
-            . self::WITHDRAW_SURPLUS_REST . ' ' . MoneyText::of($offer->surplus) . '.';
+        return $line . ' ' . sprintf(
+            self::WITHDRAW_KEPT_PART,
+            MoneyText::of($offer->retained),
+            MoneyText::of($offer->surplus),
+        );
     }
 
     /**

@@ -31,8 +31,8 @@ jest.mock( '@wordpress/components', () => {
 window.IS_REACT_ACT_ENVIRONMENT = true;
 
 const DATA = {
-	question: 'Biztosan lemondod a jelentkezésedet?',
-	money: 'Befizetve: 20 000 Ft. Ezt az összeget megtartjuk.',
+	question: 'Biztosan lemondod?',
+	money: 'Befizetve: 20 000 Ft. Ha lemondod, ezt nem kapod vissza.',
 	confirm: 'Lemondom a jelentkezést',
 	cancel: 'Mégsem',
 	action: 'http://example.test/wp-json/kalaka-portal/v1/withdraw',

@@ -432,10 +432,10 @@ final class SelfWithdrawalTest extends StaffEditTestCase
         // The start button stays a plain GET to the page's own confirm step (the no-script way, N1334); with script it
         // opens the Modal from the data on its form, whose texts and money line are the server's (R370).
         self::assertStringContainsString('#kalaka-withdraw-question', $open);
-        self::assertStringNotContainsString('Biztosan lemondod a jelentkezésedet?</h3>', $open);
+        self::assertStringNotContainsString('Biztosan lemondod?</h3>', $open);
         self::assertSame(1, preg_match('/data-kalaka-withdraw="([^"]*)"/', $open, $found));
         $data = json_decode(html_entity_decode($found[1]), true);
-        self::assertSame('Biztosan lemondod a jelentkezésedet?', $data['question']);
+        self::assertSame('Biztosan lemondod?', $data['question']);
         self::assertSame('Lemondom a jelentkezést', $data['confirm']);
         self::assertSame('Mégsem', $data['cancel']);
         self::assertSame(rest_url('kalaka-portal/v1/withdraw'), $data['action']);
@@ -447,7 +447,7 @@ final class SelfWithdrawalTest extends StaffEditTestCase
 
         $_GET['kalaka_withdraw'] = 'confirm';
         $confirm = ParticipantBlocks::status();
-        self::assertStringContainsString('Biztosan lemondod a jelentkezésedet?', $confirm);
+        self::assertStringContainsString('Biztosan lemondod?', $confirm);
         self::assertStringContainsString(rest_url('kalaka-portal/v1/withdraw'), $confirm);
         unset($_GET['kalaka_withdraw']);
 
@@ -496,13 +496,13 @@ final class SelfWithdrawalTest extends StaffEditTestCase
         self::assertNull(self::line('0', '0', '0', waitlisted: true));
         // (b) paid, no surplus: all kept.
         self::assertSame(
-            "Befizetve: 20{$nbsp}000{$nbsp}Ft. Ezt az összeget megtartjuk.",
+            "Befizetve: 20{$nbsp}000{$nbsp}Ft. Ha lemondod, ezt nem kapod vissza.",
             self::line('20000', '20000', '0')
         );
         // (c) part kept: the two parts are the preview's, and add up to what was paid.
         self::assertSame(
-            "Befizetve: 30{$nbsp}000{$nbsp}Ft. Ebből ennyit megtartunk: 10{$nbsp}000{$nbsp}Ft. "
-            . "Túlfizetésed lesz: 20{$nbsp}000{$nbsp}Ft.",
+            "Befizetve: 30{$nbsp}000{$nbsp}Ft. Ha lemondod, ebből 10{$nbsp}000{$nbsp}Ft-ot nem kapsz vissza, "
+            . "20{$nbsp}000{$nbsp}Ft pedig túlfizetésnek számít.",
             self::line('30000', '10000', '20000')
         );
         // (d) nothing kept: the whole payment is a surplus.
