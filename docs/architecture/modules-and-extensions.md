@@ -352,9 +352,9 @@ flowchart LR
 - **Inputs are immutable value objects,** one `<Point>Input` per point, so
   adding a field breaks no one. A point never receives repositories, entities,
   the runner or database access, and returns a defined value. A fee component's
-  input carries `draft` (a read-only composition of a form's answers), and its
-  targets may report `pending` fees an unanswered request would take; both are
-  additive. [UNAPPROVED R417]
+  input carries `draft` (a read-only composition of a form's answers) and
+  `assumeGranted` (meaningful only with `draft`: a selected request nobody
+  answered yet is composed as if granted); both are additive. [UNAPPROVED R417]
 - **Extensions contribute; they never modify.** No WordPress filter or open
   hook changes a money value or decision: extensions contribute lines or
   decisions, and core composes and records the result. **UI points are

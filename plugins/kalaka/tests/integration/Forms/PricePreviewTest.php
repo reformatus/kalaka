@@ -10,11 +10,18 @@ use Kalaka\Forms\Api\PricePreview;
 use Kalaka\Forms\Engine\FormPage;
 use Kalaka\Forms\Engine\Rest\FormRoutes;
 use Kalaka\Forms\EventFormHost;
+use Kalaka\Forms\PricePreviewMarkup;
 use Kalaka\Foundation\Api\Actor\CliActor;
 use Kalaka\Foundation\Api\Error\SystemFailure;
+use Kalaka\Foundation\Api\Money\Currency;
+use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Foundation\Api\UseCase\Context;
 use Kalaka\Foundation\Api\UseCase\Runner;
 use Kalaka\ParticipantFields\Api\ParticipantFields;
+use Kalaka\Pricing\Api\ComposedFee;
+use Kalaka\Registrations\Api\RegistrationFacts;
+use Kalaka\Registrations\Api\RegistrationKey;
+use Kalaka\Registrations\Api\RegistrationStatus;
 use Kalaka\Tests\Integration\Foundation\AdminProbe;
 use WP_REST_Response;
 
@@ -219,5 +226,40 @@ final class PricePreviewTest extends FormsTestCase
 
         self::assertContains('tamogatas', $this->forms->definition($this->readForm($with))->triggers);
         self::assertNotContains('tamogatas', $this->forms->definition($this->readForm($without))->triggers);
+    }
+
+    /** A draft fee over no answers, with the note on the payer whose amount a pending offer moves. */
+    private function draftFee(array $dependsOnAnswer): ComposedFee
+    {
+        $event = (new Events())->find($this->published()) ?? throw new \LogicException();
+        $now = Runner::current()->clock()->now();
+        $facts = new RegistrationFacts(
+            new RegistrationKey($event->id, '00A0'),
+            RegistrationStatus::Registered,
+            $now,
+            $event,
+            $now,
+        );
+        $huf = static fn (string $amount): Money => Money::of($amount, Currency::HUF);
+
+        return new ComposedFee($facts, $event->currency, [
+            'support:keret' => ['participant' => $huf('-5000')],
+            'tier' => ['participant' => $huf('28000')],
+            'share' => ['participant' => $huf('-23000'), 'congregation' => $huf('23000')],
+        ], [], $dependsOnAnswer);
+    }
+
+    public function testTheNoteMarksOnlyTheAmountsAPendingOfferMoves(): void
+    {
+        $congregation = PricePreviewMarkup::html($this->draftFee(['congregation']));
+        self::assertStringContainsString('Gyülekezeti hozzájárulás <em>(elbírálástól függ)</em>:', $congregation);
+        self::assertStringNotContainsString('Fizetendő összeg <em>', $congregation);
+
+        $participant = PricePreviewMarkup::html($this->draftFee(['participant']));
+        self::assertStringContainsString('Fizetendő összeg <em>(elbírálástól függ)</em>:', $participant);
+        self::assertStringNotContainsString('Gyülekezeti hozzájárulás <em>', $participant);
+
+        // No separate list or marker for an offer that awaits its request.
+        self::assertStringNotContainsString('függőben', $congregation . $participant);
     }
 }

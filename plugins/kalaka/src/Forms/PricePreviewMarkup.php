@@ -13,10 +13,11 @@ use Kalaka\Pricing\Api\ComposedFee;
 
 /**
  * The markup of the price preview block (S75, events-and-forms.md "Forms implementation"): the participant's
- * and the congregation's amount from the draft composition, each pending offer with its label and amount, or,
- * when a component refused or failed, one fixed text instead of amounts. Minimal semantic markup with the theme
- * adapter's roles; the block's own wrapper carries `data-kalaka-preview`, which the form's script replaces on a
- * re-fetch. [UNAPPROVED N1606, N1607, N1608, N1610, N1613, T1340, T1341, T1342, T1343]
+ * and the congregation's amount from the draft composition, or, when a component refused or failed, one fixed
+ * text instead of amounts. An amount a selected request nobody answered yet moves carries the note in its label;
+ * there is no separate line for such a request. Minimal semantic markup with the theme adapter's roles; the
+ * block's own wrapper carries `data-kalaka-preview`, which the form's script replaces on a re-fetch.
+ * [UNAPPROVED N1606, N1607, N1608, N1610, N1613, T1340, T1341, T1343]
  */
 final class PricePreviewMarkup
 {
@@ -26,8 +27,8 @@ final class PricePreviewMarkup
     /** [UNAPPROVED T1341] */
     private const CONGREGATION_LABEL = 'Gyülekezeti hozzájárulás:';
 
-    /** [UNAPPROVED T1342] */
-    private const PENDING = 'függőben';
+    // [UNAPPROVED T1347] the owner's wording, inside the label before its colon
+    private const ANSWER_NOTE = '<em>(elbírálástól függ)</em>';
 
     /** [UNAPPROVED T1343] */
     private const CANNOT_SAY = 'Az összeg most nem számítható ki.';
@@ -35,18 +36,26 @@ final class PricePreviewMarkup
     /** The congregation payer kind the share extension declares (core keeps no payer-kind constant). */
     private const CONGREGATION = 'congregation';
 
-    /** What would be owed now, per payer and per pending offer; the exact targets, as the portal formats them. */
+    /** What would be owed now, per payer, with the note on each amount an unanswered request moves. */
     public static function html(ComposedFee $fee): string
     {
         $zero = Money::zero($fee->currency);
         $targets = $fee->targets();
-        $rows = self::row(self::PARTICIPANT_LABEL, MoneyText::of($targets[Payer::PARTICIPANT] ?? $zero));
+        $rows = self::row(
+            self::PARTICIPANT_LABEL,
+            MoneyText::of($targets[Payer::PARTICIPANT] ?? $zero),
+            in_array(Payer::PARTICIPANT, $fee->dependsOnAnswer, true)
+        );
         $congregation = $targets[self::CONGREGATION] ?? $zero;
         if ($congregation->isPositive()) {
-            $rows .= self::row(self::CONGREGATION_LABEL, MoneyText::of($congregation));
+            $rows .= self::row(
+                self::CONGREGATION_LABEL,
+                MoneyText::of($congregation),
+                in_array(self::CONGREGATION, $fee->dependsOnAnswer, true)
+            );
         }
 
-        return self::wrapper($rows . self::pending($fee));
+        return self::wrapper($rows);
     }
 
     /** The one fixed text a refused or failed composition shows: never a zero amount, never an alert. */
@@ -55,25 +64,14 @@ final class PricePreviewMarkup
         return self::wrapper('<p>' . esc_html(self::CANNOT_SAY) . '</p>');
     }
 
-    private static function row(string $label, string $amount): string
+    private static function row(string $label, string $amount, bool $dependsOnAnswer): string
     {
-        return '<p><span' . FieldMarkup::classAttribute(ElementRole::Label) . '>' . esc_html($label) . '</span> '
+        $text = $dependsOnAnswer
+            ? esc_html(rtrim($label, ':')) . ' ' . self::ANSWER_NOTE . ':'
+            : esc_html($label);
+
+        return '<p><span' . FieldMarkup::classAttribute(ElementRole::Label) . '>' . $text . '</span> '
             . '<span>' . esc_html($amount) . '</span></p>';
-    }
-
-    /** Each selected offer that awaits its request, with the amount it would take and marked pending. */
-    private static function pending(ComposedFee $fee): string
-    {
-        if ($fee->pending === []) {
-            return '';
-        }
-        $html = '<ul>';
-        foreach ($fee->pending as $pending) {
-            $html .= '<li>' . esc_html($pending->label) . ': ' . esc_html(MoneyText::of($pending->amount))
-                . ' (' . esc_html(self::PENDING) . ')</li>';
-        }
-
-        return $html . '</ul>';
     }
 
     /**

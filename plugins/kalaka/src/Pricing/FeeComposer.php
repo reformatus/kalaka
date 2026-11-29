@@ -13,7 +13,6 @@ use Kalaka\Pricing\Api\FeeComponentFailed;
 use Kalaka\Pricing\Api\FeeComponentInput;
 use Kalaka\Pricing\Api\FeeStage;
 use Kalaka\Pricing\Api\FeeTargets;
-use Kalaka\Pricing\Api\PendingFee;
 use Kalaka\Pricing\Api\ProvidesBase;
 use Kalaka\Pricing\Api\StageTotals;
 use Kalaka\Registrations\Api\RegistrationFacts;
@@ -32,6 +31,9 @@ final class FeeComposer
      * Retention (money.md, "Withdrawal, removal and substitution") is not a step here: a withdrawn or removed
      * registration composes nothing, and `FeeComposition::withRetention()` adds its retention line on top.
      *
+     * A draft (`$draft`) composes the same stages over a form's answers; with `$assumeGranted` a selected request
+     * nobody answered yet is composed as if it were granted (S75). [UNAPPROVED N1603]
+     *
      * @param list<FeeComponent> $components
      * @return array<string, array<string, Money>> line source key → payer → amount owed: the component's ID, or
      *     `<ID>:<item>` for each item of a component that owes per item
@@ -43,33 +45,14 @@ final class FeeComposer
         \DateTimeImmutable $now,
         array $components,
         bool $draft = false,
-    ): array {
-        return $this->composeWithPending($facts, $currency, $now, $components, $draft)['composed'];
-    }
-
-    /**
-     * `compose()` with the fees the components would take for selected requests nobody answered yet
-     * (`FeeTargets::$pending`), in composition order: the price preview's draft read reports them and never
-     * subtracts them (S75). [UNAPPROVED N1603]
-     *
-     * @param list<FeeComponent> $components
-     * @return array{composed: array<string, array<string, Money>>, pending: list<PendingFee>}
-     * @throws FeeComponentFailed when a component throws or returns a malformed payer or another currency
-     */
-    public function composeWithPending(
-        RegistrationFacts $facts,
-        Currency $currency,
-        \DateTimeImmutable $now,
-        array $components,
-        bool $draft = false,
+        bool $assumeGranted = false,
     ): array {
         $composed = [];
-        $pending = [];
         foreach ($components as $component) {
             $composed[$component->id()] = [];
         }
         if (!$facts->status->isLive()) {
-            return ['composed' => $composed, 'pending' => []];
+            return $composed;
         }
 
         // The fixed price is the base only without a ladder (money.md, "Congregation share": "the chosen tier,
@@ -103,11 +86,11 @@ final class FeeComposer
                         $before,
                         $currency,
                         $now,
-                        $draft
+                        $draft,
+                        $draft && $assumeGranted
                     ),
                     $currency
                 );
-                $pending = [...$pending, ...$owed['pending']];
                 if ($owed['items'] === null) {
                     $composed[$component->id()] = $owed['owed'];
                 } else {
@@ -127,7 +110,7 @@ final class FeeComposer
             }
         }
 
-        return ['composed' => $composed, 'pending' => $pending];
+        return $composed;
     }
 
     /**
@@ -174,9 +157,8 @@ final class FeeComposer
 
     /**
      * @return array{owed: array<string, Money>, items: ?array<string, array<string, Money>>,
-     *     computed: array<array-key, mixed>, pending: list<PendingFee>} what each payer owes for the component
-     *     in all, and per item when the component owes per item, the computed values it returned, and the fees
-     *     an unanswered request would take
+     *     computed: array<array-key, mixed>} what each payer owes for the component in all, and per item when the
+     *     component owes per item, and the computed values it returned
      */
     private function owedBy(FeeComponent $component, FeeComponentInput $input, Currency $currency): array
     {
@@ -193,13 +175,11 @@ final class FeeComposer
             $error = new FeeComponentFailed($component->id());
             throw $error;
         }
-        $pending = $this->checkedPending($component, $targets->pending);
         if ($targets->items === []) {
             return [
                 'owed' => $this->checked($component, $targets->owed, $currency),
                 'items' => null,
                 'computed' => $targets->computed,
-                'pending' => $pending,
             ];
         }
         $items = [];
@@ -220,33 +200,7 @@ final class FeeComposer
             }
         }
 
-        return ['owed' => $owed, 'items' => $items, 'computed' => $targets->computed, 'pending' => $pending];
-    }
-
-    /**
-     * The pending fees a component returned, each a `PendingFee` in the event's currency: outside code, so the
-     * values are checked whatever its docblock says. [UNAPPROVED N1603]
-     *
-     * @param array<array-key, mixed> $pending
-     * @return list<PendingFee>
-     * @throws FeeComponentFailed on an item that is not a well-formed pending fee
-     */
-    private function checkedPending(FeeComponent $component, array $pending): array
-    {
-        $checked = [];
-        foreach ($pending as $fee) {
-            if (
-                !$fee instanceof PendingFee
-                || preg_match('/\A[a-z0-9_]{1,40}\z/', $fee->key) !== 1
-                || $fee->label === ''
-            ) {
-                $error = new FeeComponentFailed($component->id());
-                throw $error;
-            }
-            $checked[] = $fee;
-        }
-
-        return $checked;
+        return ['owed' => $owed, 'items' => $items, 'computed' => $targets->computed];
     }
 
     /**

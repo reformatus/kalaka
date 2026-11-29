@@ -162,7 +162,10 @@ values and conditions, prefill and form links
   any other. The price preview block (`Api\PricePreview::BLOCK`) shows what the
   participant and the congregation would owe if the form were submitted now,
   re-fetched with the form; one per page (a second is `price_preview_count`),
-  registration forms only (an additional form renders nothing). While a form
+  registration forms only (an additional form renders nothing). A selected offer
+  that awaits its request is composed as granted, and each amount it changes
+  reads `(elbírálástól függ)` in its label; a limited offer reads the form's
+  `seats_left` value, 0 while the event is full. While a form
   holds it, its triggers take every field whose participant field is an
   extension's or money relevant, from `FormHost::moneyRelevantKeys()`, never a
   hand list. [UNAPPROVED R419]

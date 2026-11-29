@@ -754,9 +754,10 @@ final class EventFormHost implements FormHost
 
     /**
      * The price preview block's markup for the answers as they stand (S75): the walk's stored values typed as
-     * the submit types them (`Forms::participantFacts()`), composed read-only by `DraftFee`. A registration form
-     * only. A component's refusal or failure shows the block's one fixed text; only a failure is logged.
-     * [UNAPPROVED N1601, N1611]
+     * the submit types them (`Forms::participantFacts()`), composed read-only by `DraftFee`, with the form's own
+     * pool values so a limited offer reads the places left the form reads (0 while the event is full, CF4). A
+     * registration form only. A component's refusal or failure shows the block's one fixed text; only a failure
+     * is logged. [UNAPPROVED N1601, N1604, N1611]
      */
     public function pricePreview(
         Form $form,
@@ -775,7 +776,13 @@ final class EventFormHost implements FormHost
         try {
             $walk = (new FormWalk())->run($definition, $answers, $facts, Contributions::current());
             $participant = (new Forms())->participantFacts($event->id, $walk->stored);
-            $fee = (new DraftFee())->of($event->id, $participant->values, $participant->kinds, $now);
+            $fee = (new DraftFee())->of(
+                $event->id,
+                $participant->values,
+                $participant->kinds,
+                $now,
+                $this->draftPools($event, $facts)
+            );
 
             return $fee === null ? PricePreviewMarkup::cannotSay() : PricePreviewMarkup::html($fee);
         } catch (FeeComponentFailed $failed) {
@@ -790,6 +797,28 @@ final class EventFormHost implements FormHost
 
             return PricePreviewMarkup::cannotSay();
         }
+    }
+
+    /**
+     * The form's pool values (`seats_left.*`) for the draft: a component reads a limited offer's places left
+     * from the form's own facts, never with a seat read of its own (S75), so a full event reads 0 there too
+     * (CF4). The keys are the ones `poolValues()` declares for the form. [UNAPPROVED N1604]
+     *
+     * @return array<string, Value>
+     */
+    private function draftPools(Event $event, Facts $facts): array
+    {
+        if (!$facts instanceof ValueContext) {
+            return [];
+        }
+        $pools = [];
+        foreach (array_keys($this->poolEntries($event)) as $key) {
+            if ($facts->has($key)) {
+                $pools[$key] = $facts->get($key);
+            }
+        }
+
+        return $pools;
     }
 
     /**
