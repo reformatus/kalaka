@@ -41,6 +41,7 @@ $kalakaClasses = 'kalaka-number'
     <label for="<?php echo $kalakaId; ?>"<?php echo FieldMarkup::classAttribute(ElementRole::Label); ?>><?php
         echo FieldMarkup::title(FieldMarkup::text($attributes, 'label')), FieldMarkup::requiredMarker($kalakaRequired);
     ?></label>
+    <?php echo FieldMarkup::description($kalakaKey, $attributes); ?>
     <span class="<?php echo esc_attr($kalakaClasses); ?>">
         <?php if ($kalakaSettings['prefix'] !== '') : ?>
             <span class="kalaka-number__affix kalaka-number__prefix" aria-hidden="true"><?php
@@ -48,7 +49,8 @@ $kalakaClasses = 'kalaka-number'
             ?></span>
         <?php endif; ?>
         <input type="number" id="<?php echo $kalakaId; ?>" name="<?php echo esc_attr($kalakaKey); ?>"<?php
-        echo FieldMarkup::classAttribute(ElementRole::TextControl), $kalakaRequired ? ' required' : '',
+        echo FieldMarkup::describedBy($kalakaKey, $attributes),
+            FieldMarkup::classAttribute(ElementRole::TextControl), $kalakaRequired ? ' required' : '',
             ' inputmode="' . esc_attr($kalakaSettings['decimals'] === 0 ? 'numeric' : 'decimal') . '"';
         if ($kalakaSettings['min'] !== null) {
             echo ' min="' . esc_attr($kalakaSettings['min']) . '"';

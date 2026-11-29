@@ -71,6 +71,11 @@ values and conditions, prefill and form links
   block's `label`, a choice option's `label` by value): the engine fills them
   from the host (`FormHost::labelFallbacks()`, `Engine\LabelFallback`), so the
   page, the definition and the answers' texts read the same.
+- Descriptions are presentation, never part of the participant field: a field
+  block's `description` (under its title, tied to its controls by
+  `aria-describedby`) and a choice option's (under the option's label, named by
+  that option's control) are the form's own text; a participant field keeps a
+  title, and an option only its value and label.
 - A form's event is set when it is created and fixed once the form has
   fields or submissions refer to it (`Registrations\Api\FormSubmissions`),
   on every path that writes the setting, with one known gap: code that sets

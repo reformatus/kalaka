@@ -1,8 +1,10 @@
 <?php
 
 /**
- * Server render of the choice field: events-and-forms.md, "Forms implementation". The markup is
- * `Kalaka\Forms\Engine\FieldMarkup`'s, with the theme adapter's classes and wrapper.
+ * Server render of the choice field: events-and-forms.md, "Forms implementation" and "Fields". The markup is
+ * `Kalaka\Forms\Engine\FieldMarkup`'s, with the theme adapter's classes and wrapper: the title as the
+ * `legend`, the field's description under it, then one `label` per option, holding the control, the option's
+ * label text and its description (when the form gives one).
  *
  * @var array<string, mixed> $attributes
  */
@@ -26,25 +28,34 @@ $kalakaOptions = is_array($attributes['options'] ?? null) ? $attributes['options
             echo FieldMarkup::title(FieldMarkup::text($attributes, 'label')),
                 FieldMarkup::requiredMarker($kalakaRequired);
         ?></legend>
+        <?php echo FieldMarkup::description($kalakaKey, $attributes); ?>
 <?php foreach ($kalakaOptions as $kalakaOption) : ?>
     <?php
     $kalakaOption = is_array($kalakaOption) ? $kalakaOption : [];
     /** @var array<string, mixed> $kalakaOption */
     $kalakaValue = FieldMarkup::text($kalakaOption, 'value');
+    $kalakaOptionDescription = FieldMarkup::optionDescription($kalakaKey, $kalakaOption);
+    $kalakaDescribed = FieldMarkup::describedBy(
+        $kalakaKey,
+        $attributes,
+        $kalakaOptionDescription === '' ? [] : [FieldMarkup::optionDescriptionId($kalakaKey, $kalakaValue)]
+    );
     ?>
         <label<?php echo FieldMarkup::classAttribute(ElementRole::Option); ?>>
     <?php if ($kalakaMultiple) : ?>
             <input type="checkbox" name="<?php echo esc_attr($kalakaKey); ?>[]"
                 value="<?php echo esc_attr($kalakaValue); ?>"<?php
-                echo FieldMarkup::classAttribute(ElementRole::ChoiceControl),
+                echo $kalakaDescribed, FieldMarkup::classAttribute(ElementRole::ChoiceControl),
                     FieldMarkup::prefilledHas($kalakaKey, $kalakaValue) ? ' checked' : ''; ?>>
     <?php else : ?>
             <input type="radio" name="<?php echo esc_attr($kalakaKey); ?>"
                 value="<?php echo esc_attr($kalakaValue); ?>"<?php
-                echo FieldMarkup::classAttribute(ElementRole::ChoiceControl), $kalakaRequired ? ' required' : '',
+                echo $kalakaDescribed, FieldMarkup::classAttribute(ElementRole::ChoiceControl),
+                    $kalakaRequired ? ' required' : '',
                     FieldMarkup::prefilledHas($kalakaKey, $kalakaValue) ? ' checked' : ''; ?>>
     <?php endif; ?>
-            <?php echo FieldMarkup::title(FieldMarkup::text($kalakaOption, 'label')); ?>
+            <?php echo FieldMarkup::optionLabel(FieldMarkup::text($kalakaOption, 'label')),
+                $kalakaOptionDescription; ?>
         </label>
 <?php endforeach; ?>
     </fieldset>

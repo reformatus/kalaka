@@ -6,6 +6,10 @@
  * adapter's classes; the front-end script finds, validates and branches each row by its
  * `data-kalaka-field`, exactly as for a choice field.
  *
+ * A grid has no key of its own, so the ids of its description and of its options' descriptions hang on its
+ * first row's key (a form's field keys are unique). Each row's radios name the grid's description, that
+ * option's description and the row's error element.
+ *
  * @var array<string, mixed> $attributes
  */
 
@@ -25,6 +29,9 @@ $kalakaOptions = is_array($attributes['options'] ?? null)
 $kalakaRows = is_array($attributes['rows'] ?? null)
     ? array_values(array_filter($attributes['rows'], 'is_array'))
     : [];
+// The key the grid's own ids hang on: its first row's. A grid without rows holds no field, and so renders no
+// description either.
+$kalakaBase = FieldMarkup::text($kalakaRows[0] ?? [], 'key');
 // The plain text of an option and row label, for the radio's accessible name.
 $kalakaPlain = static fn (string $html): string => trim((string) preg_replace(
     '/\s+/',
@@ -39,6 +46,7 @@ $kalakaPlain = static fn (string $html): string => trim((string) preg_replace(
             echo FieldMarkup::title(FieldMarkup::text($attributes, 'label')),
                 FieldMarkup::requiredMarker($kalakaRequired);
         ?></legend>
+        <?php echo $kalakaBase === '' ? '' : FieldMarkup::description($kalakaBase, $attributes); ?>
         <table>
             <thead>
                 <tr>
@@ -66,19 +74,35 @@ $kalakaPlain = static fn (string $html): string => trim((string) preg_replace(
                         <?php echo FieldMarkup::errorElement($kalakaRowKey); ?>
                     </th>
     <?php foreach ($kalakaOptions as $kalakaOption) : ?>
-        <?php $kalakaValue = FieldMarkup::text($kalakaOption, 'value'); ?>
+        <?php
+        $kalakaValue = FieldMarkup::text($kalakaOption, 'value');
+        $kalakaOptionDescription = $kalakaBase === ''
+            ? ''
+            : FieldMarkup::optionDescription($kalakaRowKey, $kalakaOption);
+        $kalakaDescribed = $kalakaBase === ''
+            ? ''
+            : FieldMarkup::describedBy(
+                $kalakaBase,
+                $attributes,
+                $kalakaOptionDescription === ''
+                    ? []
+                    : [FieldMarkup::optionDescriptionId($kalakaRowKey, $kalakaValue)],
+                $kalakaRowKey
+            );
+        ?>
                     <td>
                         <label<?php echo FieldMarkup::classAttribute(ElementRole::Option); ?>>
                             <input type="radio" name="<?php echo esc_attr($kalakaRowKey); ?>"
                                 value="<?php echo esc_attr($kalakaValue); ?>"<?php
-                                echo FieldMarkup::classAttribute(ElementRole::ChoiceControl),
+                                echo $kalakaDescribed, FieldMarkup::classAttribute(ElementRole::ChoiceControl),
                                     $kalakaRequired ? ' required' : '',
                                     FieldMarkup::prefilledHas($kalakaRowKey, $kalakaValue) ? ' checked' : '';
                                 $kalakaName = $kalakaPlain($kalakaRowLabel) . ': '
                                     . $kalakaPlain(FieldMarkup::text($kalakaOption, 'label'));
                                 ?> aria-label="<?php echo esc_attr($kalakaName); ?>">
                             <span class="kalaka-visually-hidden kalaka-choice-grid__option"><?php
-                                echo FieldMarkup::title(FieldMarkup::text($kalakaOption, 'label'));
+                                echo FieldMarkup::optionLabel(FieldMarkup::text($kalakaOption, 'label')),
+                                    $kalakaOptionDescription;
                             ?></span>
                         </label>
                     </td>

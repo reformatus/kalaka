@@ -69,9 +69,16 @@ export function useStableKey(clientId, isSelected) {
 export const RequiredMarker = ({ required }) =>
 	required ? el('span', { className: 'kalaka-field__required', 'aria-hidden': 'true' }, '*') : null;
 
+/** The field's description under its title in the editor, as the front end shows it; nothing without one. */
+const DescriptionPreview = ({ attributes }) =>
+	typeof attributes.description === 'string' && attributes.description.trim() !== ''
+		? el('span', { className: 'kalaka-field__description' }, attributes.description)
+		: null;
+
 /**
- * The editable title (the `label` attribute), followed by the required marker, and the notice of a field
- * left without a key because the event's keys failed to load.
+ * The editable title (the `label` attribute), followed by the required marker, the field's description (the
+ * `description` attribute, inert here as on the front end), and the notice of a field left without a key
+ * because the event's keys failed to load.
  */
 export const FieldTitle = ({ name, attributes, setAttributes, required, onBlur }) =>
 	el(
@@ -86,6 +93,7 @@ export const FieldTitle = ({ name, attributes, setAttributes, required, onBlur }
 			disableLineBreaks: true,
 		}),
 		el(RequiredMarker, { required }),
+		el(DescriptionPreview, { attributes }),
 		el(KeyNotice, { attributes })
 	);
 

@@ -9,9 +9,10 @@ use Kalaka\Forms\Api\FieldWrapper;
 
 /**
  * The shared pieces of the field blocks' `render.php`: the wrapper, the classes of each element role
- * (core's own classes, then the theme adapter's), the required marker and the error element.
+ * (core's own classes, then the theme adapter's), the required marker, the description and the error element.
  * Every string it returns is already escaped. Markup is semantic and uses no class of ours beyond
- * `kalaka-field`, `kalaka-field__required` and `kalaka-field__error`; the CSS that targets them is structural
+ * `kalaka-field`, `kalaka-field__required`, `kalaka-field__error`, `kalaka-field__description`,
+ * `kalaka-field__option-label` and `kalaka-field__option-description`; the CSS that targets them is structural
  * (engineering.md, "WordPress surfaces").
  */
 final class FieldMarkup
@@ -64,6 +65,113 @@ final class FieldMarkup
     public static function controlId(string $key): string
     {
         return 'kalaka-field-' . $key;
+    }
+
+    /** The id of the element that holds a field's error message. */
+    public static function errorId(string $key): string
+    {
+        return self::controlId($key) . '-error';
+    }
+
+    /**
+     * The id of a field's description element (`description`), which its controls name in `aria-describedby`. A
+     * choice grid passes one of its rows' keys: a grid has no key of its own.
+     */
+    public static function descriptionId(string $key): string
+    {
+        return self::controlId($key) . '-description';
+    }
+
+    /** The id of one choice option's description element, by its field's key and its value. */
+    public static function optionDescriptionId(string $key, string $value): string
+    {
+        return self::controlId($key) . '-option-' . $value . '-description';
+    }
+
+    /**
+     * Whether a field block carries a description: its `description` attribute with text in it. A hidden field's
+     * render skips it (events-and-forms.md, "Fields").
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public static function hasDescription(array $attributes): bool
+    {
+        return trim(self::text($attributes, 'description')) !== '';
+    }
+
+    /**
+     * A field's description, directly under its title and before its control, in an element of its own with the
+     * id its controls name. An inline element, so it also fits a `p` wrapper; nothing when the field has none.
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public static function description(string $key, array $attributes): string
+    {
+        if (!self::hasDescription($attributes)) {
+            return '';
+        }
+
+        return '<span id="' . esc_attr(self::descriptionId($key)) . '"'
+            . self::classAttribute(ElementRole::FieldDescription, 'kalaka-field__description') . '>'
+            . self::title(self::text($attributes, 'description')) . '</span>';
+    }
+
+    /**
+     * ` aria-describedby="…"` for one control of a field: its description (when the block has one), the given
+     * option descriptions and the field's error element, in that order. Nothing when the field gives no
+     * description: the front end's script adds the error element's id itself while a message shows
+     * (`Blocks/form/view.js`).
+     *
+     * @param array<string, mixed> $attributes
+     * @param list<string> $options the ids of the option descriptions that hold
+     * @param string|null $errorKey the key of the error element that describes this control (a grid row's)
+     */
+    public static function describedBy(
+        string $key,
+        array $attributes,
+        array $options = [],
+        ?string $errorKey = null
+    ): string {
+        $options = array_values(array_filter($options, static fn (string $id): bool => $id !== ''));
+        $described = self::hasDescription($attributes);
+        if (!$described && $options === []) {
+            return '';
+        }
+        $ids = [
+            ...($described ? [self::descriptionId($key)] : []),
+            ...$options,
+            self::errorId($errorKey ?? $key),
+        ];
+
+        return ' aria-describedby="' . esc_attr(implode(' ', $ids)) . '"';
+    }
+
+    /**
+     * An option's label text, in an element of its own inside the option's `label`, so a theme can set the label
+     * and the description under it apart.
+     */
+    public static function optionLabel(string $html): string
+    {
+        return '<span' . self::classAttribute(ElementRole::OptionLabelText, 'kalaka-field__option-label') . '>'
+            . self::title($html) . '</span>';
+    }
+
+    /**
+     * An option's description, under its label text, in an element of its own with the id that the option's
+     * control names; nothing when the option has none.
+     *
+     * @param array<string, mixed> $option
+     */
+    public static function optionDescription(string $key, array $option): string
+    {
+        $description = trim(self::text($option, 'description'));
+        if ($description === '') {
+            return '';
+        }
+
+        return '<span id="' . esc_attr(self::optionDescriptionId($key, self::text($option, 'value'))) . '"'
+            . self::classAttribute(ElementRole::OptionDescription, 'kalaka-field__option-description') . '>'
+            . self::title($description) . '</span>';
     }
 
     /**
@@ -136,7 +244,7 @@ final class FieldMarkup
     /** The empty, hidden element the form front end puts the field's error message in. */
     public static function errorElement(string $key): string
     {
-        return '<span id="' . esc_attr(self::controlId($key) . '-error') . '"'
+        return '<span id="' . esc_attr(self::errorId($key)) . '"'
             . self::classAttribute(ElementRole::ErrorMessage, 'kalaka-field__error') . ' hidden></span>';
     }
 
@@ -194,6 +302,7 @@ final class FieldMarkup
         }
         $controlAttributes = ' id="' . $id . '" name="' . esc_attr($key) . '"'
             . ($autocomplete === null ? '' : ' autocomplete="' . esc_attr($autocomplete) . '"')
+            . self::describedBy($key, $attributes)
             . self::classAttribute(ElementRole::TextControl) . ($required ? ' required' : '');
         $control = $multiline
             ? '<textarea' . $controlAttributes . '>' . esc_textarea($prefilled ?? '') . '</textarea>'
@@ -204,6 +313,7 @@ final class FieldMarkup
         return '<' . $tag . ' ' . self::wrapperAttributes($key) . '>'
             . '<label for="' . $id . '"' . self::classAttribute(ElementRole::Label) . '>'
             . self::title(self::text($attributes, 'label')) . self::requiredMarker($required) . '</label>'
+            . self::description($key, $attributes)
             . $control
             . self::errorElement($key)
             . '</' . $tag . '>';

@@ -22,6 +22,79 @@ final class FieldMarkup
         return EngineFieldMarkup::controlId($key);
     }
 
+    /** The id of the element that holds a field's error message. */
+    public static function errorId(string $key): string
+    {
+        return EngineFieldMarkup::errorId($key);
+    }
+
+    /**
+     * The id of a field's description element (`description`), which its controls name in `aria-describedby`.
+     */
+    public static function descriptionId(string $key): string
+    {
+        return EngineFieldMarkup::descriptionId($key);
+    }
+
+    /** The id of one choice option's description element, by its field's key and its value. */
+    public static function optionDescriptionId(string $key, string $value): string
+    {
+        return EngineFieldMarkup::optionDescriptionId($key, $value);
+    }
+
+    /**
+     * Whether a field block carries a description: its `description` attribute with text in it.
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public static function hasDescription(array $attributes): bool
+    {
+        return EngineFieldMarkup::hasDescription($attributes);
+    }
+
+    /**
+     * A field's description, directly under its title and before its control, in an element of its own with the
+     * id its controls name; nothing when the field has none.
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public static function description(string $key, array $attributes): string
+    {
+        return EngineFieldMarkup::description($key, $attributes);
+    }
+
+    /**
+     * ` aria-describedby="…"` for one control of a field: its description, the given option descriptions and the
+     * field's error element; nothing when the field gives no description.
+     *
+     * @param array<string, mixed> $attributes
+     * @param list<string> $options the ids of the option descriptions that hold
+     */
+    public static function describedBy(
+        string $key,
+        array $attributes,
+        array $options = [],
+        ?string $errorKey = null
+    ): string {
+        return EngineFieldMarkup::describedBy($key, $attributes, $options, $errorKey);
+    }
+
+    /** An option's label text, in an element of its own inside the option's `label`. */
+    public static function optionLabel(string $html): string
+    {
+        return EngineFieldMarkup::optionLabel($html);
+    }
+
+    /**
+     * An option's description, under its label text, in an element of its own; nothing when the option has none.
+     *
+     * @param array<string, mixed> $option
+     */
+    public static function optionDescription(string $key, array $option): string
+    {
+        return EngineFieldMarkup::optionDescription($key, $option);
+    }
+
     /** The wrapper element: `p` when the adapter chooses it, but only for a single text control. */
     public static function wrapperTag(bool $singleControl): string
     {

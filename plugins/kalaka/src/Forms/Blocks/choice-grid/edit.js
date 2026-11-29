@@ -236,7 +236,14 @@ export default function Edit({ name, attributes, setAttributes, clientId, isSele
 									null,
 									preview('input', { type: 'radio', name: `kalaka-grid-row-${index}` }),
 									' ',
-									option?.label || ''
+									el('span', { className: 'kalaka-field__option-label' }, option?.label || ''),
+									typeof option?.description === 'string' && option.description.trim() !== ''
+										? el(
+												'span',
+												{ className: 'kalaka-field__option-description' },
+												option.description
+										  )
+										: null
 								)
 							)
 						)
