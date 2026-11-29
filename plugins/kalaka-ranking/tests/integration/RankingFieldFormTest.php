@@ -6,9 +6,12 @@ namespace Kalaka\Tests\Integration\Ranking;
 
 use Kalaka\Assignments\Api\AssignmentSets;
 use Kalaka\Events\PublishEvent;
+use Kalaka\Forms\Api\ElementRole;
 use Kalaka\Forms\Api\InvalidAnswers;
+use Kalaka\Forms\Api\ThemeAdaptation;
 use Kalaka\Forms\Engine\FormPage;
 use Kalaka\Forms\Engine\FormPageView;
+use Kalaka\Forms\Engine\ThemeAdapters;
 use Kalaka\Forms\EventFormHost;
 use Kalaka\Forms\Module as FormsModule;
 use Kalaka\Foundation\Api\Actor\CliActor;
@@ -18,6 +21,7 @@ use Kalaka\Foundation\Api\UseCase\Runner;
 use Kalaka\Ranking\RankingFieldType;
 use Kalaka\Tests\Integration\Forms\FormsTestCase;
 use Kalaka\Tests\Integration\Forms\PrefillingHost;
+use Kalaka\Tests\Integration\Forms\TestThemeAdapter;
 
 /**
  * The ranking field in a form: contributed and registered, checked at submit by the form's walk, rendered
@@ -180,6 +184,27 @@ final class RankingFieldFormTest extends FormsTestCase
         } catch (InvalidAnswers $e) {
             self::assertSame(['modulok' => 'Ezt a mezőt ki kell töltened.'], $e->fields);
         }
+    }
+
+    public function testItsWrapperTakesTheChoiceFieldClassesOfAThemeAdapterThatNamesThatRole(): void
+    {
+        // Its toggles are the browser's own checkboxes, which a theme may hide inside a `field` wrapper.
+        $before = Contributions::current();
+        $contributions = new Contributions();
+        $contributions->themeAdapter(new TestThemeAdapter(
+            new ThemeAdaptation(['field' => ['themed-field'], 'choice_field' => ['themed-choice']])
+        ));
+        Contributions::record($contributions);
+        ThemeAdapters::reset();
+        try {
+            $html = $this->render(['key' => 'modulok', 'label' => 'Modulok', 'options' => self::OPTIONS]);
+        } finally {
+            Contributions::record($before);
+            ThemeAdapters::reset();
+        }
+
+        self::assertMatchesRegularExpression('/\A\s*<div class="kalaka-field themed-choice /', $html);
+        self::assertStringNotContainsString('themed-field', $html);
     }
 
     public function testItRendersRowsWithToggleCheckboxesInAChoiceGroupWithTheErrorElement(): void

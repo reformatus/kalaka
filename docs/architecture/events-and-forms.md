@@ -202,9 +202,11 @@ built yet.
   blocks, such as Divi 4's Builder; both use the same renderer. A page that
   places a form is never cached.
 - **The public page uses WordPress's Interactivity API, and forms need
-  JavaScript** (without it a form cannot be sent and says so). The one React
-  part is the draft-claim popup, a `@wordpress/components` Modal loaded only
-  with a pending claim ([Engineering](engineering.md#wordpress-surfaces)).
+  JavaScript** (without it a form cannot be sent and says so). The React
+  parts are two `@wordpress/components` Modals: the draft-claim popup, loaded
+  only with a pending claim, and the registrant's withdrawal confirmation on
+  the status block, loaded only where it shows a withdraw button
+  ([Engineering](engineering.md#wordpress-surfaces)).
 - **Forms are rendered by the server; the page's script holds no condition.**
   It keeps every answer while the page is open, sends only what shows, and asks
   the server again whenever a held condition may change

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kalaka\Divi4;
+namespace Kalaka\Divi;
 
 use Kalaka\Forms\Api\ContentFrame;
 use Kalaka\Forms\Api\FieldWrapper;
@@ -11,15 +11,15 @@ use Kalaka\Forms\Api\ThemeAdapter;
 use Kalaka\Forms\Api\ThemeAdapterInput;
 
 /**
- * Divi 4's contact-form look on Kaláka's form markup (modules-and-extensions.md, "Extensions in view"):
- * Divi's contact-form classes, `p` wrappers, which Divi's input rules (`.et_pb_contact p input`) need, and
- * Divi's form red, and, for the card return page core renders itself, the classic page frame with Divi's full-width
- * body class. Labels stay visible (Divi's own label class hides them) and radio buttons and
- * checkboxes stay the browser's own: a choice and a consent sit in a `div`, where Divi's rules that hide
- * them for its drawn ones do not reach.
+ * Divi's contact-form look on Kaláka's form markup, under Divi 4 and Divi 5 (modules-and-extensions.md,
+ * "Extensions in view"): Divi's contact-form classes, `p` wrappers, which Divi 4's input rules
+ * (`.et_pb_contact p input`) need, and Divi's form red, and, for the card return page core renders itself, the
+ * classic page frame with Divi's full-width body class. Labels stay visible (Divi's own label class hides them)
+ * and radio buttons and checkboxes stay the browser's own. Under Divi 4 a choice and a consent sit in a `div`,
+ * where Divi's rules that hide them for its drawn ones do not reach; Divi 5 hides them inside any
+ * `.et_pb_contact_field`, so under Divi 5 those wrappers do not get that class (the role `choice_field`).
  *
- * Divi 5 also names its template `Divi` but styles forms differently; it gets an adapter of its own
- * later, so this one applies only below version 5.
+ * Both Divi versions name their template `Divi`; the version switch is the theme's `Version` header.
  */
 final class DiviThemeAdapter implements ThemeAdapter
 {
@@ -58,7 +58,12 @@ final class DiviThemeAdapter implements ThemeAdapter
                 // The card return page (core's own markup) is a full-width Divi page: `page.php`'s frame under
                 // `et_full_width_page`, not the sidebar layout. [UNAPPROVED N820]
                 'page_body' => ['et_full_width_page'],
-            ],
+            ] + ($this->isDivi5($input->template) ? [
+                // Divi 5 hides every radio button and checkbox inside `.et_pb_contact_field`, where Divi 4
+                // hid them only inside a `p`: the wrappers of a choice, a consent and a scale do not carry
+                // it, so the controls stay the browser's own. [UNAPPROVED N1320]
+                'choice_field' => [],
+            ] : []),
             FieldWrapper::P,
             self::ERROR_COLOUR,
             ContentFrame::Page,
@@ -66,14 +71,30 @@ final class DiviThemeAdapter implements ThemeAdapter
         );
     }
 
-    /** Whether the template is Divi at a version below 5; an unknown version does not apply. */
+    /**
+     * Whether the template is Divi 4 or Divi 5 (the theme's `Version` header); an unknown version or another
+     * major does not apply, so a future major waits for its own check.
+     */
     public function applies(string $template): bool
     {
-        if ($template !== self::TEMPLATE) {
-            return false;
-        }
-        $version = ($this->version)($template);
+        return $this->major($template) !== null;
+    }
 
-        return $version !== '' && version_compare($version, '5', '<');
+    /** Whether the template is Divi 5. */
+    public function isDivi5(string $template): bool
+    {
+        return $this->major($template) === 5;
+    }
+
+    /** The Divi major the template runs, 4 or 5; null for another theme, an unknown version or another major. */
+    private function major(string $template): ?int
+    {
+        if ($template !== self::TEMPLATE) {
+            return null;
+        }
+        // The version's first number: a pre-release such as `6.0.0-beta.1` is still major 6.
+        $major = (int) preg_replace('/\D.*\z/s', '', ($this->version)($template));
+
+        return in_array($major, [4, 5], true) ? $major : null;
     }
 }

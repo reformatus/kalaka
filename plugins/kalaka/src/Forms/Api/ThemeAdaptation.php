@@ -70,6 +70,12 @@ final readonly class ThemeAdaptation
         return $this->pageBodyOff;
     }
 
+    /** Whether the adaptation names the role at all, an empty class list included. */
+    public function names(ElementRole $role): bool
+    {
+        return isset($this->classes[$role->value]);
+    }
+
     /** @return list<string> */
     public function classes(ElementRole $role): array
     {

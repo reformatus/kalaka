@@ -29,7 +29,7 @@ title: Modules and extensions
   | `kalaka-support` | the organization directory, the congregation picker and the support offers ([Money](money.md#sponsor-and-church-support)) |
   | `kalaka-share` | the congregation share ([Money](money.md#congregation-share)) |
   | `kalaka-ranking` | the module ranking field type ([Extensions in view](#extensions-in-view)) |
-  | `kalaka-divi4` | the Divi 4 theme adapter ([Extensions in view](#extensions-in-view)) |
+  | `kalaka-divi` | the Divi theme adapter, for Divi 4 and Divi 5 ([Extensions in view](#extensions-in-view)) |
 
 - **Core has no WooCommerce dependency at all.** On a WooCommerce site the
   extension also lets anyone who may reach Kaláka's admin (full access or any
@@ -175,13 +175,14 @@ Besides the money plugins:
   as a signature, optional consent text, footer) are bound to a view, which
   picks the rows and caps the columns; each print is audited as a
   personal-data export.
-- **The Divi 4 theme adapter** (both organizations, `kalaka-divi4`): Divi's
+- **The Divi theme adapter** (both organizations; Divi 4 and Divi 5; one
+  plugin, `kalaka-divi`, with a version switch): Divi's
   contact-form classes on Kaláka's markup, `p` wrappers where Divi's rules
   need them, Divi's form red as the error colour, Divi's form styles loaded
   inline where a form or the status block appears, and the card return page in
   Divi's page frame. It keeps visible labels and the browser's own radio
   buttons and checkboxes ([Engineering](engineering.md#wordpress-surfaces)).
-  Divi 5 and other themes come later, each as its own adapter.
+  Other themes come later, each as its own adapter.
 - **The wallet** is designed later ([Deferred](deferred.md)).
 
 ## The Module interface
@@ -230,10 +231,12 @@ Besides the money plugins:
   differ from their definitions (checked by a `dbDelta` dry run), and **a
   failed upgrade is a failed load** ([Failure isolation](#failure-isolation));
   the next request tries again.
-- **Until production data exists there are no migrations:** in development
-  everything is dropped and recreated freely
-  ([Engineering](engineering.md#fixtures)). Migrations start at the first
-  production deployment.
+- **Production data exists (IVK's live site), so schema resets are over.**
+  Every schema or stored-format change ships an upgrade path: a higher schema
+  version, which the boot-time upgrade (`SchemaUpgrader`) runs; an upgrade
+  step (`SchemaStep`) where `dbDelta` cannot do it; and a test that upgrades
+  from the previous shape. Only a `local` or `development` environment may
+  still drop and recreate the schema ([Engineering](engineering.md#fixtures)).
 
 ## Identifiers
 
@@ -330,12 +333,14 @@ flowchart LR
   view, view column, filterable fact).
 - **A theme adapter** fits participant-side markup to a theme that styles its
   own components ([Engineering](engineering.md#wordpress-surfaces)). It says
-  whether it applies and returns data only: classes per element role, a `div`
-  or `p` wrapper for text-like fields, the frame of a page core renders whole
-  (from core's closed list), and the error colour. Core applies them and still
-  produces the markup. The adapter may load the theme's styles and a
-  stylesheet mapping core's neutral base onto the theme's look; it never
-  changes markup. At most one applies at a time.
+  whether it applies and returns data only: classes per element role (a
+  choice field, the wrapper of a field whose controls are the browser's own
+  radio buttons or checkboxes, gets the field's classes unless the adapter
+  names it), a `div` or `p` wrapper for text-like fields, the frame of a page
+  core renders whole (from core's closed list), and the error colour. Core
+  applies them and still produces the markup. The adapter may load the
+  theme's styles and a stylesheet mapping core's neutral base onto the
+  theme's look; it never changes markup. At most one applies at a time.
 
 ### Contracts
 

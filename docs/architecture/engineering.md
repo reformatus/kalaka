@@ -84,8 +84,8 @@ title: Engineering
   checks each per-event query's plan with `EXPLAIN`; a query that examines
   rows outside its own event fails the build
   ([Foundation](foundation.md#entities-repositories-and-queries)).
-- **Schema:** each module owns and migrates its own tables; no migrations
-  until production data exists
+- **Schema:** each module owns and migrates its own tables; production data
+  exists, so every change ships an upgrade path
   ([Modules](modules-and-extensions.md#schema-ownership)).
 
 ## WordPress surfaces
@@ -98,22 +98,26 @@ title: Engineering
   re-render in the browser (on a save, for example). Existing pages are not
   reworked for this before launch. The event's mail page („Levelek”) was
   rebuilt this way; the grid, its detail panel and the site's mail page
-  („Levelezés”) are React apps on our REST routes.
+  („Levelezés”) are React apps on our REST routes; the site's mail page adds,
+  in PHP, a WordPress settings form for the hourly mail budget
+  ([Mail](mail.md#sending)).
 - **Admin actions are also WordPress abilities** (record a payment, answer
   a request, apply money settings, admit from the waitlist, send a manual
   mail, …): schema-checked input, permission checks and REST access come from
   WordPress. A screen and the command line call the same ability. Admin table
   data stays on our own REST API.
 - **Block editor** for forms and mail templates (field definitions: not built
-  yet); the **Interactivity API** for public forms. The one exception is the
-  draft-claim popup: a `@wordpress/components` Modal, loaded only on a page
-  with a pending claim (owner ruling 2026-11-17).
+  yet); the **Interactivity API** for public forms. The exceptions are two
+  `@wordpress/components` Modals: the draft-claim popup, loaded only on a page
+  with a pending claim (owner ruling 2026-11-17), and the registrant's
+  withdrawal confirmation on the status block, loaded only where it shows a
+  withdraw button (owner ruling 2026-11-28).
 - **Participant pages follow the site's theme, with only a neutral base
-  of their own**, except the draft-claim popup, which keeps WordPress's
-  Modal look. Kaláka content is authored only in the block editor (forms,
-  mail templates, participant pages; field definitions too, not built yet);
-  a page builder only places a form or a participant block, through its
-  shortcode
+  of their own**, except the draft-claim popup and the withdrawal
+  confirmation, which keep WordPress's Modal look. Kaláka content is authored
+  only in the block editor (forms, mail templates, participant pages; field
+  definitions too, not built yet); a page builder only places a form or a
+  participant block, through its shortcode
   ([Forms](events-and-forms.md#forms-implementation)). Kaláka adds logic and
   dynamic data through its own blocks, and a block and its shortcode render
   the same way. Markup is
@@ -138,11 +142,11 @@ title: Engineering
   ([Modules](modules-and-extensions.md#the-extension-surface)). Core keeps
   producing the markup; the adapter supplies classes, a wrapper choice and
   the error colour, and maps the base's `--kalaka-…` properties and classes
-  onto the theme's look in its own stylesheet. The first is for **Divi 4**, which both organizations
-  run ([Extensions in view](modules-and-extensions.md#extensions-in-view)).
+  onto the theme's look in its own stylesheet. The first is for **Divi 4 and Divi 5**, which the
+  two organizations run ([Extensions in view](modules-and-extensions.md#extensions-in-view)).
   It keeps visible labels and the browser's own radio buttons and
-  checkboxes, which Divi's own form hides from the keyboard. Divi 5 and other
-  themes come later.
+  checkboxes, which Divi's own form hides from the keyboard. Other themes come
+  later.
 - **WordPress primitives are preferred** wherever they fit: `WP_Error`, Site
   Health, the `Requires Plugins` header, the privacy export and erase tools,
   post passwords.
@@ -251,8 +255,8 @@ src/Registrations/
   JavaScript stays readable.
 - **`@wordpress/scripts`** scans `src/` for `block.json` (with
   `--webpack-copy-php`); blocks are registered from `build/`. The root
-  `webpack.config.js` adds the scripts no `block.json` names: the admin apps
-  and the draft-claim popup.
+  `webpack.config.js` adds the scripts no `block.json` names: the admin apps,
+  the draft-claim popup and the withdrawal dialog.
 - **The admin apps** live in `src/Admin/app/` (the grid, the mail pages).
   If they grow large they can move to a top-level `client/admin/`.
 
@@ -332,3 +336,10 @@ src/Registrations/
   job (ESLint and the Jest tests), integration tests (the database and PHP
   matrix above), the Playground smoke test, the zips and
   a Playground preview link; the compatibility check joins when alpha ends.
+- **Deployment to IVK's live site is a workflow started by hand**
+  (`deploy-ivk.yml`, a dry run by default). It builds the zips with the same
+  script and swaps each plugin folder on the host over SSH. The previous
+  copies are kept outside `wp-content/plugins`. The boot-time schema upgrade
+  runs inside the deployment, and the page cache and Divi's `et-cache` are
+  emptied. It never activates a plugin. Its secrets belong to an environment
+  that only `main` may deploy to.

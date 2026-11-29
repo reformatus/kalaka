@@ -16,7 +16,7 @@ $devVendor = dirname(__DIR__, 4) . '/kalaka-dev-vendor';
 require_once $devVendor . '/autoload.php';
 define('WP_TESTS_PHPUNIT_POLYFILLS_PATH', $devVendor . '/yoast/phpunit-polyfills');
 
-// Test classes, cases and doubles load on demand. Kalaka\Tests\Integration\Divi4\ maps to this folder and
+// Test classes, cases and doubles load on demand. Kalaka\Tests\Integration\Divi\ maps to this folder and
 // the rest of Kalaka\Tests\Integration\ to core's integration folder, whose cases the adapter's tests may extend.
 spl_autoload_register(static function (string $class): void {
     $prefix = 'Kalaka\\Tests\\Integration\\';
@@ -24,7 +24,7 @@ spl_autoload_register(static function (string $class): void {
         return;
     }
     $relative = substr($class, strlen($prefix));
-    $own = 'Divi4\\';
+    $own = 'Divi\\';
     $file = str_starts_with($relative, $own)
         ? __DIR__ . '/' . str_replace('\\', '/', substr($relative, strlen($own))) . '.php'
         : dirname(__DIR__, 3) . '/kalaka/tests/integration/' . str_replace('\\', '/', $relative) . '.php';
@@ -38,7 +38,7 @@ require_once $testsDir . '/includes/functions.php';
 // Both plugins sit side by side under wp-content/plugins/; core first, as WordPress's dependency order does.
 tests_add_filter('muplugins_loaded', static function (): void {
     require dirname(__DIR__, 3) . '/kalaka/kalaka.php';
-    require dirname(__DIR__, 2) . '/kalaka-divi4.php';
+    require dirname(__DIR__, 2) . '/kalaka-divi.php';
 });
 
 require $testsDir . '/includes/bootstrap.php';

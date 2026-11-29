@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Plugin Name: Kaláka – Divi 4-illesztő
+ * Plugin Name: Kaláka – Divi-illesztő
  * Plugin URI: https://kalaka.dev
  * Version: 0.1.0
  * Requires at least: 7.0
@@ -21,6 +21,6 @@ require __DIR__ . '/vendor/autoload.php';
 add_action(
     'kalaka_register_modules',
     static function (\Kalaka\Foundation\Api\Module\Modules $modules): void {
-        $modules->add(new \Kalaka\Divi4\Module());
+        $modules->add(new \Kalaka\Divi\Module());
     }
 );
