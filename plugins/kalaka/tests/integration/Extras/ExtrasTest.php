@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Kalaka\Tests\Integration\Extras;
 
+use Kalaka\Events\Api\Events;
 use Kalaka\Foundation\Api\Actor\CliActor;
 use Kalaka\Foundation\Api\Error\InvalidInput;
+use Kalaka\Foundation\Api\Money\Currency;
 use Kalaka\Pricing\Api\PreviewRow;
 use Kalaka\Pricing\Api\ProposedMoneySettings;
+use Kalaka\Registrations\Api\RegistrationFacts;
+use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\RegistrationStatus;
+use Kalaka\Registrations\Api\Registrations;
 
 /**
  * Extra charges (topic 14): a charge is linked by key to the participant field with the same key, the amount is
@@ -223,6 +228,7 @@ final class ExtrasTest extends ExtrasTestCase
             [self::item('a' . str_repeat('b', 40), 'Hosszú', '3500')],
             [['key' => 'ebed', 'label' => 'Ebéd', 'amount' => '3500', 'field' => 'ebed']],
             [['key' => 'ebed', 'label' => 'Ebéd', 'amount' => '3500', 'condition' => []]],
+            [['key' => 'ebed', 'label' => 'Ebéd', 'amount' => '3500', 'shareable' => 'yes']],
         ];
         foreach ($bad as $charges) {
             try {
@@ -232,5 +238,55 @@ final class ExtrasTest extends ExtrasTestCase
                 self::assertSame([], $this->extras->charges($this->event));
             }
         }
+    }
+
+    /** The registration's facts, as the share asks for them. */
+    private function facts(RegistrationKey $key): RegistrationFacts
+    {
+        $event = (new Events())->find($this->event);
+        self::assertNotNull($event);
+        $facts = (new Registrations())->factsOf($key, $event, $this->runner->clock()->now());
+        self::assertNotNull($facts);
+
+        return $facts;
+    }
+
+    public function testShareableOwedIsWhatTheRegistrationOwesForTheChargesMarkedShareable(): void
+    {
+        $this->applyCharges([
+            self::item('ebed', 'Ebéd', '3500'),
+            self::item('emp', 'ÉMP', '20000', shareable: true),
+            self::item('ejjel', 'Éjszaka', '10000', 'number', true),
+        ]);
+
+        // A consent counts once, a whole number n times; the lunch is not shareable.
+        $anna = $this->registerWith('00A0', ['ebed' => '1', 'emp' => '1', 'ejjel' => '2']);
+        self::assertSame('40000', self::whole($this->extras->shareableOwed($this->facts($anna), Currency::HUF)));
+
+        // Nothing chosen, and an answer of 0, owe nothing for the shareable charges.
+        $bence = $this->registerWith('00A2', []);
+        self::assertSame('0', self::whole($this->extras->shareableOwed($this->facts($bence), Currency::HUF)));
+        $csilla = $this->registerWith('00A5', ['emp' => '0', 'ejjel' => '0']);
+        self::assertSame('0', self::whole($this->extras->shareableOwed($this->facts($csilla), Currency::HUF)));
+
+        // The non-shareable lunch alone never reaches the share.
+        $lunch = $this->registerWith('01A1', ['ebed' => '1']);
+        self::assertSame('0', self::whole($this->extras->shareableOwed($this->facts($lunch), Currency::HUF)));
+        self::assertSame('3500', $this->balance($lunch));
+    }
+
+    public function testShareableOwedReadsTheProposedChargesOfAPreview(): void
+    {
+        $this->applyCharges([self::item('emp', 'ÉMP', '20000')]);
+        $key = $this->registerWith('00A0', ['emp' => '1']);
+        self::assertSame('0', $this->whole($this->extras->shareableOwed($this->facts($key), Currency::HUF)));
+
+        // Switching `shareable` on: the preview reads it before the apply does.
+        $proposed = $this->extras->propose($this->event, [self::item('emp', 'ÉMP', '20000', shareable: true)])->charges;
+        self::assertSame(
+            '20000',
+            $this->whole($this->extras->shareableOwed($this->facts($key), Currency::HUF, $proposed))
+        );
+        self::assertSame('0', $this->whole($this->extras->shareableOwed($this->facts($key), Currency::HUF)));
     }
 }
