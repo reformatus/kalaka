@@ -6,6 +6,7 @@ namespace Kalaka\Forms\ParticipantField;
 
 use Kalaka\Forms\Api\FieldType;
 use Kalaka\Forms\Api\FormField;
+use Kalaka\Forms\Engine\ChoiceGrid;
 use Kalaka\Forms\Engine\FieldMarkup;
 use Kalaka\Forms\Engine\FieldType\ChoiceFieldType;
 use Kalaka\Forms\Api\KeyDerivation;
@@ -26,6 +27,7 @@ final class FieldBlocks
      *     title: string,
      *     options: ?list<array{value: string, label: string}>,
      *     settings: array<string, mixed>,
+     *     grid: bool,
      * }> by field key
      */
     public static function of(string $content, Contributions $contributions): array
@@ -176,6 +178,13 @@ final class FieldBlocks
             ) {
                 $keys[] = $key;
             }
+            if ($name === ChoiceGrid::BLOCK_NAME) {
+                foreach (ChoiceGrid::rows($block) as $row) {
+                    if (preg_match(KeyDerivation::KEY_PATTERN, $row['key']) === 1) {
+                        $keys[] = $row['key'];
+                    }
+                }
+            }
             if (is_array($block['innerBlocks'] ?? null) && $block['innerBlocks'] !== []) {
                 /** @var array<array<string, mixed>> $inner */
                 $inner = $block['innerBlocks'];
@@ -192,6 +201,7 @@ final class FieldBlocks
      *     title: string,
      *     options: ?list<array{value: string, label: string}>,
      *     settings: array<string, mixed>,
+     *     grid: bool,
      * }> $fields
      */
     private static function collect(array $blocks, array $fieldTypes, array &$fields): void
@@ -208,6 +218,26 @@ final class FieldBlocks
                         'title' => FieldMarkup::text($attributes, 'label'),
                         'options' => $name === ChoiceFieldType::BLOCK_NAME ? self::options($attributes) : null,
                         'settings' => $fieldTypes[$name]->settings($attributes),
+                        'grid' => false,
+                    ];
+                }
+            } elseif ($name === ChoiceGrid::BLOCK_NAME) {
+                // A grid's rows are ordinary choice fields: its own title and row label name each of them.
+                /** @var array<string, mixed> $attributes */
+                $attributes = is_array($block['attrs'] ?? null) ? $block['attrs'] : [];
+                $title = FieldMarkup::text($attributes, 'label');
+                $options = self::options($attributes);
+                foreach (ChoiceGrid::rows($block) as $row) {
+                    $key = $row['key'];
+                    if (preg_match(KeyDerivation::KEY_PATTERN, $key) !== 1 || isset($fields[$key])) {
+                        continue;
+                    }
+                    $fields[$key] = [
+                        'type' => ChoiceGrid::ROW_BLOCK,
+                        'title' => ChoiceGrid::participantTitle($title, $row['label']),
+                        'options' => $options,
+                        'settings' => [],
+                        'grid' => true,
                     ];
                 }
             }
@@ -227,7 +257,7 @@ final class FieldBlocks
     {
         foreach ($blocks as $block) {
             $name = $block['blockName'] ?? null;
-            if (is_string($name) && isset($fieldTypes[$name])) {
+            if (is_string($name) && (isset($fieldTypes[$name]) || $name === ChoiceGrid::BLOCK_NAME)) {
                 return true;
             }
             if (is_array($block['innerBlocks'] ?? null) && $block['innerBlocks'] !== []) {

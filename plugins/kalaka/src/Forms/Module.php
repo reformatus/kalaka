@@ -58,6 +58,9 @@ final class Module extends AbstractModule
     /** The page, after-submit and account blocks, in `Blocks/`. */
     private const STRUCTURE_BLOCKS = ['form-page', 'after-submit', 'account'];
 
+    /** Field blocks that are no field type: the choice grid, a layout of choice fields (`Engine\ChoiceGrid`). */
+    private const LAYOUT_BLOCKS = ['choice-grid'];
+
     public function id(): string
     {
         return 'forms';
@@ -162,7 +165,7 @@ final class Module extends AbstractModule
         foreach (self::BLOCKS as $name) {
             register_block_type($blocks . $name . '-field');
         }
-        foreach ([...self::BRANCH_BLOCKS, ...self::STRUCTURE_BLOCKS] as $name) {
+        foreach ([...self::BRANCH_BLOCKS, ...self::STRUCTURE_BLOCKS, ...self::LAYOUT_BLOCKS] as $name) {
             register_block_type($blocks . $name);
         }
         register_block_bindings_source(BindingSource::NAME, [

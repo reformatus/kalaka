@@ -34,6 +34,16 @@ final class LabelFallback
                 if ($emptyOptions || self::blank($attributes['label'] ?? null)) {
                     $keys[] = $key;
                 }
+            } elseif (($block['blockName'] ?? null) === ChoiceGrid::BLOCK_NAME) {
+                // A grid's option labels are shared by its rows' fields; an empty one is filled by value.
+                $options = is_array($attributes['options'] ?? null) ? $attributes['options'] : [];
+                if (array_filter($options, self::blankOption(...)) !== []) {
+                    foreach (ChoiceGrid::rows($block) as $row) {
+                        if ($row['key'] !== '') {
+                            $keys[] = $row['key'];
+                        }
+                    }
+                }
             }
             $inner = is_array($block['innerBlocks'] ?? null) ? $block['innerBlocks'] : [];
             array_push($keys, ...self::keys($inner, $fieldBlocks));
@@ -70,6 +80,9 @@ final class LabelFallback
                 }
                 $blocks[$index]['attrs'] = $attributes;
             }
+            if (($block['blockName'] ?? null) === ChoiceGrid::BLOCK_NAME) {
+                $blocks[$index] = self::fillGridOptions($block, $fallbacks);
+            }
             if (is_array($block['innerBlocks'] ?? null) && $block['innerBlocks'] !== []) {
                 /** @var list<array<string, mixed>> $inner */
                 $inner = $block['innerBlocks'];
@@ -78,6 +91,45 @@ final class LabelFallback
         }
 
         return $blocks;
+    }
+
+    /**
+     * A choice grid with each empty option label filled, by value, from a row's participant field's options.
+     * Rows' own labels are never touched. A grid whose rows have no fallback is left as it is.
+     *
+     * @param array<string, mixed> $block
+     * @param array<string, array{title: string, options: array<string, string>}> $fallbacks
+     * @return array<string, mixed>
+     */
+    private static function fillGridOptions(array $block, array $fallbacks): array
+    {
+        $attributes = is_array($block['attrs'] ?? null) ? $block['attrs'] : [];
+        $options = is_array($attributes['options'] ?? null) ? $attributes['options'] : [];
+        $fallback = null;
+        foreach (ChoiceGrid::rows($block) as $row) {
+            if ($row['key'] !== '' && isset($fallbacks[$row['key']])) {
+                $fallback = $fallbacks[$row['key']];
+                break;
+            }
+        }
+        if ($fallback === null) {
+            return $block;
+        }
+        $changed = false;
+        foreach ($options as $position => $option) {
+            $value = is_array($option) ? ($option['value'] ?? null) : null;
+            if (is_string($value) && self::blankOption($option) && isset($fallback['options'][$value])) {
+                $options[$position]['label'] = $fallback['options'][$value];
+                $changed = true;
+            }
+        }
+        if (!$changed) {
+            return $block;
+        }
+        $attributes['options'] = $options;
+        $block['attrs'] = $attributes;
+
+        return $block;
     }
 
     private static function blank(mixed $label): bool

@@ -55,3 +55,23 @@ S44 request fields: a field type that is an `Api\RequestFieldType` (the module r
 refuses a request field naming a set the event does not have (`unknown_set`) or a set that has another request field
 (`request_field_taken`), and `ParticipantFieldSync` ties each set to its field. Key derivation is `Api\KeyDerivation`,
 which Assignments uses too.
+
+The choice grid (`Blocks/choice-grid/`, `kalaka/choice-grid`) is only a layout: its rows are ordinary
+single-choice fields. It is no field type, so `Engine\ChoiceGrid` expands a parsed grid into the virtual
+`kalaka/choice-field` blocks of its rows (the row's key and label, the grid's shared options and required,
+`multiple` false). The PHP walks that read field blocks expand it through it: `DefinitionParser` (and the
+after-submit check), `ParticipantField\FieldBlocks`, `FieldKeys`, `Value\DocumentCheck`, `FormPage` (a row
+that does not show) and `LabelFallback` (an empty shared option label). Each row's stored participant field
+type is therefore `kalaka/choice-field`; the admin-side title is the grid's title and the row's label
+(„Részvétel – Péntek”), while the form shows the row's label. `Blocks/form/keys.js` derives a row's key
+from its label (and a copied grid's rows fresh ones), `Blocks/form/grid.js` is the shared row shape, and the
+editor's row list (`Blocks/choice-grid/rows.js`) adds, removes and reorders rows. The front-end script needs
+nothing of its own: each row's `tr` carries `FieldMarkup::rowAttributes($rowKey)`, so the row is
+found, validated, shown an error and branched exactly as a choice field. The phone layout is CSS only, in
+`Blocks/form/view.css` (at most 600px). A row may join an `extension` field under the same rules as a
+standalone choice field: a form-writable choice extension field (the ladder's `price_tier`, the share's `share_mode`)
+is allowed, offering only the options its declarer declared (`extension_option`), another type is
+`type_clash`, and a field no form may write is `extension_field`. When a row's key is set to such a field and the grid has no options yet, the editor starts the
+shared options from the field's, as a choice field's join does. A grid's option conditions are not kept
+(`Engine\ChoiceGrid`), so a guarded tier (a date or congregation guard on `price_tier`'s options) needs a
+standalone choice field.

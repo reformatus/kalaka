@@ -23,6 +23,7 @@ import phoneEdit from '../phone-field/edit';
 import dateEdit from '../date-field/edit';
 import textEdit from '../text-field/edit';
 import choiceEdit, { Options } from '../choice-field/edit';
+import gridEdit from '../choice-grid/edit';
 import consentEdit from '../consent-field/edit';
 import scaleEdit from '../scale-field/edit';
 import numberEdit from '../number-field/edit';
@@ -56,6 +57,7 @@ const blocks = {
 	'kalaka/date-field': field(dateEdit),
 	'kalaka/text-field': field(textEdit),
 	'kalaka/choice-field': field(choiceEdit),
+	'kalaka/choice-grid': field(gridEdit),
 	'kalaka/consent-field': field(consentEdit),
 	'kalaka/scale-field': field(scaleEdit),
 	'kalaka/number-field': field(numberEdit),

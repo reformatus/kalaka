@@ -18,9 +18,10 @@ import { createReduxStore, dispatch, register, select, useDispatch, useRegistry,
 import { createElement as el, useEffect, useRef, useState } from '@wordpress/element';
 import { store as noticesStore } from '@wordpress/notices';
 import { registerPlugin } from '@wordpress/plugins';
-import { fieldsOf, STORE as EVENT_KEYS_STORE } from './event-keys';
+import { fieldsOf, gridRowsOf, STORE as EVENT_KEYS_STORE } from './event-keys';
+import { isGrid, rowsOf } from './grid';
 import { copied, isKey, plainText } from './keys';
-import { arrival, declining, differences, fieldType, MAX_TEXT, renaming, tooLong } from './participant';
+import { arrival, declining, differences, fieldType, gridArrived, MAX_TEXT, renaming, tooLong } from './participant';
 import { blockLabel, eventFields, formContext, formKeysOf, renameParticipantField, verdictOf } from './participant-store';
 
 export const STORE = 'kalaka/participant-prompts';
@@ -65,7 +66,14 @@ const savedKeys = () => {
 		return new Set();
 	}
 	if (content !== saved.content) {
-		saved = { content, keys: new Set(fieldsOf(parse(content)).map((block) => block.attributes?.key)) };
+		const blocks = parse(content);
+		saved = {
+			content,
+			keys: new Set([
+				...fieldsOf(blocks).map((block) => block.attributes?.key),
+				...gridRowsOf(blocks).map((row) => row.key),
+			]),
+		};
 	}
 	return saved.keys;
 };
@@ -73,9 +81,18 @@ const savedKeys = () => {
 /**
  * A field block mounted for the first time: one that holds a key the form did not hold when last saved has
  * arrived (pasted or inserted); whether it is asked about is decided once the event's fields are known.
+ * A grid is asked about as a whole: one of its row keys may be an event field's (pasted from another form).
  */
 export function arrived(store, clientId) {
-	const key = store.getBlockAttributes(clientId)?.key;
+	const name = store.getBlockName(clientId);
+	const attributes = store.getBlockAttributes(clientId) ?? {};
+	if (isGrid(name)) {
+		if (rowsOf(attributes).some((row) => isKey(row?.key))) {
+			dispatch(STORE).ask({ kind: 'grid', clientId });
+		}
+		return;
+	}
+	const key = attributes.key;
 	if (isKey(key) && !savedKeys().has(key)) {
 		dispatch(STORE).ask({ kind: 'arrival', clientId, key });
 	}
@@ -252,6 +269,7 @@ function Prompts() {
 			name: store.getBlockName(item.clientId),
 			// A string, so the selector's result stays equal while nothing changes.
 			formKeys: [...formKeysOf(store, item.clientId)].sort().join(' '),
+			saved: [...savedKeys()].sort().join(' '),
 			result: attributes && fields ? verdictOf(selectStore, item.clientId) : null,
 			declined: selectStore(STORE).getDeclined(item.clientId),
 		};
@@ -275,6 +293,15 @@ function Prompts() {
 				declined: state.declined,
 			});
 			question = found.length > 0 ? { kind: 'texts', field: state.result.field, found } : null;
+		} else if (item.kind === 'grid') {
+			// A grid pasted from another form never joins silently: a copied grid gets fresh row keys.
+			question = gridArrived(
+				state.attributes,
+				state.fields,
+				new Set(state.saved === '' ? [] : state.saved.split(' '))
+			)
+				? { kind: 'grid' }
+				: null;
 		}
 	}
 	// Waiting: the event's fields are still being read. Otherwise a question that does not apply is skipped.
@@ -294,6 +321,9 @@ function Prompts() {
 		}
 		if (question === null) {
 			done(item.id);
+		} else if (question.kind === 'grid') {
+			renew();
+			done(item.id);
 		} else if (question.kind === 'fresh') {
 			renew();
 			createNotice(
@@ -308,7 +338,7 @@ function Prompts() {
 		}
 	}, [item?.id, waiting, question?.kind]);
 
-	if (!item || !question || question.kind === 'fresh') {
+	if (!item || !question || question.kind === 'fresh' || question.kind === 'grid') {
 		return null;
 	}
 	if (question.kind === 'ask') {

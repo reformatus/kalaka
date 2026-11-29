@@ -59,6 +59,24 @@ final class DefinitionCheckTest extends FormsTestCase
         return '<!-- wp:paragraph --><p>' . $text . '</p><!-- /wp:paragraph -->';
     }
 
+    /**
+     * A choice grid: every row an ordinary choice field of the grid's shared options.
+     *
+     * @param list<array{key?: string, label: string}> $rows
+     * @param array<string, mixed> $attributes
+     */
+    private function grid(array $rows, array $attributes = []): string
+    {
+        return $this->block('kalaka/choice-grid', $attributes + [
+            'label' => 'Részvétel',
+            'options' => [
+                ['value' => 'yes', 'label' => 'Jelen leszek'],
+                ['value' => 'no', 'label' => 'Nem leszek jelen'],
+            ],
+            'rows' => $rows,
+        ]);
+    }
+
     public function testTheEditorCannotPublishABrokenFormAndIsToldWhy(): void
     {
         $response = $this->rest('/wp/v2/kalaka_form', [
@@ -313,6 +331,221 @@ final class DefinitionCheckTest extends FormsTestCase
         ]);
 
         self::assertSame(201, $response->get_status());
+    }
+
+    /**
+     * A choice grid row joins an extension's field under the same rules as a standalone choice field: a
+     * form-writable choice extension field is allowed, with the declarer's options.
+     */
+    public function testAChoiceGridRowMayJoinAFormWritableChoiceExtensionField(): void
+    {
+        $event = $this->create();
+        $this->declareChoiceExtension($event, 'price_tier', true, [
+            ['value' => 'alap', 'label' => 'Alap ár'],
+            ['value' => 'gy', 'label' => 'Gyülekezeti ár'],
+        ]);
+
+        $response = $this->rest('/wp/v2/kalaka_form', [
+            'title' => 'Regisztráció',
+            'status' => 'publish',
+            'content' => $this->slotFields() . $this->grid(
+                [['key' => 'price_tier', 'label' => 'Díjkategória']],
+                ['options' => [
+                    ['value' => 'alap', 'label' => 'Alap ár'],
+                    ['value' => 'gy', 'label' => 'Gyülekezeti ár'],
+                ]]
+            ),
+            'meta' => ['kalaka_event_id' => $event, 'kalaka_placement' => 'registration'],
+        ]);
+
+        self::assertSame(201, $response->get_status());
+    }
+
+    /** A row joins only a field a form may write: an extension field that is not form-writable is refused. */
+    public function testAChoiceGridRowCannotJoinAFieldNoFormMayWrite(): void
+    {
+        $event = $this->create();
+        $this->declareChoiceExtension($event, 'friday', false, [
+            ['value' => 'yes', 'label' => 'Jelen leszek'],
+            ['value' => 'no', 'label' => 'Nem leszek jelen'],
+        ]);
+
+        $response = $this->rest('/wp/v2/kalaka_form', [
+            'title' => 'Regisztráció',
+            'status' => 'publish',
+            'content' => $this->slotFields() . $this->grid([['key' => 'friday', 'label' => 'Péntek']]),
+            'meta' => ['kalaka_event_id' => $event, 'kalaka_placement' => 'registration'],
+        ]);
+
+        self::assertSame(400, $response->get_status());
+        $data = $response->get_data();
+        self::assertIsArray($data);
+        self::assertSame(
+            'Az űrlapot így nem lehet menteni: az egyik mező azonosítója egy olyan'
+            . ' jelentkezői mezőé, amelyet egy bővítmény tölt ki („friday”).',
+            $data['message']
+        );
+    }
+
+    /** A row offers only the options its extension declarer declared: a value it did not declare is refused. */
+    public function testAChoiceGridRowCannotOfferAnOptionTheExtensionDidNotDeclare(): void
+    {
+        $event = $this->create();
+        $this->declareChoiceExtension($event, 'price_tier', true, [
+            ['value' => 'alap', 'label' => 'Alap ár'],
+        ]);
+
+        $response = $this->rest('/wp/v2/kalaka_form', [
+            'title' => 'Regisztráció',
+            'status' => 'publish',
+            'content' => $this->slotFields() . $this->grid(
+                [['key' => 'price_tier', 'label' => 'Díjkategória']],
+                ['options' => [
+                    ['value' => 'alap', 'label' => 'Alap ár'],
+                    ['value' => 'gy', 'label' => 'Gyülekezeti ár'],
+                ]]
+            ),
+            'meta' => ['kalaka_event_id' => $event, 'kalaka_placement' => 'registration'],
+        ]);
+
+        self::assertSame(400, $response->get_status());
+        $data = $response->get_data();
+        self::assertIsArray($data);
+        self::assertStringContainsString('extension_option', (string) $data['message']);
+        self::assertStringContainsString('price_tier', (string) $data['message']);
+    }
+
+    /**
+     * The grid's shared options are checked against every extension row: a set the first row's declarer
+     * declared, but a later row's did not, is refused for that later row; a plain row beside them changes nothing.
+     */
+    public function testEveryExtensionRowOfAGridIsCheckedAgainstItsOwnDeclarer(): void
+    {
+        $event = $this->create();
+        $this->declareChoiceExtension($event, 'price_tier', true, [
+            ['value' => 'alap', 'label' => 'Alap ár'],
+            ['value' => 'gy', 'label' => 'Gyülekezeti ár'],
+        ]);
+        $this->declareChoiceExtension($event, 'other_tier', true, [
+            ['value' => 'alap', 'label' => 'Alap ár'],
+        ]);
+
+        $response = $this->rest('/wp/v2/kalaka_form', [
+            'title' => 'Regisztráció',
+            'status' => 'publish',
+            'content' => $this->slotFields() . $this->grid(
+                [
+                    ['key' => 'pentek', 'label' => 'Péntek'],
+                    ['key' => 'price_tier', 'label' => 'Díjkategória'],
+                    ['key' => 'other_tier', 'label' => 'Másik'],
+                ],
+                ['options' => [
+                    ['value' => 'alap', 'label' => 'Alap ár'],
+                    ['value' => 'gy', 'label' => 'Gyülekezeti ár'],
+                ]]
+            ),
+            'meta' => ['kalaka_event_id' => $event, 'kalaka_placement' => 'registration'],
+        ]);
+
+        self::assertSame(400, $response->get_status());
+        $data = $response->get_data();
+        self::assertIsArray($data);
+        self::assertStringContainsString('extension_option', (string) $data['message']);
+        self::assertStringContainsString('other_tier', (string) $data['message']);
+    }
+
+    /** A row of another type than the extension's field is refused as a type clash (a consent extra charge). */
+    public function testAChoiceGridRowOfAnotherTypeThanTheExtensionFieldIsATypeClash(): void
+    {
+        $event = $this->create();
+        $this->runner->run(
+            new AdminProbe(static function (array $input, Context $context) use ($event): void {
+                (new ParticipantFields())->declareExtensionField(
+                    $context,
+                    $event,
+                    'extra',
+                    'kalaka/consent-field',
+                    'Extra',
+                    null,
+                    true,
+                    'test_module',
+                );
+            }),
+            [],
+            new CliActor(null)
+        );
+
+        $response = $this->rest('/wp/v2/kalaka_form', [
+            'title' => 'Regisztráció',
+            'status' => 'publish',
+            'content' => $this->slotFields() . $this->grid([['key' => 'extra', 'label' => 'Extra']]),
+            'meta' => ['kalaka_event_id' => $event, 'kalaka_placement' => 'registration'],
+        ]);
+
+        self::assertSame(400, $response->get_status());
+        $data = $response->get_data();
+        self::assertIsArray($data);
+        self::assertSame(
+            'Az űrlapot így nem lehet menteni: az egyik mező azonosítóját az esemény egy más'
+            . ' típusú jelentkezői mezője használja („extra”).',
+            $data['message']
+        );
+    }
+
+    /**
+     * Declares one choice extension field of the event, form-writable or not, with its declared options.
+     *
+     * @param list<array{value: string, label: string}> $options
+     */
+    private function declareChoiceExtension(int $event, string $key, bool $formWritable, array $options): void
+    {
+        $this->runner->run(
+            new AdminProbe(
+                static function (
+                    array $input,
+                    Context $context
+                ) use (
+                    $event,
+                    $key,
+                    $formWritable,
+                    $options,
+                ): void {
+                    (new ParticipantFields())->declareExtensionField(
+                        $context,
+                        $event,
+                        $key,
+                        'kalaka/choice-field',
+                        'Bővítmény mező',
+                        $options,
+                        $formWritable,
+                        'test_module',
+                    );
+                }
+            ),
+            [],
+            new CliActor(null)
+        );
+    }
+
+    /** A row key repeated by another field is refused as a field's duplicate: the row is a field of its own. */
+    public function testAChoiceGridRowClashingWithAnotherFieldIsRefused(): void
+    {
+        $response = $this->rest('/wp/v2/kalaka_form', [
+            'title' => 'Regisztráció',
+            'status' => 'publish',
+            'content' => $this->slotFields()
+                . $this->field('text', 'friday')
+                . $this->grid([['key' => 'friday', 'label' => 'Péntek']]),
+            'meta' => ['kalaka_event_id' => 7, 'kalaka_placement' => 'registration'],
+        ]);
+
+        self::assertSame(400, $response->get_status());
+        $data = $response->get_data();
+        self::assertIsArray($data);
+        self::assertSame(
+            'Az űrlapot így nem lehet menteni: két mezőjének ugyanaz az azonosítója („friday”).',
+            $data['message']
+        );
     }
 
     public function testAnEditThatWouldBreakAPublishedFormIsRefusedAndTheFormKeepsWorking(): void

@@ -93,6 +93,26 @@ final class FieldMarkup
         ]);
     }
 
+    /**
+     * The attributes of a choice grid's wrapper: a choice field's wrapper classes and the block's own, without
+     * a field key, since each row is a field of its own (`rowAttributes()`).
+     */
+    public static function gridAttributes(): string
+    {
+        $adaptation = ThemeAdapters::current();
+        $role = $adaptation->names(ElementRole::ChoiceField) ? ElementRole::ChoiceField : ElementRole::Field;
+
+        return get_block_wrapper_attributes([
+            'class' => implode(' ', ['kalaka-field', 'kalaka-choice-grid', ...$adaptation->classes($role)]),
+        ]);
+    }
+
+    /** The attributes of one choice grid row, a field of its own for the front-end script: its key, no classes. */
+    public static function rowAttributes(string $key): string
+    {
+        return 'data-kalaka-field="' . esc_attr($key) . '"';
+    }
+
     /** ` class="…"` for an element of the role, with our own class first, or nothing when it has none. */
     public static function classAttribute(ElementRole $role, string $own = ''): string
     {

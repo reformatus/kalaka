@@ -12,6 +12,7 @@ import { Notice } from '@wordpress/components';
 import { createReduxStore, dispatch, register, select, subscribe, useSelect } from '@wordpress/data';
 import { createElement as el } from '@wordpress/element';
 import { eventKeys, isField, isKey, loadEventKeys, savedKeys } from './keys';
+import { isGrid, rowsOf } from './grid';
 
 export const STORE = 'kalaka/event-keys';
 
@@ -68,6 +69,22 @@ function read(eventId) {
 export const fieldsOf = (blocks) =>
 	blocks.flatMap((block) => [...(isField(block.name) ? [block] : []), ...fieldsOf(block.innerBlocks ?? [])]);
 
+/** The rows of every choice grid in a parsed block list, in document order: `{ key, label }` each. */
+export const gridRowsOf = (blocks) =>
+	blocks.flatMap((block) => [
+		...(isGrid(block.name)
+			? rowsOf(block.attributes).map((row) => ({ key: row?.key, label: row?.label }))
+			: []),
+		...gridRowsOf(block.innerBlocks ?? []),
+	]);
+
+/** The choice grid blocks of a parsed block list, in document order. */
+export const gridsOf = (blocks) =>
+	blocks.flatMap((block) => [
+		...(isGrid(block.name) ? [block] : []),
+		...gridsOf(block.innerBlocks ?? []),
+	]);
+
 /** After a save, the keys the server derived go into the blocks the editor sent without one. */
 function takeSavedKeys() {
 	const content = select('core/editor').getCurrentPostAttribute('content');
@@ -75,16 +92,43 @@ function takeSavedKeys() {
 		return;
 	}
 	const store = select(blockEditorStore);
+	const parsed = parse(content);
 	const live = store
 		.getClientIdsWithDescendants()
 		.filter((id) => isField(store.getBlockName(id)))
 		.map((id) => ({ clientId: id, name: store.getBlockName(id), key: store.getBlockAttributes(id)?.key }));
-	const saved = fieldsOf(parse(content)).map((block) => ({ name: block.name, key: block.attributes?.key }));
+	const saved = fieldsOf(parsed).map((block) => ({ name: block.name, key: block.attributes?.key }));
 	const { updateBlockAttributes, __unstableMarkNextChangeAsNotPersistent } = dispatch(blockEditorStore);
 	for (const [clientId, patch] of savedKeys(live, saved)) {
 		__unstableMarkNextChangeAsNotPersistent();
 		updateBlockAttributes(clientId, patch);
 	}
+
+	// A grid's rows are fields of their own: the row keys the server derived go back into their rows, by
+	// position and the same label, so the editor does not derive them again on the next save.
+	const liveGrids = store
+		.getClientIdsWithDescendants()
+		.filter((id) => isGrid(store.getBlockName(id)))
+		.map((id) => ({ clientId: id, rows: rowsOf(store.getBlockAttributes(id)) }));
+	const savedGrids = gridsOf(parsed).map((block) => rowsOf(block.attributes));
+	if (liveGrids.length !== savedGrids.length) {
+		return;
+	}
+	liveGrids.forEach(({ clientId, rows }, index) => {
+		let changed = false;
+		const next = rows.map((row, at) => {
+			const savedRow = savedGrids[index][at];
+			if (!isKey(row?.key) && isKey(savedRow?.key) && (row?.label ?? '') === (savedRow?.label ?? '')) {
+				changed = true;
+				return { ...row, key: savedRow.key };
+			}
+			return row;
+		});
+		if (changed) {
+			__unstableMarkNextChangeAsNotPersistent();
+			updateBlockAttributes(clientId, { rows: next });
+		}
+	});
 }
 
 // Once the editor knows the form's event, and again when it changes or a save (not an autosave) ends.
@@ -112,7 +156,10 @@ subscribe(() => {
 /** In the canvas, as control text: a field the editor could not give a key, because the event's keys failed to load. */
 export function KeyNotice({ attributes }) {
 	const failed = useSelect((selectStore) => selectStore(STORE).getState() === 'failed', []);
-	return failed && !isKey(attributes.key)
+	const rows = Array.isArray(attributes?.rows) ? attributes.rows : null;
+	const hasKey = isKey(attributes?.key) || (rows !== null && rows.some((row) => isKey(row?.key)));
+
+	return failed && !hasKey
 		? el(
 				Notice,
 				{ status: 'warning', isDismissible: false, className: 'kalaka-editor-control', spokenMessage: null },

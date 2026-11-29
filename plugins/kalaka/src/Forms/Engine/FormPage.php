@@ -499,6 +499,12 @@ final class FormPage
         $name = $parsed['blockName'] ?? null;
         $attributes = is_array($parsed['attrs'] ?? null) ? $parsed['attrs'] : [];
         $key = $attributes['key'] ?? null;
+        if (is_string($name) && $name === ChoiceGrid::BLOCK_NAME) {
+            // A grid's rows are fields of their own: a row that does not show has its radios disabled.
+            $availability = self::current();
+
+            return $availability === null ? $html : $this->disabledRows($html, $availability, $parsed);
+        }
         $isField = is_string($name) && isset(Contributions::current()->fieldTypes()[$name]);
         if (!$isField || !is_string($key) || $html === '') {
             return $html;
@@ -563,6 +569,37 @@ final class FormPage
         $tags = new \WP_HTML_Tag_Processor($html);
         while ($tags->next_tag()) {
             if (in_array($tags->get_tag(), ['INPUT', 'SELECT', 'TEXTAREA'], true)) {
+                $tags->set_attribute('disabled', true);
+            }
+        }
+
+        return $tags->get_updated_html();
+    }
+
+    /**
+     * A choice grid's markup with the radios of each row whose field does not show disabled, row by row: a
+     * hidden row's radios are disabled as a hidden choice field's controls are.
+     *
+     * @param array<string, mixed> $block
+     */
+    private function disabledRows(string $html, FormAvailability $availability, array $block): string
+    {
+        $hidden = [];
+        foreach (ChoiceGrid::rows($block) as $row) {
+            if ($row['key'] !== '' && !$availability->shows($row['key'])) {
+                $hidden[$row['key']] = true;
+            }
+        }
+        if ($hidden === []) {
+            return $html;
+        }
+        $tags = new \WP_HTML_Tag_Processor($html);
+        while ($tags->next_tag()) {
+            if ($tags->get_tag() !== 'INPUT') {
+                continue;
+            }
+            $name = $tags->get_attribute('name');
+            if (is_string($name) && isset($hidden[$name])) {
                 $tags->set_attribute('disabled', true);
             }
         }

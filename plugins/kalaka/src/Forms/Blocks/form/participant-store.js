@@ -9,6 +9,7 @@ import { getBlockType } from '@wordpress/blocks';
 import { dispatch, useSelect } from '@wordpress/data';
 import { STORE as EVENT_KEYS } from './event-keys';
 import { isField, isKey, plainText } from './keys';
+import { isGrid, rowsOf } from './grid';
 import { fieldType, problemOf, verdict } from './participant';
 
 /** The form's event (its `kalaka_event_id` meta) and ID; event 0 when the form has none. */
@@ -38,13 +39,26 @@ export const eventFields = (selectStore) => {
 	return state === 'ready' || (state === 'loading' && keys.getFields().length > 0) ? keys.getFields() : null;
 };
 
-/** The keys of the form's field blocks other than one, as a Set. */
+/** The keys of the form's field blocks other than one, as a Set; a choice grid's row keys count too. */
 export const formKeysOf = (store, clientId) => {
 	const keys = new Set();
 	for (const id of store.getClientIdsWithDescendants()) {
-		const key = store.getBlockAttributes(id)?.key;
-		if (id !== clientId && isField(store.getBlockName(id)) && isKey(key)) {
-			keys.add(key);
+		if (id === clientId) {
+			continue;
+		}
+		const name = store.getBlockName(id);
+		if (isField(name)) {
+			const key = store.getBlockAttributes(id)?.key;
+			if (isKey(key)) {
+				keys.add(key);
+			}
+		}
+		if (isGrid(name)) {
+			for (const row of rowsOf(store.getBlockAttributes(id))) {
+				if (isKey(row?.key)) {
+					keys.add(row.key);
+				}
+			}
 		}
 	}
 	return keys;
@@ -93,16 +107,34 @@ export function useParticipant(name, clientId) {
 
 /** The participant-field problems of the form's field blocks: `[{ clientId, label, text }]`. */
 export const fieldProblems = (selectStore) => {
-	if (!eventFields(selectStore)) {
+	const fields = eventFields(selectStore);
+	if (!fields) {
 		return [];
 	}
 	const store = selectStore(blockEditorStore);
+	const { formId } = formContext(selectStore);
 	return store
 		.getClientIdsWithDescendants()
-		.filter((id) => isField(store.getBlockName(id)))
 		.flatMap((clientId) => {
-			const text = problemOf(verdictOf(selectStore, clientId));
-			return text ? [{ clientId, label: blockLabel(store, clientId), text }] : [];
+			const name = store.getBlockName(clientId);
+			const attributes = store.getBlockAttributes(clientId) ?? {};
+			const formKeys = formKeysOf(store, clientId);
+			// A choice grid has no key of its own: each of its rows is a field and may clash as one.
+			const entries = isGrid(name)
+				? rowsOf(attributes)
+						.filter((row) => isKey(row?.key))
+						.map((row) => ({
+							key: row.key,
+							type: 'kalaka/choice-field',
+							label: `${blockLabel(store, clientId)} – ${plainText(row?.label)}`,
+						}))
+				: isField(name)
+					? [{ key: attributes.key, type: fieldType(name), label: blockLabel(store, clientId) }]
+					: [];
+			return entries.flatMap(({ key, type, label }) => {
+				const text = problemOf(verdict({ key, type, fields, formId, formKeys }));
+				return text ? [{ clientId, label, text }] : [];
+			});
 		});
 };
 

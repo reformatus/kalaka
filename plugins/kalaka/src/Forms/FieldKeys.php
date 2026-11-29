@@ -7,6 +7,7 @@ namespace Kalaka\Forms;
 use Kalaka\Forms\Api\FieldType;
 use Kalaka\Forms\Api\KeyDerivation;
 use Kalaka\Forms\Api\OptionsFieldType;
+use Kalaka\Forms\Engine\ChoiceGrid;
 use Kalaka\Forms\Engine\FieldMarkup;
 use Kalaka\Forms\Engine\FormPosts;
 use Kalaka\Forms\ParticipantField\FieldBlocks;
@@ -32,7 +33,7 @@ use Kalaka\Foundation\Api\Module\Contributions;
  */
 final class FieldKeys
 {
-    /** @var array<string, array{string, string}> the stored fields no incoming block holds: key → type, title */
+    /** @var array<string, array{string, string, bool}> the stored fields no incoming block holds: key → type, title, grid */
     private array $own = [];
 
     /**
@@ -101,7 +102,7 @@ final class FieldKeys
         $this->own = [];
         foreach ($previous === '' ? [] : FieldBlocks::of($previous, $contributions) as $key => $field) {
             if (!isset($taken[$key])) {
-                $this->own[$key] = [$field['type'], $field['title']];
+                $this->own[$key] = [$field['type'], $field['title'], $field['grid']];
                 $taken[$key] = true;
             }
         }
@@ -124,7 +125,8 @@ final class FieldKeys
     private function keep(array &$blocks, array $fieldTypes, array &$taken): void
     {
         foreach ($blocks as &$block) {
-            if (is_string($block['blockName'] ?? null) && isset($fieldTypes[$block['blockName']])) {
+            $name = $block['blockName'] ?? null;
+            if (is_string($name) && isset($fieldTypes[$name])) {
                 $attributes = is_array($block['attrs'] ?? null) ? $block['attrs'] : [];
                 $key = $attributes['key'] ?? null;
                 if (is_string($key) && preg_match(KeyDerivation::KEY_PATTERN, $key) === 1) {
@@ -133,6 +135,19 @@ final class FieldKeys
                     unset($attributes['key']);
                     $block['attrs'] = $attributes;
                 }
+            } elseif ($name === ChoiceGrid::BLOCK_NAME) {
+                $attributes = is_array($block['attrs'] ?? null) ? $block['attrs'] : [];
+                $rows = is_array($attributes['rows'] ?? null) ? $attributes['rows'] : [];
+                foreach ($rows as $index => $row) {
+                    $key = is_array($row) ? ($row['key'] ?? null) : null;
+                    if (is_string($key) && preg_match(KeyDerivation::KEY_PATTERN, $key) === 1) {
+                        $taken[$key] = true;
+                    } elseif (is_array($row)) {
+                        unset($rows[$index]['key']);
+                    }
+                }
+                $attributes['rows'] = $rows;
+                $block['attrs'] = $attributes;
             }
             if (is_array($block['innerBlocks'] ?? null) && $block['innerBlocks'] !== []) {
                 /** @var array<array<string, mixed>> $inner */
@@ -169,6 +184,33 @@ final class FieldKeys
                     $attributes['options'] = $this->options($attributes['options'], $changed);
                 }
                 $block['attrs'] = $attributes;
+            } elseif ($name === ChoiceGrid::BLOCK_NAME) {
+                // A grid's rows are choice fields of their own: a missing or invalid row key comes from its
+                // label by the same rules, and the shared options' values from the option labels.
+                /** @var array<string, mixed> $attributes */
+                $attributes = is_array($block['attrs'] ?? null) ? $block['attrs'] : [];
+                $rows = is_array($attributes['rows'] ?? null) ? $attributes['rows'] : [];
+                $title = FieldMarkup::text($attributes, 'label');
+                foreach ($rows as $index => $row) {
+                    if (!is_array($row) || isset($row['key'])) {
+                        continue;
+                    }
+                    $label = is_string($row['label'] ?? null) ? $row['label'] : '';
+                    if (trim($label) === '') {
+                        // An empty row the editor left behind never becomes a participant field.
+                        continue;
+                    }
+                    $key = $this->ownKey(ChoiceGrid::ROW_BLOCK, ChoiceGrid::participantTitle($title, $label), true)
+                        ?? KeyDerivation::key($label, ChoiceGrid::ROW_BLOCK, $taken);
+                    $taken[$key] = true;
+                    $rows[$index]['key'] = $key;
+                    $changed = true;
+                }
+                $attributes['rows'] = $rows;
+                if (is_array($attributes['options'] ?? null)) {
+                    $attributes['options'] = $this->options($attributes['options'], $changed);
+                }
+                $block['attrs'] = $attributes;
             }
             if (is_array($block['innerBlocks'] ?? null) && $block['innerBlocks'] !== []) {
                 /** @var array<array<string, mixed>> $inner */
@@ -181,10 +223,10 @@ final class FieldKeys
     }
 
     /** The stored key of the first unclaimed stored field of this type and title, claimed now; or null. */
-    private function ownKey(string $type, string $title): ?string
+    private function ownKey(string $type, string $title, bool $grid = false): ?string
     {
-        foreach ($this->own as $key => [$ownType, $ownTitle]) {
-            if ($ownType === $type && $ownTitle === $title) {
+        foreach ($this->own as $key => [$ownType, $ownTitle, $ownGrid]) {
+            if ($ownType === $type && $ownTitle === $title && $ownGrid === $grid) {
                 unset($this->own[$key]);
 
                 return $key;

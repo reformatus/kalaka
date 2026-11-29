@@ -34,6 +34,15 @@ final class BlockGate
     ];
 
     /**
+     * Field blocks that are no field type: the choice grid (`Engine\ChoiceGrid`), whose every row is a
+     * `kalaka/choice-field` of its own. Gated with the field-type blocks, so a form's editor offers it and no
+     * other editor does.
+     */
+    public const FIELD_LAYOUT_BLOCKS = [
+        'kalaka/choice-grid',
+    ];
+
+    /**
      * The condition blocks: not gated, so every block editor offers them (#53 N4, owner 2026-11-13); a
      * form's editor gets them in its allow-list.
      */
@@ -165,6 +174,10 @@ final class BlockGate
     /** @return list<string> */
     private static function gated(Contributions $contributions): array
     {
-        return array_values(array_unique([...array_keys($contributions->fieldTypes()), ...self::FORM_ONLY_BLOCKS]));
+        return array_values(array_unique([
+            ...array_keys($contributions->fieldTypes()),
+            ...self::FIELD_LAYOUT_BLOCKS,
+            ...self::FORM_ONLY_BLOCKS,
+        ]));
     }
 }

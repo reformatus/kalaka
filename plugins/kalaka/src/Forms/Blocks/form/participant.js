@@ -11,6 +11,7 @@
  * forms: [{form_id, title}]}`.
  */
 import { isKey, plainText } from './keys';
+import { rowsOf } from './grid';
 
 /** A field block's participant-field type: its block name (`ParticipantField::$type`). */
 export const fieldType = (blockName) => String(blockName ?? '');
@@ -57,6 +58,17 @@ export function verdict({ key, type, fields, formId, formKeys }) {
 	}
 	return others.length > 0 ? { state: 'join', field, others } : { state: 'own', field };
 }
+
+/**
+ * Whether a grid arrived holding one of the event's participant fields' keys that this form did not hold
+ * when last saved: a grid pasted from another form. It never joins silently: all its rows get fresh keys.
+ */
+export const gridArrived = (attributes, fields, saved) => {
+	const eventKeys = new Set((fields ?? []).map((field) => field.key));
+	return rowsOf(attributes).some(
+		(row) => isKey(row?.key) && eventKeys.has(row.key) && !saved.has(row.key)
+	);
+};
 
 /** The participant fields a block of `type` may join: same type, writable by a form, not `except`; retired ones apart. */
 const ofType = (fields, type, except, retired) =>

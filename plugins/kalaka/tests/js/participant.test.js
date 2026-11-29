@@ -5,6 +5,7 @@ import {
 	declining,
 	differences,
 	fieldType,
+	gridArrived,
 	joinable,
 	problemOf,
 	renaming,
@@ -183,5 +184,39 @@ describe('where a block’s texts differ from its field’s (title, option label
 		expect(renaming([])).toEqual({});
 		expect(tooLong('é'.repeat(255) + '  ')).toBe(false);
 		expect(tooLong('é'.repeat(256))).toBe(true);
+	});
+});
+
+describe('a choice grid row among the participant fields', () => {
+	test('a form-writable extension choice field is a join, exactly as for a choice field', () => {
+		const fields = [field('price_tier', C, 'Díjkategória', 'extension', { form_writable: true })];
+		const base = { key: 'price_tier', type: C, fields, formId: 41, formKeys: new Set() };
+
+		expect(verdict(base)).toMatchObject({ state: 'own', field: fields[0] });
+	});
+
+	test('a read-only extension field is refused, as for a choice field', () => {
+		const fields = [field('tamogatas', C, 'Támogatás', 'extension')];
+
+		expect(verdict({ key: 'tamogatas', type: C, fields, formId: 41, formKeys: new Set() })).toMatchObject({
+			state: 'readOnly',
+		});
+	});
+
+	test('an extension field of another type is a clash, as for a choice field', () => {
+		const fields = [field('extra', 'kalaka/consent-field', 'Extra', 'extension', { form_writable: true })];
+
+		expect(verdict({ key: 'extra', type: C, fields, formId: 41, formKeys: new Set() })).toMatchObject({
+			state: 'clash',
+		});
+	});
+
+	test('a row key of an event field the form did not hold has arrived', () => {
+		const attributes = { rows: [{ key: 'pentek', label: 'Péntek' }, { key: 'uj', label: 'Új' }] };
+		const fields = [{ key: 'pentek' }];
+
+		expect(gridArrived(attributes, fields, new Set())).toBe(true);
+		expect(gridArrived(attributes, fields, new Set(['pentek']))).toBe(false);
+		expect(gridArrived(attributes, [{ key: 'mas' }], new Set())).toBe(false);
 	});
 });

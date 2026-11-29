@@ -6,6 +6,7 @@ namespace Kalaka\Forms\Engine\Value;
 
 use Kalaka\Forms\Api\ValueType;
 use Kalaka\Forms\Engine\BlockGate;
+use Kalaka\Forms\Engine\ChoiceGrid;
 use Kalaka\Forms\Engine\Condition\Chain;
 use Kalaka\Forms\Engine\Condition\Chains;
 use Kalaka\Forms\Engine\Condition\ConditionParser;
@@ -46,7 +47,7 @@ final class DocumentCheck
         // form's after-submit section holds no field block (`field_in_after_submit`).
         $refuse = static function (array $block) use ($fieldTypes): void {
             $name = $block['blockName'] ?? null;
-            if (is_string($name) && isset($fieldTypes[$name])) {
+            if (is_string($name) && (isset($fieldTypes[$name]) || $name === ChoiceGrid::BLOCK_NAME)) {
                 // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a block name, never output
                 throw new SystemFailure('field_in_document ' . $name);
             }

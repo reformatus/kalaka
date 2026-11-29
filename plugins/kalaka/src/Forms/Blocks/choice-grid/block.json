@@ -1,0 +1,29 @@
+{
+  "apiVersion": 3,
+  "name": "kalaka/choice-grid",
+  "title": "Választási rács",
+  "category": "kalaka",
+  "supports": {
+    "html": false
+  },
+  "attributes": {
+    "label": {
+      "type": "string",
+      "default": ""
+    },
+    "required": {
+      "type": "boolean",
+      "default": false
+    },
+    "options": {
+      "type": "array",
+      "default": []
+    },
+    "rows": {
+      "type": "array",
+      "default": []
+    }
+  },
+  "editorScript": "kalaka-form-editor-script",
+  "render": "file:./render.php"
+}
