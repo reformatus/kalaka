@@ -90,11 +90,18 @@ final class Extras
     public function propose(int $eventId, array $charges): ProposedExtras
     {
         $event = $this->events->find($eventId) ?? throw new NotFound();
+        $checked = [];
         foreach ($charges as $charge) {
-            if (rest_validate_value_from_schema($charge, ChargesInput::ITEM_SCHEMA) !== true) {
+            $valid = rest_validate_value_from_schema($charge, ChargesInput::ITEM_SCHEMA);
+            $sanitized = $valid === true ? rest_sanitize_value_from_schema($charge, ChargesInput::ITEM_SCHEMA) : null;
+            if ($valid !== true || !is_array($sanitized)) {
                 throw new InvalidInput();
             }
+            // Sanitized as the save reads it (`Runner::checkedInput()`), so a preview and an apply agree on the
+            // charge: a `"false"` shareable is false, never cast to true below.
+            $checked[] = $sanitized;
         }
+        $charges = $checked;
         // The forms first (the whole save is refused, naming them), before the record-based checks below.
         foreach ($charges as $charge) {
             if (($charge['type'] ?? Charge::CONSENT) === Charge::NUMBER) {

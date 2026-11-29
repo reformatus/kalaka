@@ -240,6 +240,23 @@ final class ExtrasTest extends ExtrasTestCase
         }
     }
 
+    public function testAProposalSayingFalseForShareableReadsAsNotShareable(): void
+    {
+        $proposed = $this->extras->propose(
+            $this->event,
+            [['key' => 'emp', 'label' => 'ÉMP', 'amount' => '20000', 'shareable' => 'false']]
+        );
+        self::assertFalse($proposed->charges[0]->shareable, 'The preview reads it as the save does.');
+
+        $this->applySettings($proposed);
+        self::assertFalse($this->extras->charges($this->event)[0]->shareable);
+
+        // The charge is the participant's alone: nothing for the share, the whole amount owed.
+        $anna = $this->registerWith('00A0', ['emp' => '1']);
+        self::assertSame('0', self::whole($this->extras->shareableOwed($this->facts($anna), Currency::HUF)));
+        self::assertSame('20000', $this->balance($anna));
+    }
+
     /** The registration's facts, as the share asks for them. */
     private function facts(RegistrationKey $key): RegistrationFacts
     {
