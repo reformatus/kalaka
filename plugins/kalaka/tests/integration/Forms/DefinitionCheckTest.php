@@ -415,6 +415,45 @@ final class DefinitionCheckTest extends FormsTestCase
         self::assertStringContainsString('price_tier', (string) $data['message']);
     }
 
+    /**
+     * The grid's shared options are checked against every extension row: a set the first row's declarer
+     * declared, but a later row's did not, is refused for that later row; a plain row beside them changes nothing.
+     */
+    public function testEveryExtensionRowOfAGridIsCheckedAgainstItsOwnDeclarer(): void
+    {
+        $event = $this->create();
+        $this->declareChoiceExtension($event, 'price_tier', true, [
+            ['value' => 'alap', 'label' => 'Alap ár'],
+            ['value' => 'gy', 'label' => 'Gyülekezeti ár'],
+        ]);
+        $this->declareChoiceExtension($event, 'other_tier', true, [
+            ['value' => 'alap', 'label' => 'Alap ár'],
+        ]);
+
+        $response = $this->rest('/wp/v2/kalaka_form', [
+            'title' => 'Regisztráció',
+            'status' => 'publish',
+            'content' => $this->slotFields() . $this->grid(
+                [
+                    ['key' => 'pentek', 'label' => 'Péntek'],
+                    ['key' => 'price_tier', 'label' => 'Díjkategória'],
+                    ['key' => 'other_tier', 'label' => 'Másik'],
+                ],
+                ['options' => [
+                    ['value' => 'alap', 'label' => 'Alap ár'],
+                    ['value' => 'gy', 'label' => 'Gyülekezeti ár'],
+                ]]
+            ),
+            'meta' => ['kalaka_event_id' => $event, 'kalaka_placement' => 'registration'],
+        ]);
+
+        self::assertSame(400, $response->get_status());
+        $data = $response->get_data();
+        self::assertIsArray($data);
+        self::assertStringContainsString('extension_option', (string) $data['message']);
+        self::assertStringContainsString('other_tier', (string) $data['message']);
+    }
+
     /** A row of another type than the extension's field is refused as a type clash (a consent extra charge). */
     public function testAChoiceGridRowOfAnotherTypeThanTheExtensionFieldIsATypeClash(): void
     {

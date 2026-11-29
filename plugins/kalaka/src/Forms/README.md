@@ -69,6 +69,9 @@ editor's row list (`Blocks/choice-grid/rows.js`) adds, removes and reorders rows
 nothing of its own: each row's `tr` carries `FieldMarkup::rowAttributes($rowKey)`, so the row is
 found, validated, shown an error and branched exactly as a choice field. The phone layout is CSS only, in
 `Blocks/form/view.css` (at most 600px). A row may join an `extension` field under the same rules as a
-standalone choice field: a form-writable choice extension field (the ladder's `price_tier`, a support offer)
+standalone choice field: a form-writable choice extension field (the ladder's `price_tier`, the share's `share_mode`)
 is allowed, offering only the options its declarer declared (`extension_option`), another type is
-`type_clash`, and a field no form may write is `extension_field`.
+`type_clash`, and a field no form may write is `extension_field`. When a row's key is set to such a field and the grid has no options yet, the editor starts the
+shared options from the field's, as a choice field's join does. A grid's option conditions are not kept
+(`Engine\ChoiceGrid`), so a guarded tier (a date or congregation guard on `price_tier`'s options) needs a
+standalone choice field.

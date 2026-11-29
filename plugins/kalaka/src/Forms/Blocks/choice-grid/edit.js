@@ -15,7 +15,7 @@ import { addRow, moveRow, removeRow, setRow } from './rows';
  * verdict is checked as it is typed, and „Kész”/„Mégsem”. A copied or pasted grid never joins silently.
  * [UNAPPROVED strings, existing ones reused]
  */
-function RowKey({ rows, index, setAttributes, clientId, commit }) {
+function RowKey({ rows, index, options, setAttributes, clientId, commit }) {
 	const [draft, setDraft] = useState(null);
 	const edit = useRef(null);
 	const wasEditing = useRef(false);
@@ -28,12 +28,21 @@ function RowKey({ rows, index, setAttributes, clientId, commit }) {
 		}
 	});
 	const result =
-		draft === null ? null : verdict({ key: draft, type: 'kalaka/choice-field', fields, formId, formKeys: others, grid: true });
+		draft === null ? null : verdict({ key: draft, type: 'kalaka/choice-field', fields, formId, formKeys: others });
 	const problem = result && problemOf(result);
 	const blocked = result !== null && ['invalid', 'duplicate'].includes(result.state);
 	const done = () => {
 		if (draft !== key) {
-			setAttributes({ rows: setRow(rows, index, { key: draft }) });
+			const patch = { rows: setRow(rows, index, { key: draft }) };
+			// A grid without options starts from the joined field's, as a choice field's join does; the grid's own
+			// options are never replaced.
+			const joined = (fields ?? []).find((field) => field.key === draft);
+			if (joined && options.length === 0 && Array.isArray(joined.options)) {
+				patch.options = joined.options
+					.filter((option) => !option.retired)
+					.map(({ value, label }) => ({ value, label }));
+			}
+			setAttributes(patch);
 		}
 		setDraft(null);
 		commit();
@@ -92,7 +101,7 @@ function RowKey({ rows, index, setAttributes, clientId, commit }) {
  * sets it. Adding a row, by the button or Enter in a label, moves the focus to its label.
  * [UNAPPROVED strings]
  */
-export function Rows({ rows, setAttributes, commit, clientId }) {
+export function Rows({ rows, options = [], setAttributes, commit, clientId }) {
 	const inputs = useRef([]);
 	const [focus, setFocus] = useState(null);
 	useEffect(() => {
@@ -144,7 +153,7 @@ export function Rows({ rows, setAttributes, commit, clientId }) {
 				el(
 					FlexBlock,
 					null,
-					el(RowKey, { rows, index, setAttributes, clientId, commit })
+					el(RowKey, { rows, index, options, setAttributes, clientId, commit })
 				),
 				el(Button, {
 					icon: 'arrow-up-alt2',
@@ -191,7 +200,7 @@ export default function Edit({ name, attributes, setAttributes, clientId, isSele
 			InspectorControls,
 			null,
 			el(Toggles, { attributes, setAttributes, toggles: [REQUIRED] }),
-			el(Rows, { rows, setAttributes, commit, clientId }),
+			el(Rows, { rows, options, setAttributes, commit, clientId }),
 			el(Options, { options, setAttributes, commit })
 		),
 		el(FieldTitle, { name, attributes, setAttributes, required: attributes.required === true, onBlur: commit }),
