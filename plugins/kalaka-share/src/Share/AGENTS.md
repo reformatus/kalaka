@@ -3,9 +3,10 @@
 The share is the congregation share: one feature plugin, `kalaka-share` (module
 `share`), an extension that uses only core's public API
 ([Packaging](../../../../docs/architecture/modules-and-extensions.md#packaging)).
-The registrant's congregation pays part or all of the base price, as a
-zero-sum pair of lines. Sponsor and church support is the other extension
-(`kalaka-support`); the share composes after it.
+The registrant's congregation pays part or all of the share base (the base
+price and the shareable extra charges), as a zero-sum pair of lines. Sponsor
+and church support is the other extension (`kalaka-support`); the share
+composes after it.
 
 ## Sections it implements
 
@@ -35,12 +36,14 @@ zero-sum pair of lines. Sponsor and church support is the other extension
   the save: a form's field of the type is adopted (the setup order does not matter); a staff or system field,
   another type or another declarer's field refuses with `RuleViolation`. Off, the row is deleted; the fields and
   their values stay, and the apply takes the pairs away. [UNAPPROVED N141, N142, N152, N153, N154]
-- The component reads the registration's facts (its two answers), its own setting and the stage totals; never a
-  charge line. A missing answer, a form without the field or `none` is no share; `share_amount` is read only for
-  `shared`, and an empty, zero, negative or non-numeric amount is no share (no refusal). `share_mode` is not a slot
-  requirement. X' = max(0, min(share, base - support)), with the base the tier stage's participant total and the
-  support the support stage's; an X' of zero returns `FeeTargets::none()`, so an earlier pair is reversed and no
-  zero line is written. The pair is one undivided `share` line per payer, participant -X' and congregation +X'.
+- The component reads the registration's facts (its two answers), its own setting, the stage totals and the
+  shareable amount the composition's extras component publishes (`FeeComponentInput::$components`,
+  `Pricing\Api\OwesShareable`); never a charge line. A missing answer, a form without the field or `none` is no
+  share; `share_amount` is read only for `shared`, and an empty, zero, negative or non-numeric amount is no share
+  (no refusal). `share_mode` is not a slot requirement. X' = max(0, min(share, share base - support)), with the
+  share base the tier stage's participant total plus the shareable amount, and the support the support stage's;
+  an X' of zero returns `FeeTargets::none()`, so an earlier pair is reversed and no zero line is written. The
+  pair is one undivided `share` line per payer, participant -X' and congregation +X'.
   [UNAPPROVED N144, N145, N150]
 - Nothing re-checks `share_mode` against the tier at evaluation: the form's option conditions are the judge at
   submit. Both answers are money relevant, and the lock after the first write is core's (CF4, #245, D5; not enforced
