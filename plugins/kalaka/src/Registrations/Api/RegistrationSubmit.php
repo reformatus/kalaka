@@ -110,9 +110,6 @@ final class RegistrationSubmit
         $definition = $this->forms->latestDefinition($form, $request->version);
         $runner = $this->runner ?? Runner::current();
         $fingerprint = SubmitRegistration::fingerprint($form->id, $request->answers);
-        // A hidden field's value comes only from the host's stored values or the person's draft, never from the
-        // request (events-and-forms.md, "Fields"); the fingerprint stays the request's, as sent.
-        $sent = $this->forms->withHidden($form, $definition, $request->answers);
 
         for ($attempt = 1;; $attempt++) {
             $event = $this->events->find($form->eventId) ?? throw new NotFound();
@@ -134,6 +131,10 @@ final class RegistrationSubmit
                 $registration = $this->registrations->factsOf($target, $event, $now);
                 $read = $registration === null ? null : $this->readOf($target, $registration);
             }
+            // A hidden field's value comes only from the host's stored values or the person's draft, never from the
+            // request (events-and-forms.md, "Fields"); the fingerprint stays the request's, as sent. Taken on every
+            // attempt after the read, so a retry after a changed read writes the current value, never a stale one.
+            $sent = $this->forms->withHidden($form, $definition, $request->answers);
             // The walk's failure is not acted on here: the use case checks the token's repeat rule first, under
             // the lock (the one owner of that rule), and only then throws it. A resend whose walk now fails or
             // keeps other answers (the places left changed since) is still a repeat.

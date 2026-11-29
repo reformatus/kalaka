@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kalaka\Forms\ParticipantField;
 
 use Kalaka\Forms\Api\FieldType;
+use Kalaka\Forms\Api\FormField;
 use Kalaka\Forms\Engine\FieldMarkup;
 use Kalaka\Forms\Engine\FieldType\ChoiceFieldType;
 use Kalaka\Forms\Api\KeyDerivation;
@@ -145,6 +146,7 @@ final class FieldBlocks
             if (
                 is_string($name) && isset($fieldTypes[$name])
                 && is_string($key) && preg_match(KeyDerivation::KEY_PATTERN, $key) === 1
+                && $name === FormField::HIDDEN_CAPABLE_BLOCK
                 && ($attributes['hidden'] ?? false) === true
             ) {
                 $hidden[$key] = true;

@@ -18,6 +18,8 @@ echo FieldMarkup::textLike(
     $attributes,
     'text',
     FieldMarkup::flag($attributes, 'required'),
-    FieldMarkup::flag($attributes, 'multiline')
+    FieldMarkup::flag($attributes, 'multiline'),
+    null,
+    FieldMarkup::flag($attributes, 'hidden')
 );
 // phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped

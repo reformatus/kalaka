@@ -11,6 +11,8 @@ final readonly class FormField
 {
     public const CONTACT_EMAIL_BLOCK = 'kalaka/email-field';
     public const DISPLAY_NAME_BLOCK = 'kalaka/name-field';
+    /** The one block that has a hidden mode (`hidden`, events-and-forms.md, "Fields"). */
+    public const HIDDEN_CAPABLE_BLOCK = 'kalaka/text-field';
 
     /**
      * @param array<string, mixed> $attributes
@@ -58,6 +60,6 @@ final readonly class FormField
      */
     public function isHidden(): bool
     {
-        return ($this->attributes['hidden'] ?? false) === true;
+        return $this->blockName === self::HIDDEN_CAPABLE_BLOCK && ($this->attributes['hidden'] ?? false) === true;
     }
 }

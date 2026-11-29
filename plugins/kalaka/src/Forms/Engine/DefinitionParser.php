@@ -481,7 +481,10 @@ final class DefinitionParser
                 throw new SystemFailure('duplicate_key ' . $key);
             }
         }
-        if (($attributes['hidden'] ?? false) === true && ($attributes['required'] ?? false) === true) {
+        if (
+            $name === FormField::HIDDEN_CAPABLE_BLOCK
+            && ($attributes['hidden'] ?? false) === true && ($attributes['required'] ?? false) === true
+        ) {
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a key, never output
             throw new SystemFailure(self::HIDDEN_REQUIRED . ' ' . $key);
         }

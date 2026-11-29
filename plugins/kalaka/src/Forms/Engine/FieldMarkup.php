@@ -162,13 +162,14 @@ final class FieldMarkup
         string $inputType,
         bool $required,
         bool $multiline = false,
-        ?string $autocomplete = null
+        ?string $autocomplete = null,
+        bool $hidden = false
     ): string {
         $key = self::text($attributes, 'key');
         $id = esc_attr(self::controlId($key));
         $prefilled = self::prefilled($key);
         $prefilled = is_string($prefilled) ? $prefilled : null;
-        if (self::flag($attributes, 'hidden')) {
+        if ($hidden) {
             return self::hiddenInput($key, $prefilled);
         }
         $controlAttributes = ' id="' . $id . '" name="' . esc_attr($key) . '"'
