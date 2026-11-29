@@ -31,6 +31,7 @@ final class BlockGate
         'kalaka/form-page',
         'kalaka/after-submit',
         'kalaka/account',
+        'kalaka/price-preview',
     ];
 
     /**
@@ -61,6 +62,8 @@ final class BlockGate
         'core/separator',
         'core/image',
         'core/group',
+        'core/columns',
+        'core/column',
     ];
 
     /** The block that embeds a form in a page. */

@@ -55,8 +55,8 @@ final class Module extends AbstractModule
     /** The condition branch blocks, in `Blocks/`. */
     private const BRANCH_BLOCKS = ['if', 'else-if', 'else'];
 
-    /** The page, after-submit and account blocks, in `Blocks/`. */
-    private const STRUCTURE_BLOCKS = ['form-page', 'after-submit', 'account'];
+    /** The page, after-submit, account and price preview blocks, in `Blocks/`. */
+    private const STRUCTURE_BLOCKS = ['form-page', 'after-submit', 'account', 'price-preview'];
 
     /** Field blocks that are no field type: the choice grid, a layout of choice fields (`Engine\ChoiceGrid`). */
     private const LAYOUT_BLOCKS = ['choice-grid'];

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kalaka\Support\Offers;
 
 use Kalaka\Events\Api\Event;
+use Kalaka\Forms\Api\EventValues;
 use Kalaka\Forms\Api\ValidatedAnswers;
 use Kalaka\Registrations\Api\PoolEntry;
 use Kalaka\Registrations\Api\SeatClaim;
@@ -22,8 +23,17 @@ use Kalaka\Registrations\Api\SeatClaimSource;
  */
 final class OfferClaims implements SeatClaimSource
 {
+    /** The consent's selected value: the pool variable's third part, `seats_left.<offer key>.1`. */
+    private const SELECTED = '1';
+
     public function __construct(private readonly OfferRepository $offers = new OfferRepository())
     {
+    }
+
+    /** The form variable of the offer's pool: `seats_left.<offer key>.1`, as `pools()` lists it. */
+    public static function seatsLeftKey(string $offerKey): string
+    {
+        return EventValues::POOL_SEATS_PREFIX . $offerKey . '.' . self::SELECTED;
     }
 
     public function claims(Event $event, ValidatedAnswers $answers): array
@@ -32,7 +42,7 @@ final class OfferClaims implements SeatClaimSource
         $claims = [];
         foreach ($this->offers->forEvent($event->id) as $offer) {
             if (
-                ($stored[$offer->key] ?? '') === '1'
+                ($stored[$offer->key] ?? '') === self::SELECTED
                 && ($stored[$offer->key . SetSupportOffers::ANSWER_SUFFIX] ?? '') !== 'refused'
             ) {
                 $claims[] = new SeatClaim($offer->key, new OfferSeatPool($event->id, $offer->key, $this->offers));
@@ -48,7 +58,7 @@ final class OfferClaims implements SeatClaimSource
         foreach ($this->offers->forEvent($event->id) as $offer) {
             $entries[] = new PoolEntry(
                 $offer->key,
-                '1',
+                self::SELECTED,
                 new OfferSeatPool($event->id, $offer->key, $this->offers)
             );
         }

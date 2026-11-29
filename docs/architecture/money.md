@@ -385,6 +385,12 @@ flowchart LR
 - **A component that cannot say what is owed refuses** with a reason for staff;
   the act is refused, and the periodic run flags the registration "evaluation
   failed".
+- **A draft is composed read-only as if submitted now** (the registration
+  form's price preview): the same stages over the form's answers, a placeholder
+  registration, and `draft` input to the components (the manual fees owe none,
+  no held seat is read; a selected offer awaiting its request is composed as
+  if granted, and every amount that offer moves is noted in the preview);
+  nothing is materialized.
 
 ## Payments
 

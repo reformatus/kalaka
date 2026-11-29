@@ -164,6 +164,18 @@ values and conditions, prefill and form links
   own blocks (`BlockHost::$hostOnly`, e.g. the mail body's two money blocks)
   are in no form's allow-list and are hidden in every editor no host naming
   them applies to. Forms names no other module's block.
+- A form may hold `core/columns` and `core/column` as it holds `core/group`: a
+  field inside one is declared, walked, validated, conditioned and keyed like
+  any other. The price preview block (`Api\PricePreview::BLOCK`) shows what the
+  participant and the congregation would owe if the form were submitted now,
+  re-fetched with the form; one per page (a second is `price_preview_count`),
+  registration forms only (an additional form renders nothing). A selected offer
+  that awaits its request is composed as granted, and each amount it changes
+  reads `(elbírálástól függ)` in its label; a limited offer reads the form's
+  `seats_left` value, 0 while the event is full. While a form
+  holds it, its triggers take every field whose participant field is an
+  extension's or money relevant, from `FormHost::moneyRelevantKeys()`, never a
+  hand list.
 - Every form in the registration slot has exactly one contact email and one
   display name; additional forms have neither. A registration form also holds every participant field an
   extension requires of its event (`Api\SlotRequirement`, asked through `FormHost::slotRequiredKeys()`: the

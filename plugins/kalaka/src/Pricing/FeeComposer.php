@@ -32,6 +32,9 @@ final class FeeComposer
      * Retention (money.md, "Withdrawal, removal and substitution") is not a step here: a withdrawn or removed
      * registration composes nothing, and `FeeComposition::withRetention()` adds its retention line on top.
      *
+     * A draft (`$draft`) composes the same stages over a form's answers; with `$assumeGranted` a selected request
+     * nobody answered yet is composed as if it were granted (S75).
+     *
      * @param list<FeeComponent> $components
      * @return array<string, array<string, Money>> line source key → payer → amount owed: the component's ID, or
      *     `<ID>:<item>` for each item of a component that owes per item
@@ -43,6 +46,8 @@ final class FeeComposer
         Currency $currency,
         \DateTimeImmutable $now,
         array $components,
+        bool $draft = false,
+        bool $assumeGranted = false,
     ): array {
         $composed = [];
         foreach ($components as $component) {
@@ -87,7 +92,9 @@ final class FeeComposer
                         $before,
                         $currency,
                         $now,
-                        $shareableOwed
+                        $shareableOwed,
+                        draft: $draft,
+                        assumeGranted: $draft && $assumeGranted,
                     ),
                     $currency
                 );
@@ -184,8 +191,8 @@ final class FeeComposer
 
     /**
      * @return array{owed: array<string, Money>, items: ?array<string, array<string, Money>>,
-     *     computed: array<array-key, mixed>} what each payer owes for the component in all, and per item when
-     *     the component owes per item, and the computed values it returned
+     *     computed: array<array-key, mixed>} what each payer owes for the component in all, and per item when the
+     *     component owes per item, and the computed values it returned
      */
     private function owedBy(FeeComponent $component, FeeComponentInput $input, Currency $currency): array
     {

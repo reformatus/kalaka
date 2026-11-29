@@ -18,6 +18,7 @@ final readonly class FormDefinition
      * @param list<PageDefinition> $pages the pages in order of their numbers; none
      *     for a form without pages (one page)
      * @param AccountPlace|null $account where the form's account block sits; null when it has none
+     * @param bool $pricePreview whether the form holds the price preview block (S75)
      */
     public function __construct(
         public int $formId,
@@ -27,6 +28,7 @@ final readonly class FormDefinition
         public array $triggers = [],
         public array $pages = [],
         public ?AccountPlace $account = null,
+        public bool $pricePreview = false,
     ) {
     }
 

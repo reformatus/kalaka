@@ -119,6 +119,8 @@ final class DefinitionCheck
             . ' („%s”).',
         SharedKeyCheck::HIDDEN_EXTENSION_FIELD => 'Az űrlapot így nem lehet menteni: az egyik rejtett mező'
             . ' azonosítója egy olyan jelentkezői mezőé, amelyet egy bővítmény tölt ki („%s”).',
+        // The price preview block: one per page (S75).
+        'price_preview_count' => 'Az űrlapot így nem lehet menteni: egy oldalon csak egy árelőnézet lehet.',
     ];
 
     /** The refusal's text for a problem. */

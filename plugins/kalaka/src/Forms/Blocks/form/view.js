@@ -93,6 +93,12 @@ const forms = new WeakMap();
  */
 export const SWAPPED = 'kalaka:field-swapped';
 
+/**
+ * The price preview block's key in the re-fetch's `parts` (S75, `Api\PricePreview::BLOCK`): it is not a field,
+ * so its markup replaces the block whose wrapper carries `data-kalaka-preview`.
+ */
+const PRICE_PREVIEW = 'kalaka/price-preview';
+
 /** Kaláka's own error codes: only their messages are shown as they come. */
 const OWN_CODE = /^kalaka_/;
 
@@ -328,6 +334,22 @@ function remember(form, key) {
  * The re-rendered field in place of the old one, with the remembered options ticked, and the focus, when
  * the old field held it, on the same control (by name and value) in the new markup.
  */
+/**
+ * The price preview block's wrapper in place of the old one (S75): the server renders it for the answers as
+ * they are now, so a re-fetch keeps it current. It holds no control, so no focus or tick is kept.
+ */
+function swapPreview(form, html) {
+	// One preview per page, so a multi-page form may hold several: each gets its own copy.
+	for (const old of form.querySelectorAll('[data-kalaka-preview]')) {
+		const template = document.createElement('template');
+		template.innerHTML = html;
+		const fresh = template.content.firstElementChild;
+		if (fresh !== null) {
+			old.replaceWith(fresh);
+		}
+	}
+}
+
 function swap(form, key, html) {
 	const started = forms.get(form);
 	const old = wrapperOf(form, key);
@@ -393,7 +415,12 @@ function swap(form, key, html) {
 function apply(form, { availability, parts }) {
 	const started = forms.get(form);
 	for (const [key, html] of Object.entries(parts ?? {})) {
-		if (typeof html === 'string') {
+		if (typeof html !== 'string') {
+			continue;
+		}
+		if (key === PRICE_PREVIEW) {
+			swapPreview(form, html);
+		} else {
 			swap(form, key, html);
 		}
 	}

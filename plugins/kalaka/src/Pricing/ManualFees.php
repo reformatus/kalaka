@@ -40,6 +40,11 @@ final class ManualFees implements NamedFeeComponent
 
     public function targets(FeeComponentInput $input): FeeTargets
     {
+        if ($input->draft) {
+            // A draft's placeholder registration has no manual fee, and a real one's must not reach the preview
+            // (S75): a draft owes none.
+            return FeeTargets::none();
+        }
         $items = [];
         foreach ($this->ledger->manualFeesOf($input->registration) as $fee) {
             $items[(string) $fee->id] = [$fee->payer => $fee->signedAmount()];

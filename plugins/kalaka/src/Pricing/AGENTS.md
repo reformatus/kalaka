@@ -62,6 +62,13 @@ retention and the materializer
   as `FeeComponentInput::$shareableOwed`; a component never receives another
   component. A throw, a malformed payer or another currency than the event's is
   `FeeComponentFailed`, which fails the use case as the rule `money/<component id>`.
+- A draft's composition (`Api\DraftFee`, the registration form's price preview) is the same stages over the
+  form's typed answers and a placeholder registration (`registered` from now, no answer awaited): it writes
+  nothing, takes no lock, calls no materializer and reads no ledger line. Each component sees
+  `FeeComponentInput::$draft`: the manual fees owe none and no component reads a held seat; a selected offer
+  that awaits its request is composed as granted (`FeeComponentInput::$assumeGranted`), and a second
+  composition without it decides which payers' amounts depend on the answer, so the preview notes exactly
+  those. A limited offer reads the form's `seats_left` value, 0 while the event is full.
 - A component that cannot say what is owed and a person can act on why
   throws `Api\FeeRefusal` with a text for staff and, when its form can reach the case, one for the registrant (none:
   the registrant gets the generic failure);

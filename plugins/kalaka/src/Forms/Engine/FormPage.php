@@ -60,6 +60,9 @@ final class FormPage
     /** @var list<array{AccountStep, string}|null> the account step and the page of each rendering; null for none */
     private static array $accounts = [];
 
+    /** @var list<?string> the price preview's markup of each rendering (null when the form has none); innermost last */
+    private static array $previews = [];
+
     /**
      * The whole form, or its one refusal, inside one error boundary (foundation.md, "Errors"): a form
      * whose field fails to render, or whose definition has a problem, fails as a whole, and the error
@@ -108,7 +111,7 @@ final class FormPage
             return $this->refusal($refusals[0], $form, $now, $post);
         }
 
-        return $this->view($form, $facts, $this->host->accountStep($form));
+        return $this->view($form, $facts, $now, $this->host->accountStep($form));
     }
 
     /**
@@ -198,8 +201,12 @@ final class FormPage
     }
 
     /** @throws SystemFailure */
-    private function view(Form $form, ValueContext $values, ?AccountStep $step = null): FormPageView
-    {
+    private function view(
+        Form $form,
+        ValueContext $values,
+        \DateTimeImmutable $now,
+        ?AccountStep $step = null
+    ): FormPageView {
         $definition = $this->forms->definition($form, null, true);
 
         // What the form opens with: the host's stored values (none for a new registration) with the person's
@@ -212,11 +219,20 @@ final class FormPage
         ) + $this->forms->rejectedText($definition, $draft->answers);
         $availability = $this->forms->availability($definition, $answers, $values);
         $here = self::here();
+        // S75: what the form would owe if submitted now, over the answers as submit walks them.
+        $preview = $this->host->pricePreview(
+            $form,
+            $definition,
+            $this->forms->withHidden($form, $definition, $answers),
+            $values,
+            $now
+        );
         $content = FieldMarkup::withPrefill($answers, fn (): string => $this->render(
             $this->blocks($form, $form->version, $availability),
             $values,
             $availability,
-            $step === null ? null : [$step, $here]
+            $step === null ? null : [$step, $here],
+            $preview
         ));
 
         return new FormPageView(null, $content, [
@@ -345,6 +361,16 @@ final class FormPage
     }
 
     /**
+     * The price preview block of the form being rendered (`Blocks/price-preview/render.php`): its markup for
+     * the current answers, or nothing outside a form page, for a form without the block, or on an additional
+     * form (S75). Computed once by `FormPage::view()`, not by the block.
+     */
+    public static function pricePreviewBlock(): string
+    {
+        return self::$previews === [] ? '' : (string) self::$previews[array_key_last(self::$previews)];
+    }
+
+    /**
      * The answers a form opens with: each of its fields with a stored value, as its type prefills it
      * (`FieldType::prefill()`); a type that refuses, or a value it makes nothing of, opens empty.
      *
@@ -391,16 +417,19 @@ final class FormPage
      *
      * @param list<array<string, mixed>|string> $blocks
      * @param array{AccountStep, string}|null $account the account step and the form's page; null for none
+     * @param ?string $preview the price preview block's markup; null when the form has none (S75)
      */
     private function render(
         array $blocks,
         ValueContext $context,
         FormAvailability $availability,
-        ?array $account = null
+        ?array $account = null,
+        ?string $preview = null
     ): string {
         RenderStack::push($context);
         self::$rendering[] = $availability;
         self::$accounts[] = $account;
+        self::$previews[] = $preview;
         add_filter('render_block', [$this, 'forFormPage'], 10, 2);
         try {
             $html = '';
@@ -419,6 +448,7 @@ final class FormPage
             remove_filter('render_block', [$this, 'forFormPage'], 10);
             array_pop(self::$rendering);
             array_pop(self::$accounts);
+            array_pop(self::$previews);
             RenderStack::pop();
         }
     }

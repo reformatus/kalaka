@@ -12,8 +12,7 @@ use Kalaka\Foundation\Api\Money\Money;
  * (`owed`) or one line per item and payer (`items`, `ofItems()`; the manual charges and discounts: one item
  * each), and the computed values it puts into the registration's facts for the components of the later stages
  * (never stored; foundation.md, "Facts, decisions and computed values"), e.g. the price ladder's
- * `price_tier.applied`. Offers evaluated but not yet granted (the sidebar's "pending", S75/S30) are a later,
- * additive field.
+ * `price_tier.applied`.
  */
 final readonly class FeeTargets
 {
@@ -23,8 +22,11 @@ final readonly class FeeTargets
      *     owes per item; then `owed` is their sum per payer and the materializer writes one line per item
      * @param array<string, Value> $computed dotted keys the facts do not have yet
      */
-    public function __construct(public array $owed = [], public array $items = [], public array $computed = [])
-    {
+    public function __construct(
+        public array $owed = [],
+        public array $items = [],
+        public array $computed = [],
+    ) {
     }
 
     public static function none(): self

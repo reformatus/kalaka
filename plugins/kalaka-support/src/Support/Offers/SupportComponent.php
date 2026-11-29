@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kalaka\Support\Offers;
 
 use Kalaka\Foundation\Api\Error\InvalidInput;
+use Kalaka\Forms\Api\ValueType;
 use Kalaka\Ledger\Api\Payer;
 use Kalaka\Pricing\Api\ConfigurableFeeComponent;
 use Kalaka\Pricing\Api\FeeComponentInput;
@@ -24,12 +25,15 @@ use Kalaka\Support\Api\Offers;
  * The support offers' fee component, at the support stage (money.md, "Sponsor and church support"). An offer is
  * selected by the participant field whose key is the offer's key, a consent holding `1`. In the offers' order,
  * an offer applies when it is selected, it needs no request or its answer `<key>_answer` is `approved`, and it
- * has no limit or the registration holds its seat; an offer awaiting its answer, or refused, or whose seat is
- * not held gives no line. Each applying offer is its own participant-side line, `support:<key>`
- * (`FeeTargets::ofItems()`), a negative amount, and all of them together are capped at the base price (the tier
- * stage), the earlier offers first, so the fee never goes negative and an offer that finds nothing left writes no
- * line. It reads only the registration's facts, its own current settings (or the proposed ones in a preview)
- * and the seats the registration holds, never a charge line. [UNAPPROVED N96, N97]
+ * has no limit or the registration holds its seat; an offer refused, or whose seat is not held, gives no line.
+ * A draft composes a selected offer that awaits its request as if it were granted
+ * (`FeeComponentInput::$assumeGranted`), and reads a limited offer's places left from the form's own
+ * `seats_left` value, never with a seat read. Each
+ * applying offer is its own participant-side line, `support:<key>` (`FeeTargets::ofItems()`), a negative amount,
+ * and all of them together are capped at the base price (the tier stage), the earlier offers first, so the fee
+ * never goes negative and an offer that finds nothing left writes no line. It reads only the registration's
+ * facts, its own current settings (or the proposed ones in a preview) and the seats the registration holds,
+ * never a charge line. [UNAPPROVED N96, N97]
  */
 final class SupportComponent implements ConfigurableFeeComponent, NamedFeeComponent
 {
@@ -70,8 +74,25 @@ final class SupportComponent implements ConfigurableFeeComponent, NamedFeeCompon
                 continue;
             }
             if ($offer->limit !== null) {
-                $held ??= $this->seats->poolsOf($input->registration);
-                if (!in_array((new OfferSeatPool($input->registration->eventId, $offer->key))->key(), $held, true)) {
+                if ($input->draft) {
+                    // A draft holds no seat: the form's own places left decide, so a limited offer does not
+                    // apply while the event is full (CF4), as a submit would decide (S75). A plain read, no
+                    // lock.
+                    if (!self::poolHasPlace($input->facts, $offer)) {
+                        continue;
+                    }
+                } else {
+                    $held ??= $this->seats->poolsOf($input->registration);
+                    $pool = (new OfferSeatPool($input->registration->eventId, $offer->key))->key();
+                    if (!in_array($pool, $held, true)) {
+                        continue;
+                    }
+                }
+            }
+            if ($offer->needsRequest && !self::answered($input->facts, $offer)) {
+                // A draft composes a selected offer that awaits its request as if it were granted; a refused
+                // one never applies.
+                if (!$input->draft || !$input->assumeGranted || self::refused($input->facts, $offer)) {
                     continue;
                 }
             }
@@ -80,7 +101,7 @@ final class SupportComponent implements ConfigurableFeeComponent, NamedFeeCompon
             $left = $left->minus($amount);
         }
 
-        return $items === [] ? FeeTargets::none() : FeeTargets::ofItems($items);
+        return FeeTargets::ofItems($items);
     }
 
     /**
@@ -126,16 +147,40 @@ final class SupportComponent implements ConfigurableFeeComponent, NamedFeeCompon
         return (new Offers($this->offers))->propose($eventId, $offers);
     }
 
-    /** Whether the offer counts for the registration, apart from its seat: selected, and approved if it needs it. */
+    /** Whether the registrant selected the offer: its consent holds `1`, apart from its seat and its answer. */
     private static function selected(RegistrationFacts $facts, Offer $offer): bool
     {
         $kind = $facts->fieldKind($offer->key);
-        if ($kind === null || !$kind->isConsent() || self::textOf($facts, $offer->key) !== '1') {
+
+        return $kind !== null && $kind->isConsent() && self::textOf($facts, $offer->key) === '1';
+    }
+
+    /** Whether an offer that must be requested has its answer (`approved`). */
+    private static function answered(RegistrationFacts $facts, Offer $offer): bool
+    {
+        return self::choiceOf($facts, $offer->key . SetSupportOffers::ANSWER_SUFFIX) === 'approved';
+    }
+
+    /** Whether the offer's answer says no; a refused offer never applies, granted in a draft or not. */
+    private static function refused(RegistrationFacts $facts, Offer $offer): bool
+    {
+        return self::choiceOf($facts, $offer->key . SetSupportOffers::ANSWER_SUFFIX) === 'refused';
+    }
+
+    /**
+     * Whether the form's places left in the offer's pool are above zero: the value the form's conditions read
+     * (`seats_left.<offer key>.1`), 0 while the event is full and none for a pool with no limit. Missing does
+     * not apply: a draft never reads a seat itself.
+     */
+    private static function poolHasPlace(RegistrationFacts $facts, Offer $offer): bool
+    {
+        $key = OfferClaims::seatsLeftKey($offer->key);
+        if (!$facts->has($key)) {
             return false;
         }
+        $value = $facts->get($key);
 
-        return !$offer->needsRequest
-            || self::choiceOf($facts, $offer->key . SetSupportOffers::ANSWER_SUFFIX) === 'approved';
+        return $value->type === ValueType::Number && is_string($value->data) && (int) $value->data > 0;
     }
 
     private static function textOf(RegistrationFacts $facts, string $key): ?string

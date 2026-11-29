@@ -33,6 +33,7 @@ import elseEdit from '../else/edit';
 import pageEdit from '../form-page/edit';
 import afterSubmitEdit from '../after-submit/edit';
 import accountEdit from '../account/edit';
+import pricePreviewEdit from '../price-preview/edit';
 import './style.css';
 import './editor.css';
 import './problems';
@@ -67,6 +68,7 @@ const blocks = {
 	'kalaka/form-page': { edit: pageEdit, save: branchSave, __experimentalLabel: pageLabel },
 	'kalaka/after-submit': { edit: afterSubmitEdit, save: branchSave },
 	'kalaka/account': { edit: accountEdit },
+	'kalaka/price-preview': { edit: pricePreviewEdit },
 };
 
 for (const [name, settings] of Object.entries(blocks)) {

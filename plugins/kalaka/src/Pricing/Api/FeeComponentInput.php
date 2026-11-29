@@ -16,6 +16,11 @@ use Kalaka\Registrations\Api\RegistrationStatus;
  * relative dates), `before` the totals per payer of the earlier stages only, `currency` the event's, and
  * `shareableOwed` what the components that publish a shareable amount said it owes, summed (money.md,
  * "Materializer": the composer asks them before any stage, and every component reads the value).
+ * `draft` is true only for the price preview's read-only composition of a form's answers (S75): the
+ * registration is a placeholder, so a component must not read anything stored by a real registration (the
+ * manual fees, the seats it holds); it reads the answers as if submitted now. `assumeGranted` is meaningful only
+ * with `draft`: a selected request nobody answered yet is composed as if it were granted, so the preview shows
+ * what it would take.
  */
 final readonly class FeeComponentInput
 {
@@ -27,6 +32,8 @@ final readonly class FeeComponentInput
         public Currency $currency,
         public \DateTimeImmutable $now,
         public Money $shareableOwed,
+        public bool $draft = false,
+        public bool $assumeGranted = false,
     ) {
     }
 }
