@@ -339,15 +339,14 @@ function remember(form, key) {
  * they are now, so a re-fetch keeps it current. It holds no control, so no focus or tick is kept.
  */
 function swapPreview(form, html) {
-	const old = form.querySelector('[data-kalaka-preview]');
-	if (old === null) {
-		return;
-	}
-	const template = document.createElement('template');
-	template.innerHTML = html;
-	const fresh = template.content.firstElementChild;
-	if (fresh !== null) {
-		old.replaceWith(fresh);
+	// One preview per page, so a multi-page form may hold several: each gets its own copy.
+	for (const old of form.querySelectorAll('[data-kalaka-preview]')) {
+		const template = document.createElement('template');
+		template.innerHTML = html;
+		const fresh = template.content.firstElementChild;
+		if (fresh !== null) {
+			old.replaceWith(fresh);
+		}
 	}
 }
 

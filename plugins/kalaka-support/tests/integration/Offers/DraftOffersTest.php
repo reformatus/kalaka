@@ -46,6 +46,24 @@ final class DraftOffersTest extends OffersTestCase
         self::assertSame('5000.00000000', $draft->pending[0]->amount->amount());
     }
 
+    public function testAPendingOfferNeverShrinksALaterOffersLine(): void
+    {
+        // Base 6000: the request offer (5000) is pending, the plain offer (2000) applies in full, as after a
+        // submit; the pending amount is capped by what the line leaves (4000).
+        $this->setPrice('6000');
+        $this->applyOffers([
+            self::offer('keret', '5000', true),
+            self::offer('szabad', '2000'),
+        ]);
+        $participant = $this->participant(['keret' => '1', 'szabad' => '1']);
+        $draft = (new DraftFee())->of($this->event, $participant->values, $participant->kinds, $this->utc($this->now));
+        self::assertNotNull($draft);
+
+        self::assertSame('4000.00000000', $draft->targets()['participant']->amount());
+        self::assertCount(1, $draft->pending);
+        self::assertSame('4000.00000000', $draft->pending[0]->amount->amount());
+    }
+
     public function testARealRegistrationWithThePlaceholderCodeLeavesTheDraftUnchanged(): void
     {
         $this->applyOffers([self::offer('keret', '5000', true, 2)]);

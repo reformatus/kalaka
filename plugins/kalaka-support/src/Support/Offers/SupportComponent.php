@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kalaka\Support\Offers;
 
 use Kalaka\Foundation\Api\Error\InvalidInput;
+use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Ledger\Api\Payer;
 use Kalaka\Pricing\Api\ConfigurableFeeComponent;
 use Kalaka\Pricing\Api\FeeComponentInput;
@@ -63,6 +64,7 @@ final class SupportComponent implements ConfigurableFeeComponent, NamedFeeCompon
         $left = $input->before->of(FeeStage::Tier, Payer::PARTICIPANT);
         $items = [];
         $pending = [];
+        $pendingTaken = Money::zero($input->currency);
         $held = null;
         foreach ($offers as $offer) {
             if (!$left->isPositive()) {
@@ -86,17 +88,22 @@ final class SupportComponent implements ConfigurableFeeComponent, NamedFeeCompon
                     }
                 }
             }
+            if ($offer->needsRequest && !self::answered($input->facts, $offer)) {
+                if ($input->draft) {
+                    // Selected but not answered yet: no line (as after a submit), reported as pending with the
+                    // amount it would take, capped in the offers' order by what the lines and the earlier pending
+                    // offers leave. It never reduces what a later offer's line takes, so the lines stay those of a
+                    // submit (S75). [UNAPPROVED N1603, N1610]
+                    $room = $left->minus($pendingTaken);
+                    if ($room->isPositive()) {
+                        $taken = $offer->amount->isGreaterThan($room) ? $room : $offer->amount;
+                        $pending[] = new PendingFee($offer->key, $offer->label, $taken);
+                        $pendingTaken = $pendingTaken->plus($taken);
+                    }
+                }
+                continue;
+            }
             $amount = $offer->amount->isGreaterThan($left) ? $left : $offer->amount;
-            if ($offer->needsRequest && !self::answered($input->facts, $offer) && !$input->draft) {
-                continue;
-            }
-            if ($input->draft && $offer->needsRequest && !self::answered($input->facts, $offer)) {
-                // Selected but not answered yet: no line (as after a submit), reported as pending with the amount
-                // it would take, capped as if it were applied here (S75). [UNAPPROVED N1603, N1610]
-                $pending[] = new PendingFee($offer->key, $offer->label, $amount);
-                $left = $left->minus($amount);
-                continue;
-            }
             $items[$offer->key] = [Payer::PARTICIPANT => $amount->negated()];
             $left = $left->minus($amount);
         }
