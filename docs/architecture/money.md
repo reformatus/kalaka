@@ -174,7 +174,8 @@ reports and invoices can always be rebuilt from the lines.
 | → unconfirmed | staff unconfirm it; the registration leaves `registered` |
 
 - **Effective time:** the value date of the payment that reached the last
-  target (the paid time online), or the flag's set time; never before a
+  target (the paid time online), the flag's set time, or the moment of the
+  check when nothing is due, the earliest of them; never before a
   preceding unconfirm.
 - **Once confirmed, it stays confirmed** while `registered` (owner rulings
   2026-11-14 and 2026-11-19): a later charge, a refund or a higher threshold
