@@ -86,7 +86,7 @@ It holds the directory, the congregation picker and the support offers.
   declared: core has no way to retire a field.
 - In a draft's composition (S75, `FeeComponentInput::$draft`) a limited offer applies when its pool has a
   place left now and no held seat is read; a selected offer that awaits its request gives no line but is
-  reported as `FeeTargets::$pending` with its label and the amount it would take, capped in the offers'
+  reported as `FeeTargets::$pending` with its label and the amount it would take, capped after every line, in the offers'
   order. [UNAPPROVED R429]
 - An offer applies, in the settings' order, when its consent holds `1`, it needs no request or its answer is
   `approved`, and it has no limit or the registration holds its seat. Each applying offer is one participant-side
