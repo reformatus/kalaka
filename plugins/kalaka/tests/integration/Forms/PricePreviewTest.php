@@ -159,9 +159,10 @@ final class PricePreviewTest extends FormsTestCase
         $preview = $this->previewOf($page);
         self::assertStringContainsString('kalaka-money', $preview);
         self::assertStringNotContainsString('style=', $preview);
-        // The money block sits in the right column.
+        // The money block sits in the right column: two column wrappers precede it. WordPress adds its layout
+        // classes to the wrappers on render.
         self::assertMatchesRegularExpression(
-            '#<div class="wp-block-column">.*data-kalaka-preview.*</div>#s',
+            '#(<div class="wp-block-column[ "].*){2}data-kalaka-preview#s',
             $page
         );
 

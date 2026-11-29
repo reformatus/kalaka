@@ -9,8 +9,8 @@ use Kalaka\Foundation\Api\Actor\SystemActor;
 use Kalaka\Forms\Api\Forms;
 use Kalaka\Ledger\RecordCharge;
 use Kalaka\Pricing\Api\DraftFee;
-use Kalaka\Pricing\Api\FeeComposer;
 use Kalaka\Pricing\CoreFeeComponents;
+use Kalaka\Pricing\FeeComposer;
 use Kalaka\Registrations\Api\Registrations;
 
 /**
