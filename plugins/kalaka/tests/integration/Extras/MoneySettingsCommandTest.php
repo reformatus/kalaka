@@ -55,20 +55,26 @@ final class MoneySettingsCommandTest extends ExtrasTestCase
         $file = $this->file([
             'fixed_price' => '30000',
             'components' => [
-                'extras' => ['charges' => [self::item('ebed', 'Ebéd', '2000')]],
+                'extras' => ['charges' => [
+                    self::item('ebed', 'Ebéd', '2000'),
+                    self::item('emp', 'ÉMP', '20000', shareable: true),
+                ]],
             ],
         ]);
-        $key = $this->registerWith('00A0', ['ebed' => '1', 'adomany' => '5000']);
 
         $this->command()->apply([(string) $this->event], ['file' => $file, 'yes' => true]);
+        $key = $this->registerWith('00A0', ['ebed' => '1', 'emp' => '1', 'adomany' => '5000']);
 
+        $charges = $this->charges($key);
+        sort($charges);
         self::assertSame(
             [
                 'donation participant 5000 charge:donation:participant:1',
-                'fixed_price participant 30000 charge:fixed_price:participant:1',
                 'extras:ebed participant 2000 charge:extras:ebed:participant:1',
+                'extras:emp participant 20000 charge:extras:emp:participant:1',
+                'fixed_price participant 30000 charge:fixed_price:participant:1',
             ],
-            $this->charges($key)
+            $charges
         );
 
         \WP_CLI::reset();
@@ -77,12 +83,18 @@ final class MoneySettingsCommandTest extends ExtrasTestCase
         self::assertSame('30000', $shown['fixed_price']);
         self::assertSame('ebed', $shown['components']['extras']['charges'][0]['key']);
         self::assertSame('2000', $shown['components']['extras']['charges'][0]['amount']);
-        self::assertSame(['key', 'label', 'amount', 'type'], array_keys($shown['components']['extras']['charges'][0]));
+        self::assertSame(
+            ['key', 'label', 'amount', 'type', 'shareable'],
+            array_keys($shown['components']['extras']['charges'][0])
+        );
+        self::assertFalse($shown['components']['extras']['charges'][0]['shareable']);
+        self::assertTrue($shown['components']['extras']['charges'][1]['shareable']);
         self::assertArrayNotHasKey('donation', $shown['components']);
 
         $lines = $this->lineCount();
         $this->command()->apply([(string) $this->event], ['file' => $this->file($shown), 'yes' => true]);
         self::assertSame($lines, $this->lineCount());
+        self::assertTrue($this->extras->charges($this->event)[1]->shareable);
     }
 
     public function testPreviewOfChargesWritesNothingAndABadChargeIsRefused(): void

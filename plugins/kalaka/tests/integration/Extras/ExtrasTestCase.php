@@ -75,13 +75,20 @@ abstract class ExtrasTestCase extends PricingTestCase
 
     /**
      * An extra charge, as an organizer would set it: it declares the participant field with its key, a `consent` or
-     * (given) a `number`.
+     * (given) a `number`, and whether the share may cover it when given.
      *
      * @return array<string, mixed>
      */
-    protected static function item(string $key, string $label, string $amount, ?string $type = null): array
-    {
-        return ['key' => $key, 'label' => $label, 'amount' => $amount] + ($type === null ? [] : ['type' => $type]);
+    protected static function item(
+        string $key,
+        string $label,
+        string $amount,
+        ?string $type = null,
+        ?bool $shareable = null,
+    ): array {
+        return ['key' => $key, 'label' => $label, 'amount' => $amount]
+            + ($type === null ? [] : ['type' => $type])
+            + ($shareable === null ? [] : ['shareable' => $shareable]);
     }
 
     protected function applySettings(ProposedComponentSettings ...$components): ApplyReport

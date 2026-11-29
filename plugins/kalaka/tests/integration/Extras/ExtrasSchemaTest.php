@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace Kalaka\Tests\Integration\Extras;
 
+use Kalaka\Extras\Api\Extras;
 use Kalaka\Extras\Donation\DonationComponent;
 use Kalaka\Extras\ExtrasComponent;
 use Kalaka\Extras\Module;
 use Kalaka\Foundation\Api\Module\Contributions;
+use Kalaka\Foundation\SchemaUpgrader;
+use Kalaka\ParticipantFields\Module as ParticipantFieldsModule;
+use WP_UnitTestCase;
 
-/** The module's tables and its contributions, now in core. */
-final class ExtrasSchemaTest extends ExtrasTestCase
+/**
+ * The module's tables and its contributions, now in core. The upgrade test runs `dbDelta`, which commits the
+ * harness transaction, so this test case writes nothing else — no event, no field, no run of the money phase
+ * (Foundation's RealTableTestCase rule); the extras test case's event would leak to later suites.
+ */
+final class ExtrasSchemaTest extends WP_UnitTestCase
 {
     public function testTheTablesExistAndTheComponentsAndTheNumberFieldAreContributed(): void
     {
@@ -20,13 +28,92 @@ final class ExtrasSchemaTest extends ExtrasTestCase
         self::assertSame($table, $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $table)));
         $columns = $wpdb->get_col($wpdb->prepare('SHOW COLUMNS FROM %i LIKE %s', $table, 'field_key'));
         self::assertSame([], $columns, 'A charge names no field.');
+        self::assertSame(
+            ['shareable'],
+            $wpdb->get_col($wpdb->prepare('SHOW COLUMNS FROM %i LIKE %s', $table, 'shareable'))
+        );
         $donations = $wpdb->prefix . 'kalaka_extras_donations';
         self::assertNull($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $donations)));
-        self::assertSame('2', (string) get_option('kalaka_schema_' . (new Module())->id()));
+        self::assertSame('3', (string) get_option('kalaka_schema_' . (new Module())->id()));
         $ids = array_map(static fn ($component): string => $component->id(), Contributions::current()->feeComponents());
         self::assertContains(ExtrasComponent::ID, $ids);
         self::assertContains(DonationComponent::ID, $ids);
         self::assertNotContains('lunch', $ids);
         self::assertArrayHasKey('kalaka/number-field', Contributions::current()->fieldTypes());
+    }
+
+    /**
+     * A site at schema 2 (no `shareable` column) upgrades to 3: `dbDelta` adds the column with its default, so no
+     * step is needed, and a charge saved before the column reads `false`. Real table under a prefix of its own,
+     * dropped after; creating it commits the harness transaction, so the version option is put back by hand.
+     */
+    public function testAnUpgradeFromTwoAddsTheShareableColumnAndTheSavedChargeReadsFalse(): void
+    {
+        global $wpdb;
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+        remove_filter('query', [$this, '_create_temporary_tables']);
+        remove_filter('query', [$this, '_drop_temporary_tables']);
+
+        $module = new Module();
+        $upgrader = new SchemaUpgrader();
+        $option = $upgrader->versionOption($module);
+        $version = (int) get_option($option);
+        $prefix = $wpdb->prefix;
+        $wpdb->prefix = $prefix . 'upgrade_';
+        try {
+            // The version 2 shape, by hand: the same table without `shareable`. The participant fields table is
+            // scaffolding, so the read below runs on this prefix.
+            dbDelta(str_replace('{prefix}', $wpdb->prefix, <<<'SQL'
+CREATE TABLE {prefix}kalaka_extras_charges (
+  event_id bigint(20) unsigned NOT NULL,
+  charge_key varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
+  position int(10) unsigned NOT NULL,
+  label varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_hungarian_ci NOT NULL,
+  amount decimal(26,8) NOT NULL,
+  currency char(3) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
+  version int(10) unsigned NOT NULL,
+  PRIMARY KEY  (event_id,charge_key)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_hungarian_ci
+SQL));
+            foreach ((new ParticipantFieldsModule())->schema()->tables as $statement) {
+                dbDelta(str_replace('{prefix}', $wpdb->prefix, $statement));
+            }
+            $wpdb->query($wpdb->prepare(
+                'INSERT INTO %i (event_id, charge_key, position, label, amount, currency, version)'
+                . " VALUES (1, 'ebed', 0, 'Ebéd', '3500.00000000', 'HUF', 0)",
+                $wpdb->prefix . 'kalaka_extras_charges'
+            ));
+            self::assertSame(
+                [],
+                $wpdb->get_col($wpdb->prepare(
+                    'SHOW COLUMNS FROM %i LIKE %s',
+                    $wpdb->prefix . 'kalaka_extras_charges',
+                    'shareable'
+                ))
+            );
+            update_option($option, 2);
+
+            $upgrader->upgrade($module);
+
+            self::assertSame(3, (int) get_option($option));
+            self::assertSame(
+                ['shareable'],
+                $wpdb->get_col($wpdb->prepare(
+                    'SHOW COLUMNS FROM %i LIKE %s',
+                    $wpdb->prefix . 'kalaka_extras_charges',
+                    'shareable'
+                ))
+            );
+            $charges = (new Extras())->charges(1);
+            self::assertCount(1, $charges);
+            self::assertSame('ebed', $charges[0]->key);
+            self::assertFalse($charges[0]->shareable);
+        } finally {
+            foreach (['kalaka_extras_charges', 'kalaka_participant_fields'] as $table) {
+                $wpdb->query($wpdb->prepare('DROP TABLE IF EXISTS %i', $wpdb->prefix . $table));
+            }
+            $wpdb->prefix = $prefix;
+            update_option($option, $version);
+        }
     }
 }

@@ -86,8 +86,9 @@ final class FeeComposer
                         $before,
                         $currency,
                         $now,
-                        $draft,
-                        $draft && $assumeGranted
+                        draft: $draft,
+                        assumeGranted: $draft && $assumeGranted,
+                        components: $components,
                     ),
                     $currency
                 );

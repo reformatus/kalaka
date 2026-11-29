@@ -30,9 +30,9 @@ retention and the materializer
   writes nothing.
 - Rules never read charge lines. Only `Api\Materializer` calls
   `Ledger::chargeTotalsOf()` (a unit test checks it); a fee component gets its
-  `FeeComponentInput` (facts, earlier-stage totals, the event's currency) and
-  reads its own current settings and the seat facts (`Registrations\Api\Seats`),
-  never lines.
+  `FeeComponentInput` (facts, earlier-stage totals, the event's currency, the
+  composition's components) and reads its own current settings and the seat
+  facts (`Registrations\Api\Seats`), never lines.
 - A component may owe per item (`FeeTargets::ofItems()`): each item is
   recorded and reversed on its own under the source key
   `<component ID>:<item>` (item `[a-z0-9_]{1,40}`, at most 64 characters),
@@ -57,9 +57,13 @@ retention and the materializer
   components in the fixed stage order tier → support → share → aid →
   extras; a component sees only the totals of earlier stages, and the
   computed values earlier stages put into its facts (`FeeTargets::$computed`,
-  dotted keys the facts do not have; never stored). A throw, a malformed
-  payer or another currency than the event's is `FeeComponentFailed`, which
-  fails the use case as the rule `money/<component id>`.
+  dotted keys the facts do not have; never stored). It also gets the
+  composition's components (`FeeComponentInput::$components`), to ask one for
+  what it publishes before any stage through a `Pricing\Api` contract (today
+  `OwesShareable`: the extras' shareable amount, for the share), never for
+  another's `targets()`. A throw, a malformed payer or another currency than
+  the event's is `FeeComponentFailed`, which fails the use case as the rule
+  `money/<component id>`.
 - A draft's composition (`Api\DraftFee`, the registration form's price preview) is the same stages over the
   form's typed answers and a placeholder registration (`registered` from now, no answer awaited): it writes
   nothing, takes no lock, calls no materializer and reads no ledger line. Each component sees

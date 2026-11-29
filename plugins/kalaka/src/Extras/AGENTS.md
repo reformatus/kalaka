@@ -11,8 +11,8 @@ plugin. It holds two fee components at the extras stage and is core money
   [Money settings apply](../../../../docs/architecture/money.md#money-settings-apply)
   (no tariff snapshot), the extras stage of
   [Materializer](../../../../docs/architecture/money.md#materializer), and the
-  extras that [Congregation share](../../../../docs/architecture/money.md#congregation-share)
-  never covers.
+  extra charges [Congregation share](../../../../docs/architecture/money.md#congregation-share)
+  may cover (those marked `shareable`).
 - events-and-forms.md: [Fields](../../../../docs/architecture/events-and-forms.md#fields):
   who defines a participant field (code declares what it acts on; a form field
   joins by key) and the number field (Forms' type, whose settings the
@@ -26,8 +26,13 @@ plugin. It holds two fee components at the extras stage and is core money
 
 - Its fee components `extras` and `donation` compose at the extras stage,
   return a value and write nothing. Each reads its settings as they are now:
-  there is no tariff snapshot. The participant owes both; support and the
-  congregation share compose earlier and never cover them.
+  there is no tariff snapshot. The participant owes both; support composes
+  earlier and never covers them. The congregation share composes earlier too
+  and takes into its base what the registration owes for the charges marked
+  `shareable` (their lines stay the participant's): the component publishes
+  that amount by the same rule as its lines, through
+  `Pricing\Api\OwesShareable::shareableOwed()` and the plain read
+  `Api\Extras::shareableOwed()`.
 - Extras **defines** the participant fields it acts on
   ([Fields](../../../../docs/architecture/events-and-forms.md#fields)): each
   charge declares a field with the charge's key, as `extension` source,
@@ -61,12 +66,13 @@ plugin. It holds two fee components at the extras stage and is core money
 - The save refuses: a key given twice, a key that is the donation's, a key
   that does not match `^[a-z][a-z0-9_]*$` or holds more than 40 characters,
   a label outside 1 to 191 characters, a malformed amount, more than 50
-  charges, a property besides `key`, `label`, `amount` and `type`, a type
-  besides `consent` and `number`, a key a staff or system field holds, a declared
-  field of another type, a number field with the charge's key that allows
-  decimals, and a number charge whose key a form of the event holds as a number
-  field with other decimals (`FieldDecimalsHeld`, at the preview and again at the
-  apply, so adopting the key never closes a form).
+  charges, a property besides `key`, `label`, `amount`, `type` and `shareable`,
+  a `shareable` that is not a boolean, a type besides `consent` and `number`,
+  a key a staff or system field holds, a declared field of another type, a
+  number field with the charge's key that allows decimals, and a number charge
+  whose key a form of the event holds as a number field with other decimals
+  (`FieldDecimalsHeld`, at the preview and again at the apply, so adopting the
+  key never closes a form).
 - An extra charge has no condition. Each charge is **its own** ledger line,
   `extras:<key>` (the materializer keeps one line source per item and payer,
   `FeeTargets::ofItems()`); a charge key holds at most 40 characters, the
@@ -92,7 +98,8 @@ plugin. It holds two fee components at the extras stage and is core money
   `Pricing\Api\ConfigurableFeeComponent`: the money settings file of
   `wp kalaka money-settings` reads and writes its settings through
   `settingsToArray()` and `settingsFromArray()`, which only call
-  `Api\Extras`. The donation has no setting, so it is not configurable.
+  `Api\Extras`; `shareable` (false when a charge leaves it out) is written and
+  read with them. The donation has no setting, so it is not configurable.
 - Only this module writes `kalaka_extras_charges`; `ChargeRepository` is its
   only writer.
 - No Hungarian text besides the number field's editor strings and refusals
