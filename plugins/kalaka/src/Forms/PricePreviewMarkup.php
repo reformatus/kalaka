@@ -24,7 +24,7 @@ final class PricePreviewMarkup
     private const PARTICIPANT_LABEL = 'Fizetendő összeg:';
 
     /** [UNAPPROVED T1341] */
-    private const CONGREGATION_LABEL = 'A gyülekezet hozzájárulása:';
+    private const CONGREGATION_LABEL = 'Gyülekezeti hozzájárulás:';
 
     /** [UNAPPROVED T1342] */
     private const PENDING = 'függőben';

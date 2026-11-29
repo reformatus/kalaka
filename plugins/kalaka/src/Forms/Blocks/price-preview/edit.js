@@ -8,7 +8,7 @@ import { getBlockType } from '@wordpress/blocks';
 import { createElement as el } from '@wordpress/element';
 
 // [UNAPPROVED T1345]
-const PLACEHOLDER = 'Árelőnézet: a beküldéskor fizetendő összeg.';
+const PLACEHOLDER = 'Árelőnézet: a jelentkezés után fizetendő összeg.';
 
 export default function Edit({ name }) {
 	const blockProps = useBlockProps({ className: 'kalaka-editor-branch kalaka-editor-price-preview' });
