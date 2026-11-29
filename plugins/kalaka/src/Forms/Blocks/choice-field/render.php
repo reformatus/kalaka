@@ -20,7 +20,7 @@ $kalakaMultiple = FieldMarkup::flag($attributes, 'multiple');
 $kalakaOptions = is_array($attributes['options'] ?? null) ? $attributes['options'] : [];
 // phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- FieldMarkup escapes what it builds
 ?>
-<div <?php echo FieldMarkup::wrapperAttributes($kalakaKey); ?>>
+<div <?php echo FieldMarkup::wrapperAttributes($kalakaKey, true); ?>>
     <fieldset<?php echo FieldMarkup::classAttribute(ElementRole::ChoiceGroup); ?>>
         <legend<?php echo FieldMarkup::classAttribute(ElementRole::Label); ?>><?php
             echo FieldMarkup::title(FieldMarkup::text($attributes, 'label')),

@@ -2,21 +2,34 @@
 
 declare(strict_types=1);
 
-namespace Kalaka\Divi4;
+namespace Kalaka\Divi;
 
 use Kalaka\Foundation\Api\Module\AbstractModule;
 use Kalaka\Foundation\Api\Module\Contributions;
 
 final class Module extends AbstractModule
 {
-    /** The Divi module whose styles Kaláka's forms borrow: the contact form's (with its fields and buttons). */
+    /** The Divi 4 module whose styles Kaláka's forms borrow: the contact form's (with its fields and buttons). */
     private const DIVI_ASSETS = 'et_pb_contact_form';
+
+    /** The same module in Divi 5, which names its modules by their block name. */
+    private const DIVI5_ASSETS = 'divi/contact-form';
 
     /**
      * Divi pads a `p.et_pb_contact_field` only; a choice or a consent is a `div` (structural only: the
      * same spacing, no colours).
      */
     private const DIV_FIELDS = 'div.kalaka-field.et_pb_contact_field{padding:0 0 0 3%;margin-bottom:3%}';
+
+    /**
+     * Under Divi 5 the wrapper of a choice, a consent or a scale does not carry `et_pb_contact_field`
+     * (`choice_field`, so Divi's rule that hides radio buttons and checkboxes inside it does not reach them),
+     * and Divi's field spacing, which hangs on that class, does not reach it either: the same spacing as
+     * Divi 5's own fields, which compute no padding and a 22px bottom margin (structural only, no colours).
+     * [UNAPPROVED N1321]
+     */
+    private const DIV_FIELDS_DIVI5 = '.et_pb_contact_form div.kalaka-field:not(.et_pb_contact_field)'
+        . '{padding:0;margin-bottom:22px}';
 
     /**
      * Divi marks an iPhone's `body` with `iphone` and gives `.iphone .et_pb_contact_form input`
@@ -45,6 +58,8 @@ final class Module extends AbstractModule
      * The number field's affixes under Divi (A1, A2, A4): Divi's unlayered `.et_pb_contact_field *` makes
      * them `position: relative`, so the core layer loses; these unlayered, more specific rules keep the
      * affixes at the input's ends and take the input's padding from the room core's script measures. The
+     * padding rules add `.kalaka-number` to the modifier so they outweigh Divi 5's
+     * `.et_pb_contact .et_pb_contact_field input{padding:16px}`, which is printed later at the same weight. The
      * muted grey is the variable above (a UI choice, N16).
      */
     private const NUMBER = '.et_pb_contact_form .kalaka-number__affix{position:absolute;top:50%;'
@@ -52,8 +67,10 @@ final class Module extends AbstractModule
         . 'pointer-events:none;user-select:none}'
         . '.et_pb_contact_form .kalaka-number__prefix{left:.75rem}'
         . '.et_pb_contact_form .kalaka-number__suffix{right:2rem}'
-        . '.et_pb_contact_form .kalaka-number--prefix input{padding-left:var(--kalaka-number-prefix-room,0)}'
-        . '.et_pb_contact_form .kalaka-number--suffix input{padding-right:var(--kalaka-number-suffix-room,0)}';
+        . '.et_pb_contact_form .kalaka-number.kalaka-number--prefix input'
+        . '{padding-left:var(--kalaka-number-prefix-room,0)}'
+        . '.et_pb_contact_form .kalaka-number.kalaka-number--suffix input'
+        . '{padding-right:var(--kalaka-number-suffix-room,0)}';
 
     /**
      * What the variables cannot reach in Divi:
@@ -127,7 +144,7 @@ final class Module extends AbstractModule
 
     public function id(): string
     {
-        return 'divi4';
+        return 'divi';
     }
 
     /** During 0.x a minor bump of VERSION updates this range in the same change. */
@@ -154,23 +171,63 @@ final class Module extends AbstractModule
     {
         add_filter('et_required_module_assets', [$this, 'requiredAssets'], 10, 2);
         add_filter('et_dynamic_assets_modules_atf', [$this, 'aboveTheFoldAssets'], 11, 2);
+        // Divi 5 renamed both filters (its own docs: the replacements of the Divi 4 ones) and names the module by
+        // its block name; the same two steps, each adding its slug only under its own major.
+        add_filter('divi_frontend_assets_dynamic_assets_required_module_assets', [$this, 'requiredAssetsDivi5'], 10, 2);
+        add_filter('divi_frontend_assets_dynamic_assets_modules_atf', [$this, 'aboveTheFoldAssetsDivi5'], 11, 2);
         add_action('wp_enqueue_scripts', [$this, 'enqueue']);
     }
 
     /**
-     * @internal the `et_required_module_assets` filter
+     * @internal the `et_required_module_assets` filter (Divi 4)
      * @param mixed $assets
      * @param mixed $content
      * @return mixed
      */
     public function requiredAssets($assets, $content = '')
     {
+        return $this->withAssets($assets, $content, self::DIVI_ASSETS, !$this->isDivi5());
+    }
+
+    /**
+     * @internal the `divi_frontend_assets_dynamic_assets_required_module_assets` filter (Divi 5)
+     * @param mixed $assets
+     * @param mixed $content
+     * @return mixed
+     */
+    public function requiredAssetsDivi5($assets, $content = '')
+    {
+        return $this->withAssets($assets, $content, self::DIVI5_ASSETS, $this->isDivi5());
+    }
+
+    /**
+     * @internal the `divi_frontend_assets_dynamic_assets_modules_atf` filter (Divi 5): Divi's own callback
+     * runs at priority 10, so this one appends after it.
+     * @param mixed $modules
+     * @param mixed $content
+     * @return mixed
+     */
+    public function aboveTheFoldAssetsDivi5($modules, $content = '')
+    {
+        return $this->requiredAssetsDivi5($modules, $content);
+    }
+
+    /**
+     * The list with the slug added when the content places a form or the status block, and the version is
+     * the one the slug belongs to.
+     *
+     * @param mixed $assets
+     * @param mixed $content
+     * @return mixed
+     */
+    private function withAssets($assets, $content, string $slug, bool $major)
+    {
         if (
-            is_array($assets) && is_string($content) && $this->isDivi()
+            $major && is_array($assets) && is_string($content) && $this->isDivi()
             && (self::holdsForm($content) || self::holdsMoneyTable($content))
-            && !in_array(self::DIVI_ASSETS, $assets, true)
+            && !in_array($slug, $assets, true)
         ) {
-            $assets[] = self::DIVI_ASSETS;
+            $assets[] = $slug;
         }
 
         return $assets;
@@ -196,8 +253,9 @@ final class Module extends AbstractModule
         if (!$this->isDivi() || !is_singular() || $post === null) {
             return;
         }
+        $divFields = $this->isDivi5() ? self::DIV_FIELDS_DIVI5 : self::DIV_FIELDS;
         $css = (self::holdsForm($post->post_content)
-            ? self::DIV_FIELDS . self::IPHONE_CONTROLS . self::BASE . self::NUMBER . self::RANKING : '')
+            ? $divFields . self::IPHONE_CONTROLS . self::BASE . self::NUMBER . self::RANKING : '')
             . (self::holdsMoneyTable($post->post_content) ? self::MONEY_TABLE : '');
         if ($css !== '') {
             $css .= self::BUTTON_ICON . self::BUTTONS;
@@ -205,9 +263,9 @@ final class Module extends AbstractModule
         if ($css === '') {
             return;
         }
-        wp_register_style('kalaka-divi4', false, [], KALAKA_VERSION);
-        wp_add_inline_style('kalaka-divi4', $css);
-        wp_enqueue_style('kalaka-divi4');
+        wp_register_style('kalaka-divi', false, [], KALAKA_VERSION);
+        wp_add_inline_style('kalaka-divi', $css);
+        wp_enqueue_style('kalaka-divi');
     }
 
     /**
@@ -225,9 +283,15 @@ final class Module extends AbstractModule
         return has_block('kalaka/status', $content) || str_contains($content, '[kalaka_status');
     }
 
-    /** Whether the active theme is Divi 4 (the adapter's own rule). */
+    /** Whether the active theme is Divi 4 or Divi 5 (the adapter's own rule). */
     private function isDivi(): bool
     {
         return $this->adapter->applies(get_template());
+    }
+
+    /** Whether the active theme is Divi 5 or later. */
+    private function isDivi5(): bool
+    {
+        return $this->adapter->isDivi5(get_template());
     }
 }

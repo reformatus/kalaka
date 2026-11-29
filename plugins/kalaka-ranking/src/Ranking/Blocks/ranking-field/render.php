@@ -110,7 +110,7 @@ for ($kalakaRow = 0; $kalakaRow < $kalakaEmpty; $kalakaRow++) {
 }
 // phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- FieldMarkup and the item builder escape what they build
 ?>
-<div <?php echo FieldMarkup::wrapperAttributes($kalakaKey); ?> data-kalaka-ranking
+<div <?php echo FieldMarkup::wrapperAttributes($kalakaKey, true); ?> data-kalaka-ranking
     data-kalaka-min="<?php echo esc_attr((string) RankingFieldType::min($attributes)); ?>"
     data-kalaka-max="<?php echo esc_attr((string) RankingFieldType::max($attributes)); ?>"<?php
     echo $kalakaRequired ? ' data-kalaka-required' : ''; ?>>

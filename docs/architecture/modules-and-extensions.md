@@ -173,14 +173,14 @@ Besides the money plugins:
   columns from field values plus blank columns such as a signature, optional
   consent text, footer) are bound to a view, which picks the rows and caps the
   columns; each print is audited as a personal-data export.
-- **The Divi 4 theme adapter** (both organizations): Divi's contact-form
+- **The Divi theme adapter** (both organizations; Divi 4 and Divi 5): Divi's contact-form
   classes on Kaláka's form markup, `p` wrappers where Divi's form rules need
   them, Divi's form red as the error colour, and Divi's form styles loaded,
   inline as critical CSS, on pages that hold a form or the registrant's
   status block. It keeps visible labels and the browser's own radio
   buttons and checkboxes ([Engineering](engineering.md#wordpress-surfaces)).
-  Its plugin is `kalaka-divi4`. Divi 5 and other themes come
-  later, each as its own adapter.
+  Its plugin is `kalaka-divi`, one plugin with a version switch for Divi 4
+  and Divi 5. Other themes come later, each as its own adapter.
 - **The wallet** is designed later ([Deferred](deferred.md)).
 
 ## The Module interface
@@ -388,8 +388,11 @@ flowchart LR
   to a theme which styles its own components instead of WordPress's
   ([Engineering](engineering.md#wordpress-surfaces)). It says whether it
   applies to the active theme, and returns data only:
-  - extra classes for each element role core names (form, field, text
-    control, choice group, option, submit button, error message, …);
+  - extra classes for each element role core names (form, field, choice
+    field, text control, choice group, option, submit button, error message,
+    …); the choice field is the wrapper of a field whose controls are the
+    browser's own radio buttons or checkboxes, and gets the field's classes
+    unless the adapter names it;
   - the wrapper element of a text-like field, `div` or `p` (a choice and a
     consent checkbox always sit in a `div`);
   - the content frame of a page core renders whole (the card return page),
