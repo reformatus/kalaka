@@ -35,6 +35,8 @@ final class SharedKeyCheck
     public const TYPE_CLASH = 'type_clash';
     public const SYSTEM_FIELD = 'system_field';
     public const EXTENSION_FIELD = 'extension_field';
+    /** A choice grid row whose key an extension declared: a row is never something an extension fills. */
+    public const EXTENSION_ROW = 'extension_row';
     public const UNKNOWN_SET = 'unknown_set';
     public const REQUEST_FIELD_TAKEN = 'request_field_taken';
     public const EXTENSION_OPTION = 'extension_option';
@@ -79,7 +81,7 @@ final class SharedKeyCheck
                 return [self::SYSTEM_FIELD, $key];
             }
             if (!$record->formWritable) {
-                return [self::EXTENSION_FIELD, $key];
+                return [$field['grid'] ? self::EXTENSION_ROW : self::EXTENSION_FIELD, $key];
             }
             if (isset($hidden[$key]) && $record->source === ParticipantField::SOURCE_EXTENSION) {
                 // A hidden field never joins an extension's field: a value no one sees is not a declarer's

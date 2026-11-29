@@ -13,6 +13,7 @@ import {
   fieldTypes,
   pathFieldTypes,
 } from "./server";
+import { isGrid, rowsOf } from "./grid";
 
 /** The text of a condition for the textarea; empty when there is none. */
 export const conditionText = (condition) =>
@@ -317,25 +318,45 @@ export const scopeOf = (store, clientId, inForm = true) => {
     if (id === head) {
       break;
     }
-    const type = fieldTypes()[store.getBlockName(id)];
+    const name = store.getBlockName(id);
+    const type = fieldTypes()[name];
     const attributes = store.getBlockAttributes(id) ?? {};
     if (type && typeof attributes.key === "string") {
       fields[attributes.key] = {
         type,
-        path: pathFieldTypes().includes(store.getBlockName(id)),
+        path: pathFieldTypes().includes(name),
         choices: Array.isArray(attributes.options)
           ? attributes.options.map((o) => o?.value)
           : null,
       };
+    }
+    // A choice grid's rows are choice fields of the grid's shared options.
+    if (isGrid(name)) {
+      const choices = Array.isArray(attributes.options)
+        ? attributes.options.map((o) => o?.value)
+        : null;
+      for (const row of rowsOf(attributes)) {
+        if (typeof row?.key === "string") {
+          fields[row.key] = { type: "choice", path: false, choices };
+        }
+      }
     }
   }
   // A key the form holds as a field is read from its answers, never from the server's list of keys (an
   // additional form's stored values): an earlier field wins, a later or branch-own one is no key at all.
   const held = new Set();
   for (const id of store.getClientIdsWithDescendants()) {
+    const name = store.getBlockName(id);
     const attributes = store.getBlockAttributes(id) ?? {};
-    if (fieldTypes()[store.getBlockName(id)] && typeof attributes.key === "string") {
+    if (fieldTypes()[name] && typeof attributes.key === "string") {
       held.add(attributes.key);
+    }
+    if (isGrid(name)) {
+      for (const row of rowsOf(attributes)) {
+        if (typeof row?.key === "string") {
+          held.add(row.key);
+        }
+      }
     }
   }
   const events = eventTypes();

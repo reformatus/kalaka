@@ -59,6 +59,24 @@ final class DefinitionCheckTest extends FormsTestCase
         return '<!-- wp:paragraph --><p>' . $text . '</p><!-- /wp:paragraph -->';
     }
 
+    /**
+     * A choice grid: every row an ordinary choice field of the grid's shared options.
+     *
+     * @param list<array{key?: string, label: string}> $rows
+     * @param array<string, mixed> $attributes
+     */
+    private function grid(array $rows, array $attributes = []): string
+    {
+        return $this->block('kalaka/choice-grid', $attributes + [
+            'label' => 'Részvétel',
+            'options' => [
+                ['value' => 'yes', 'label' => 'Jelen leszek'],
+                ['value' => 'no', 'label' => 'Nem leszek jelen'],
+            ],
+            'rows' => $rows,
+        ]);
+    }
+
     public function testTheEditorCannotPublishABrokenFormAndIsToldWhy(): void
     {
         $response = $this->rest('/wp/v2/kalaka_form', [
@@ -313,6 +331,77 @@ final class DefinitionCheckTest extends FormsTestCase
         ]);
 
         self::assertSame(201, $response->get_status());
+    }
+
+    /**
+     * A choice grid row is refused on save when its key is a declared extension field's: a row is a choice
+     * field of its own, and never something an extension fills. The same grid with a free row key passes.
+     * [UNAPPROVED text]
+     */
+    public function testAChoiceGridRowOnAnExtensionsFieldIsRefusedWithItsOwnText(): void
+    {
+        $event = $this->create();
+        $this->runner->run(
+            new AdminProbe(static function (array $input, Context $context) use ($event): void {
+                (new ParticipantFields())->declareExtensionField(
+                    $context,
+                    $event,
+                    'friday',
+                    'kalaka/choice-field',
+                    'Péntek',
+                    null,
+                    false,
+                    'test_module',
+                );
+            }),
+            [],
+            new CliActor(null)
+        );
+
+        $response = $this->rest('/wp/v2/kalaka_form', [
+            'title' => 'Regisztráció',
+            'status' => 'publish',
+            'content' => $this->slotFields() . $this->grid([['key' => 'friday', 'label' => 'Péntek']]),
+            'meta' => ['kalaka_event_id' => $event, 'kalaka_placement' => 'registration'],
+        ]);
+
+        self::assertSame(400, $response->get_status());
+        $data = $response->get_data();
+        self::assertIsArray($data);
+        self::assertSame(
+            'Az űrlapot így nem lehet menteni: egy választási rács egyik sorának azonosítója egy olyan'
+            . ' jelentkezői mezőé, amelyet egy bővítmény tölt ki („friday”).',
+            $data['message']
+        );
+
+        $free = $this->rest('/wp/v2/kalaka_form', [
+            'title' => 'Regisztráció',
+            'status' => 'publish',
+            'content' => $this->slotFields() . $this->grid([['key' => 'saturday', 'label' => 'Szombat']]),
+            'meta' => ['kalaka_event_id' => $event, 'kalaka_placement' => 'registration'],
+        ]);
+        self::assertSame(201, $free->get_status());
+    }
+
+    /** A row key repeated by another field is refused as a field's duplicate: the row is a field of its own. */
+    public function testAChoiceGridRowClashingWithAnotherFieldIsRefused(): void
+    {
+        $response = $this->rest('/wp/v2/kalaka_form', [
+            'title' => 'Regisztráció',
+            'status' => 'publish',
+            'content' => $this->slotFields()
+                . $this->field('text', 'friday')
+                . $this->grid([['key' => 'friday', 'label' => 'Péntek']]),
+            'meta' => ['kalaka_event_id' => 7, 'kalaka_placement' => 'registration'],
+        ]);
+
+        self::assertSame(400, $response->get_status());
+        $data = $response->get_data();
+        self::assertIsArray($data);
+        self::assertSame(
+            'Az űrlapot így nem lehet menteni: két mezőjének ugyanaz az azonosítója („friday”).',
+            $data['message']
+        );
     }
 
     public function testAnEditThatWouldBreakAPublishedFormIsRefusedAndTheFormKeepsWorking(): void

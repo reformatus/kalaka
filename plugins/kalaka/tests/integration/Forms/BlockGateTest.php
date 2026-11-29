@@ -19,6 +19,8 @@ final class BlockGateTest extends WP_UnitTestCase
         'kalaka/date-field',
         'kalaka/text-field',
         'kalaka/choice-field',
+        // A layout of choice fields, gated with them.
+        'kalaka/choice-grid',
         'kalaka/consent-field',
         'kalaka/scale-field',
         'kalaka/number-field',

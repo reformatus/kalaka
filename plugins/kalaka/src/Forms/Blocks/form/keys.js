@@ -10,6 +10,7 @@
  */
 
 import { fieldTypes } from './server';
+import { isGrid, optionsOf, rowsOf } from './grid';
 
 
 const KEY_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
@@ -167,6 +168,21 @@ const otherKeys = (store, clientId) => {
 				keys.add(key);
 			}
 		}
+		// A grid's rows are fields too.
+		if (id !== clientId && isGrid(store.getBlockName(id))) {
+			gridRowKeys(store.getBlockAttributes(id)).forEach((key) => keys.add(key));
+		}
+	}
+	return keys;
+};
+
+/** The valid keys of a block's rows (a choice grid), as a Set. */
+const gridRowKeys = (attributes) => {
+	const keys = new Set();
+	for (const row of rowsOf(attributes)) {
+		if (isKey(row?.key)) {
+			keys.add(row.key);
+		}
 	}
 	return keys;
 };
@@ -199,13 +215,55 @@ const optionValues = (options, { fresh = false, fallback = false } = {}) => {
 };
 
 /**
+ * A choice grid's rows with a key for each one that has none yet, by the same rule as a field's key, unique
+ * among `taken` and among the rows themselves. `fresh` derives all of them again: a copied grid.
+ * Returns null when nothing changes.
+ */
+const rowValues = (attributes, taken, { fresh = false, fallback = false } = {}) => {
+	const rows = rowsOf(attributes);
+	if (rows.length === 0) {
+		return null;
+	}
+	const keys = new Set(taken);
+	if (!fresh) {
+		gridRowKeys(attributes).forEach((key) => keys.add(key));
+	}
+	let changed = false;
+	const next = rows.map((row) => {
+		if (!fresh && isKey(row?.key)) {
+			return row;
+		}
+		if (!fresh && !fallback && !hasText(row?.label)) {
+			return row;
+		}
+		const key = deriveKey(row?.label, 'kalaka/choice-field', keys);
+		keys.add(key);
+		changed = true;
+		return { ...row, key };
+	});
+	return changed ? next : null;
+};
+
+/**
  * What a field block is missing: a key once its title has text (or always, with `fallback`), and the
- * values of its options. Returns the attributes to set, or null.
+ * values of its options. A choice grid gets a key for each of its rows and the values of its shared options
+ * instead; it holds no key of its own. Returns the attributes to set, or null.
  */
 export const missing = (store, clientId, { fallback = false } = {}) => {
 	const name = store.getBlockName(clientId);
 	const attributes = store.getBlockAttributes(clientId) ?? {};
 	const patch = {};
+	if (isGrid(name)) {
+		const rows = canDerive() ? rowValues(attributes, otherKeys(store, clientId), { fallback }) : null;
+		if (rows) {
+			patch.rows = rows;
+		}
+		const options = optionValues(optionsOf(attributes), { fallback });
+		if (options) {
+			patch.options = options;
+		}
+		return Object.keys(patch).length > 0 ? patch : null;
+	}
 	if (!isKey(attributes.key) && canDerive() && (fallback || hasText(attributes.label))) {
 		patch.key = deriveKey(attributes.label, name, otherKeys(store, clientId));
 	}
@@ -231,6 +289,20 @@ export const freshKey = (store, clientId) =>
  * the key is left unset: it is derived once they are known.
  */
 export const copied = (store, clientId) => {
+	const attributes = store.getBlockAttributes(clientId) ?? {};
+	if (isGrid(store.getBlockName(clientId))) {
+		// A copied grid's rows always get fresh keys, with no join question: they are new fields.
+		const patch = {};
+		const rows = canDerive() ? rowValues(attributes, otherKeys(store, clientId), { fresh: true, fallback: true }) : null;
+		if (rows) {
+			patch.rows = rows;
+		}
+		const options = optionValues(optionsOf(attributes), { fresh: true });
+		if (options) {
+			patch.options = options;
+		}
+		return patch;
+	}
 	const patch = { key: freshKey(store, clientId) };
 	const options = optionValues(store.getBlockAttributes(clientId)?.options, { fresh: true });
 	if (options) {
@@ -259,22 +331,41 @@ export const createKeeper = () => {
 		/** Called when a field block mounts. Returns the attributes to set, or null. */
 		mount(store, clientId) {
 			const attributes = store.getBlockAttributes(clientId) ?? {};
+			const name = store.getBlockName(clientId);
 			const key = attributes.key;
-			const copy =
-				isKey(key) &&
-				store
-					.getClientIdsWithDescendants()
-					.some(
-						(id) =>
-							id !== clientId &&
-							seen.has(id) &&
-							isField(store.getBlockName(id)) &&
-							store.getBlockAttributes(id)?.key === key
-					);
+			const copy = isGrid(name)
+				? gridCopy(store, clientId, seen)
+				: isKey(key) &&
+				  store
+						.getClientIdsWithDescendants()
+						.some(
+							(id) =>
+								id !== clientId &&
+								seen.has(id) &&
+								isField(store.getBlockName(id)) &&
+								store.getBlockAttributes(id)?.key === key
+						);
 			seen.add(clientId);
 			return copy ? copied(store, clientId) : missing(store, clientId);
 		},
 	};
+};
+
+/**
+ * Whether a grid block mounting now holds a row key that a grid mounted before it already holds: the copy
+ * gets fresh row keys (and fresh option values), with no join question.
+ */
+const gridCopy = (store, clientId, seen) => {
+	const keys = gridRowKeys(store.getBlockAttributes(clientId) ?? {});
+	if (keys.size === 0) {
+		return false;
+	}
+	return store.getClientIdsWithDescendants().some((id) => {
+		if (id === clientId || !seen.has(id) || !isGrid(store.getBlockName(id))) {
+			return false;
+		}
+		return [...gridRowKeys(store.getBlockAttributes(id) ?? {})].some((key) => keys.has(key));
+	});
 };
 
 /**
@@ -291,7 +382,7 @@ export const beforeSave = (store, { fallback = true } = {}) => {
 		getBlockAttributes: (id) => ({ ...store.getBlockAttributes(id), ...patches.get(id) }),
 	};
 	for (const id of store.getClientIdsWithDescendants()) {
-		if (isField(store.getBlockName(id))) {
+		if (isField(store.getBlockName(id)) || isGrid(store.getBlockName(id))) {
 			const patch = missing(view, id, { fallback });
 			if (patch) {
 				patches.set(id, patch);

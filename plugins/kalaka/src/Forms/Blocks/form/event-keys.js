@@ -12,6 +12,7 @@ import { Notice } from '@wordpress/components';
 import { createReduxStore, dispatch, register, select, subscribe, useSelect } from '@wordpress/data';
 import { createElement as el } from '@wordpress/element';
 import { eventKeys, isField, isKey, loadEventKeys, savedKeys } from './keys';
+import { isGrid, rowsOf } from './grid';
 
 export const STORE = 'kalaka/event-keys';
 
@@ -67,6 +68,15 @@ function read(eventId) {
 /** The field blocks of a parsed block list, in document order. */
 export const fieldsOf = (blocks) =>
 	blocks.flatMap((block) => [...(isField(block.name) ? [block] : []), ...fieldsOf(block.innerBlocks ?? [])]);
+
+/** The rows of every choice grid in a parsed block list, in document order: `{ key, label }` each. */
+export const gridRowsOf = (blocks) =>
+	blocks.flatMap((block) => [
+		...(isGrid(block.name)
+			? rowsOf(block.attributes).map((row) => ({ key: row?.key, label: row?.label }))
+			: []),
+		...gridRowsOf(block.innerBlocks ?? []),
+	]);
 
 /** After a save, the keys the server derived go into the blocks the editor sent without one. */
 function takeSavedKeys() {

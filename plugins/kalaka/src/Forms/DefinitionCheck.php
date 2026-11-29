@@ -119,6 +119,9 @@ final class DefinitionCheck
             . ' („%s”).',
         SharedKeyCheck::HIDDEN_EXTENSION_FIELD => 'Az űrlapot így nem lehet menteni: az egyik rejtett mező'
             . ' azonosítója egy olyan jelentkezői mezőé, amelyet egy bővítmény tölt ki („%s”).',
+        // A choice grid's row is a choice field of its own: it never joins an extension's field either.
+        SharedKeyCheck::EXTENSION_ROW => 'Az űrlapot így nem lehet menteni: egy választási rács egyik sorának'
+            . ' azonosítója egy olyan jelentkezői mezőé, amelyet egy bővítmény tölt ki („%s”).',
     ];
 
     /** The refusal's text for a problem. */

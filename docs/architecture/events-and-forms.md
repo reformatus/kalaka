@@ -267,7 +267,7 @@ built yet.
 | **Participant field** | One thing the event knows about each participant: a **key**, a field type, its settings, a title and, for a choice, its options. It belongs to the event, and every form, mail, view, condition and fee component reads it by key |
 | **Field type** | Code: a block type from core or an extension, defining the data shape, validation, editor and front-end UI, admin display and filtering. Core ships the basic shapes (name, email, phone, date, text, number, choice, scale, consent, …) |
 | **Field definition** | Optional organization configuration in its own post type (`kalaka_field`), limited to one field block, holding the complete field with no override layer; created by a single switch on a form field. Not built yet |
-| **Form field** | A block in a form that asks for one participant field, standalone or copied from a definition (keeping its ID and version) |
+| **Form field** | A block in a form that asks for one participant field, standalone or copied from a definition (keeping its ID and version), or a choice grid, whose every row asks for one |
 
 - **Words:** a **submission** is what one submit sends, kept frozen; an
   **answer** is one field's entry in it; a **field value** is a participant

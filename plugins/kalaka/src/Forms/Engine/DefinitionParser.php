@@ -241,6 +241,13 @@ final class DefinitionParser
             if (isset($contributions->fieldTypes()[$name]) && is_string($attributes['key'] ?? null)) {
                 $keys[$attributes['key']] = true;
             }
+            if ($name === ChoiceGrid::BLOCK_NAME) {
+                foreach (ChoiceGrid::rows($block) as $row) {
+                    if ($row['key'] !== '') {
+                        $keys[$row['key']] = true;
+                    }
+                }
+            }
             $inner = is_array($block['innerBlocks'] ?? null) ? $block['innerBlocks'] : [];
             $keys += self::fieldKeys($inner, $contributions);
         }
@@ -439,6 +446,11 @@ final class DefinitionParser
         if (is_string($name)) {
             if (isset($contributions->fieldTypes()[$name])) {
                 $fields[] = $this->field($name, $block, $fields, $branches, $contributions);
+            } elseif ($name === ChoiceGrid::BLOCK_NAME) {
+                // The grid is a layout: each of its rows is an ordinary single-choice field, in document order.
+                foreach (ChoiceGrid::expand($block) as $row) {
+                    $fields[] = $this->field(ChoiceGrid::ROW_BLOCK, $row, $fields, $branches, $contributions);
+                }
             } elseif (
                 str_starts_with($name, 'kalaka/')
                 && !\WP_Block_Type_Registry::get_instance()->is_registered($name)
@@ -601,7 +613,7 @@ final class DefinitionParser
             false,
             static function (array $inner) use ($fieldTypes): void {
                 $name = $inner['blockName'] ?? null;
-                if (is_string($name) && isset($fieldTypes[$name])) {
+                if (is_string($name) && (isset($fieldTypes[$name]) || $name === ChoiceGrid::BLOCK_NAME)) {
                     // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a block name, never output
                     throw new SystemFailure('field_in_after_submit ' . $name);
                 }

@@ -18,7 +18,7 @@ import { createReduxStore, dispatch, register, select, useDispatch, useRegistry,
 import { createElement as el, useEffect, useRef, useState } from '@wordpress/element';
 import { store as noticesStore } from '@wordpress/notices';
 import { registerPlugin } from '@wordpress/plugins';
-import { fieldsOf, STORE as EVENT_KEYS_STORE } from './event-keys';
+import { fieldsOf, gridRowsOf, STORE as EVENT_KEYS_STORE } from './event-keys';
 import { copied, isKey, plainText } from './keys';
 import { arrival, declining, differences, fieldType, MAX_TEXT, renaming, tooLong } from './participant';
 import { blockLabel, eventFields, formContext, formKeysOf, renameParticipantField, verdictOf } from './participant-store';
@@ -65,7 +65,14 @@ const savedKeys = () => {
 		return new Set();
 	}
 	if (content !== saved.content) {
-		saved = { content, keys: new Set(fieldsOf(parse(content)).map((block) => block.attributes?.key)) };
+		const blocks = parse(content);
+		saved = {
+			content,
+			keys: new Set([
+				...fieldsOf(blocks).map((block) => block.attributes?.key),
+				...gridRowsOf(blocks).map((row) => row.key),
+			]),
+		};
 	}
 	return saved.keys;
 };
