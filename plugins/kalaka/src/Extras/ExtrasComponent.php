@@ -58,20 +58,8 @@ final class ExtrasComponent implements ConfigurableFeeComponent, OwesShareable
     public function targets(FeeComponentInput $input): FeeTargets
     {
         $items = [];
-        // Never returned: a sum Money cannot hold is what drops the charge below (`FeeTargets::ofItems()` would
-        // otherwise fail the component).
-        $total = Money::zero($input->currency);
-        foreach ($this->chargesOf($input->registration->eventId) as $charge) {
-            $line = self::line($input->facts, $charge, $input->currency);
-            if ($line === null) {
-                continue;
-            }
-            try {
-                $total = $total->plus($line);
-            } catch (SystemFailure) {
-                continue;
-            }
-            $items[$charge->key] = [Payer::PARTICIPANT => $line];
+        foreach ($this->keptLines($input->facts, $input->currency) as $key => [$line]) {
+            $items[$key] = [Payer::PARTICIPANT => $line];
         }
 
         return $items === [] ? FeeTargets::none() : FeeTargets::ofItems($items);
@@ -84,22 +72,42 @@ final class ExtrasComponent implements ConfigurableFeeComponent, OwesShareable
     public function shareableOwed(RegistrationFacts $facts, Currency $currency): Money
     {
         $owed = Money::zero($currency);
-        foreach ($this->chargesOf($facts->registration->eventId) as $charge) {
-            if (!$charge->shareable) {
-                continue;
+        foreach ($this->keptLines($facts, $currency) as [$line, $shareable]) {
+            if ($shareable) {
+                // The pass keeps only what its running total holds, and every line is positive, so a subset fits.
+                $owed = $owed->plus($line);
             }
+        }
+
+        return $owed;
+    }
+
+    /**
+     * The lines both reads use, keyed by the charge's key, with whether the charge is shareable: each charge that
+     * is called and whose amount the running total holds. A charge whose sum Money cannot hold is dropped here,
+     * never the component (`FeeTargets::ofItems()` would otherwise fail it), so `targets()` and `shareableOwed()`
+     * never disagree about a line.
+     *
+     * @return array<string, array{0: Money, 1: bool}> charge key => its line and whether it is shareable
+     */
+    private function keptLines(RegistrationFacts $facts, Currency $currency): array
+    {
+        $lines = [];
+        $total = Money::zero($currency);
+        foreach ($this->chargesOf($facts->registration->eventId) as $charge) {
             $line = self::line($facts, $charge, $currency);
             if ($line === null) {
                 continue;
             }
             try {
-                $owed = $owed->plus($line);
+                $total = $total->plus($line);
             } catch (SystemFailure) {
                 continue;
             }
+            $lines[$charge->key] = [$line, $charge->shareable];
         }
 
-        return $owed;
+        return $lines;
     }
 
     public function settingsToArray(int $eventId): array
