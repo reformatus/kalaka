@@ -132,6 +132,23 @@ final class ChoiceGridTest extends FormsTestCase
         self::assertFalse($size->attributes['multiple'] ?? false);
     }
 
+    public function testSavingAGridDeclaresEachRowAsAChoiceParticipantField(): void
+    {
+        wp_set_current_user($this->fullAccessUser());
+        $this->insertChecked($this->slotFields() . $this->grid());
+
+        $byKey = [];
+        foreach ((new \Kalaka\ParticipantFields\Api\ParticipantFields())->of(7) as $field) {
+            $byKey[$field->key] = $field;
+        }
+        self::assertArrayHasKey('name', $byKey);
+        self::assertArrayHasKey('friday', $byKey);
+        self::assertArrayHasKey('saturday', $byKey);
+        self::assertArrayNotHasKey('', $byKey);
+        self::assertSame('kalaka/choice-field', $byKey['friday']->type);
+        self::assertSame('Részvétel – Péntek', $byKey['friday']->title);
+    }
+
     public function testFieldKeysDeriveRowKeysAndSharedOptionValues(): void
     {
         $id = $this->insertForm($this->slotFields() . $this->block('kalaka/choice-grid', [
