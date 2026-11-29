@@ -68,5 +68,7 @@ from its label (and a copied grid's rows fresh ones), `Blocks/form/grid.js` is t
 editor's row list (`Blocks/choice-grid/rows.js`) adds, removes and reorders rows. The front-end script needs
 nothing of its own: each row's `tr` carries `FieldMarkup::rowAttributes($rowKey)`, so the row is
 found, validated, shown an error and branched exactly as a choice field. The phone layout is CSS only, in
-`Blocks/form/view.css` (at most 600px). A row key that an extension declared is refused on save
-(`SharedKeyCheck::EXTENSION_ROW`).
+`Blocks/form/view.css` (at most 600px). A row may join an `extension` field under the same rules as a
+standalone choice field: a form-writable choice extension field (the ladder's `price_tier`, a support offer)
+is allowed, offering only the options its declarer declared (`extension_option`), another type is
+`type_clash`, and a field no form may write is `extension_field`.

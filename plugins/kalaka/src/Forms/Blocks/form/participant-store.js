@@ -127,13 +127,12 @@ export const fieldProblems = (selectStore) => {
 							key: row.key,
 							type: 'kalaka/choice-field',
 							label: `${blockLabel(store, clientId)} – ${plainText(row?.label)}`,
-							grid: true,
 						}))
 				: isField(name)
-					? [{ key: attributes.key, type: fieldType(name), label: blockLabel(store, clientId), grid: false }]
+					? [{ key: attributes.key, type: fieldType(name), label: blockLabel(store, clientId) }]
 					: [];
-			return entries.flatMap(({ key, type, label, grid }) => {
-				const text = problemOf(verdict({ key, type, fields, formId, formKeys, grid }));
+			return entries.flatMap(({ key, type, label }) => {
+				const text = problemOf(verdict({ key, type, fields, formId, formKeys }));
 				return text ? [{ clientId, label, text }] : [];
 			});
 		});

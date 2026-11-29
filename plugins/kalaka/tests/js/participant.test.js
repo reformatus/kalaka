@@ -188,12 +188,27 @@ describe('where a block’s texts differ from its field’s (title, option label
 });
 
 describe('a choice grid row among the participant fields', () => {
-	test('an extension field is read-only for a row even when the extension declared it form-writable', () => {
+	test('a form-writable extension choice field is a join, exactly as for a choice field', () => {
 		const fields = [field('price_tier', C, 'Díjkategória', 'extension', { form_writable: true })];
 		const base = { key: 'price_tier', type: C, fields, formId: 41, formKeys: new Set() };
 
-		expect(verdict({ ...base, grid: true })).toMatchObject({ state: 'readOnly' });
-		expect(verdict(base).state).toBe('own');
+		expect(verdict(base)).toMatchObject({ state: 'own', field: fields[0] });
+	});
+
+	test('a read-only extension field is refused, as for a choice field', () => {
+		const fields = [field('tamogatas', C, 'Támogatás', 'extension')];
+
+		expect(verdict({ key: 'tamogatas', type: C, fields, formId: 41, formKeys: new Set() })).toMatchObject({
+			state: 'readOnly',
+		});
+	});
+
+	test('an extension field of another type is a clash, as for a choice field', () => {
+		const fields = [field('extra', 'kalaka/consent-field', 'Extra', 'extension', { form_writable: true })];
+
+		expect(verdict({ key: 'extra', type: C, fields, formId: 41, formKeys: new Set() })).toMatchObject({
+			state: 'clash',
+		});
 	});
 
 	test('a row key of an event field the form did not hold has arrived', () => {

@@ -6,6 +6,7 @@ namespace Kalaka\Tests\Integration\Forms;
 
 use Kalaka\Forms\Api\FormDefinition;
 use Kalaka\Forms\Api\InvalidAnswers;
+use Kalaka\Forms\Api\ValueContext;
 use Kalaka\Forms\Engine\ChoiceGrid;
 use Kalaka\Forms\Engine\FieldMarkup;
 use Kalaka\Forms\Engine\LabelFallback;
@@ -327,6 +328,22 @@ final class ChoiceGridTest extends FormsTestCase
         self::assertSame(['name', 'email', 'kept', 'friday'], $this->keysOf($definition));
     }
 
+    /** An option's value, once set, is never derived again: only a missing, invalid or repeated one is. */
+    public function testAnExistingGridOptionValueIsNeverOverwritten(): void
+    {
+        $id = $this->insertForm($this->slotFields() . $this->block('kalaka/choice-grid', [
+            'label' => 'Részvétel',
+            'options' => [
+                ['value' => 'alap', 'label' => 'Alap ár'],
+                ['label' => 'Gyülekezeti ár'],
+            ],
+            'rows' => [['label' => 'Péntek']],
+        ]));
+
+        $grid = $this->storedGrid($id);
+        self::assertSame(['alap', 'gyulekezeti_ar'], array_column($grid['options'], 'value'));
+    }
+
     public function testASubmitWithOneRequiredRowUnansweredGivesThatRowsErrorOnly(): void
     {
         $definition = $this->definitionOf($this->grid());
@@ -348,6 +365,11 @@ final class ChoiceGridTest extends FormsTestCase
             . $this->field('text', 'motivation')
             . '<!-- /wp:kalaka/if -->';
         $definition = $this->definitionOf($content);
+        self::assertContains('friday', $definition->triggers);
+        self::assertContains(
+            'friday',
+            $this->forms->availability($definition, ['friday' => 'yes'], new ValueContext())->triggers
+        );
 
         $shown = $this->forms->validate($definition, [
             'name' => 'Nagy Anna',

@@ -31,9 +31,8 @@ export const RENAMABLE = ['form', 'staff'];
  * - `join`: shared with other forms or staff (`others`: their names);
  * - `rejoin`: a retired field of the same type, which comes back into use;
  * - `clash` (`type_clash`), `readOnly` (`system_field`, `extension_field`): the server refuses the save.
- *   A `grid` row (a choice grid's row) is `readOnly` for any `extension` field, form-writable or not.
  */
-export function verdict({ key, type, fields, formId, formKeys, grid = false }) {
+export function verdict({ key, type, fields, formId, formKeys }) {
 	if (!isKey(key)) {
 		return { state: 'invalid' };
 	}
@@ -44,7 +43,7 @@ export function verdict({ key, type, fields, formId, formKeys, grid = false }) {
 	if (!field) {
 		return { state: 'new' };
 	}
-	if (!field.form_writable || (grid && field.source === 'extension')) {
+	if (!field.form_writable) {
 		return { state: 'readOnly', field };
 	}
 	if (field.type !== type) {

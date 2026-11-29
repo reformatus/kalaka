@@ -43,7 +43,9 @@ values and conditions, prefill and form links
   choice field (`kalaka/choice-field` type, its own key, the grid's shared options
   and required); the walks that read field blocks (`DefinitionParser`,
   `ParticipantField\FieldBlocks`, `FieldKeys`, `Value\DocumentCheck`, `FormPage`,
-  `LabelFallback`) expand it through one helper (`Engine\ChoiceGrid`).
+  `LabelFallback`) expand it through one helper (`Engine\ChoiceGrid`). A row joins
+  an `extension` field under the same rules as a standalone choice field:
+  form-writable and choice-typed, its declarer's options only.
 - A form's fields are its event's participant fields
   (`kalaka_participant_fields`, owned by `ParticipantFields`; Forms reads and
   writes them only through `ParticipantFields\Api\ParticipantFields`). A derived key is unique

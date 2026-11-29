@@ -11,6 +11,8 @@ use Kalaka\Forms\DefinitionCheck;
 use Kalaka\Forms\Engine\SlotRules;
 use Kalaka\Foundation\Api\Error\SystemFailure;
 use Kalaka\Foundation\Api\UseCase\Runner;
+use Kalaka\PriceLadder\PriceLadderComponent;
+use Kalaka\Registrations\Api\RegistrationStatus;
 
 /**
  * The owner's ruling 2026-11-19: with a ladder, `price_tier` is a required field of the event's registration
@@ -61,6 +63,17 @@ final class PriceTierSlotTest extends PriceLadderTestCase
             'label' => 'Díjkategória',
             'required' => $required,
             'options' => [['value' => 'alap', 'label' => 'Alap ár'], ['value' => 'gy', 'label' => 'Gyülekezeti ár']],
+        ]);
+    }
+
+    /** The same tier question as a choice grid row. */
+    private static function tierGrid(): string
+    {
+        return self::block('kalaka/choice-grid', [
+            'label' => 'Díjkategória',
+            'required' => true,
+            'options' => [['value' => 'alap', 'label' => 'Alap ár'], ['value' => 'gy', 'label' => 'Gyülekezeti ár']],
+            'rows' => [['key' => 'price_tier', 'label' => 'Díjkategória']],
         ]);
     }
 
@@ -120,6 +133,35 @@ final class PriceTierSlotTest extends PriceLadderTestCase
         // An additional form never needs it.
         $note = self::block('kalaka/text-field', ['key' => 'megjegyzes', 'label' => 'M']);
         self::assertNull($check($note, FormPlacement::Additional));
+    }
+
+    /**
+     * A grid row may hold the ladder's `price_tier`: the save and the served definition accept it, and the
+     * answer the form validates is the tier the ladder prices.
+     */
+    public function testAGridRowCanChooseThePriceTierAndTheChosenTierApplies(): void
+    {
+        $this->applyLadder(self::ivkTiers());
+        $content = self::slotFields() . self::tierGrid();
+        self::assertNull(DefinitionCheck::problem($content, 0, FormPlacement::Registration, $this->event));
+
+        $formId = $this->insert($content);
+        self::assertNull($this->served($formId));
+
+        $forms = new Forms();
+        $form = $forms->form($formId);
+        self::assertNotNull($form);
+        $validated = $forms->validate($forms->definition($form), [
+            'name' => 'Nagy Anna',
+            'email' => 'anna@example.org',
+            'price_tier' => 'gy',
+        ]);
+        self::assertSame('gy', $validated->stored()['price_tier']);
+
+        $key = $this->register('00A0', RegistrationStatus::Waitlisted);
+        $this->writeValue($key, PriceLadderComponent::FIELD, (string) $validated->stored()['price_tier']);
+        $this->setStatus($key, RegistrationStatus::Registered, '2026-11-30 08:00:00');
+        self::assertSame(['price_ladder participant 34500 charge:price_ladder:participant:1'], $this->charges($key));
     }
 
     /** The review's blocking finding: the save closes forms, so the stored broken-form warning is refreshed. */
