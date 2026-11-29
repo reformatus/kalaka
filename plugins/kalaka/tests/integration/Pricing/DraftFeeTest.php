@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace Kalaka\Tests\Integration\Pricing;
 
 use Kalaka\Events\Api\Events;
+use Kalaka\Extras\Api\Extras;
+use Kalaka\Foundation\Api\Actor\CliActor;
 use Kalaka\Foundation\Api\Actor\SystemActor;
 use Kalaka\Forms\Api\Forms;
+use Kalaka\Forms\PricePreviewMarkup;
 use Kalaka\Ledger\RecordCharge;
+use Kalaka\Pricing\Api\ComposedFee;
 use Kalaka\Pricing\Api\DraftFee;
+use Kalaka\Pricing\Api\ProposedMoneySettings;
 use Kalaka\Pricing\CoreFeeComponents;
 use Kalaka\Pricing\FeeComposer;
 use Kalaka\Registrations\Api\Registrations;
@@ -80,5 +85,78 @@ final class DraftFeeTest extends PricingTestCase
         self::assertNotNull($before);
         self::assertNotNull($after);
         self::assertEquals($before->targets(), $after->targets());
+    }
+
+    /**
+     * The draft composition of the answers, over the given components (core's and the share's, else core's).
+     *
+     * @param array<string, string> $answers field key → the answer
+     */
+    private function draft(array $answers, ?CoreFeeComponents $components = null): ComposedFee
+    {
+        $participant = $this->forms()->participantFacts($this->event, $answers);
+        $draft = (new DraftFee(components: $components ?? new CoreFeeComponents()))->of(
+            $this->event,
+            $participant->values,
+            $participant->kinds,
+            $this->utc($this->now)
+        );
+        self::assertNotNull($draft);
+
+        return $draft;
+    }
+
+    /** @return array<string, mixed> an extra charge as the money settings document carries it */
+    private static function charge(string $key, string $label, string $amount, bool $shareable): array
+    {
+        return ['key' => $key, 'label' => $label, 'amount' => $amount, 'shareable' => $shareable];
+    }
+
+    /**
+     * Saves the event's extra charges through a money settings apply (`ShareTest`'s own helper).
+     *
+     * @param list<array<string, mixed>> $charges
+     */
+    private function applyExtras(array $charges): void
+    {
+        $report = $this->settings->apply(
+            $this->event,
+            new ProposedMoneySettings(components: [(new Extras())->propose($this->event, $charges)]),
+            new CliActor(null)
+        );
+        self::assertSame([], $report->failed());
+    }
+
+    public function testTheDraftFullShareMovesAShareableExtraChargeToTheCongregation(): void
+    {
+        $this->setPrice('44500');
+        $this->applyExtras([self::charge('emp', 'ÉMP', '20000', true)]);
+        // `Kalaka\Share`'s `full` mode, as the core suite's share double stands in for it: the congregation
+        // takes the whole share base, here the 44 500 Ft base price and the 20 000 Ft ÉMP (the double takes at
+        // most the base it reads). The share plugin is not loaded in core's suite.
+        $components = new CoreFeeComponents([new ShareComponent('64500')]);
+
+        $draft = $this->draft(['emp' => '1'], $components);
+        self::assertSame('20000.00000000', $draft->byComponent['extras:emp']['participant']->amount());
+        self::assertSame('-64500.00000000', $draft->byComponent['share']['participant']->amount());
+        self::assertSame('64500.00000000', $draft->byComponent['share']['congregation']->amount());
+        // The charge moves with the base price: the participant owes nothing, the congregation 64 500 Ft.
+        self::assertSame('0.00000000', $draft->targets()['participant']->amount());
+        self::assertSame('64500.00000000', $draft->targets()['congregation']->amount());
+
+        $html = PricePreviewMarkup::html($draft);
+        self::assertStringContainsString('Fizetendő összeg:', $html);
+        self::assertStringContainsString('Fizetendő összeg:</span> <span>0' . "\u{00A0}" . 'Ft</span>', $html);
+        self::assertStringContainsString(
+            'Gyülekezeti hozzájárulás:</span> <span>64' . "\u{00A0}" . '500' . "\u{00A0}" . 'Ft</span>',
+            $html
+        );
+
+        // The same ÉMP not shareable stays the participant's: the draft then moves 20 000 Ft fewer to the
+        // congregation, the amount this test is about.
+        $this->applyExtras([self::charge('emp', 'ÉMP', '20000', false)]);
+        $plain = $this->draft(['emp' => '1'], $components);
+        self::assertSame('20000.00000000', $plain->targets()['participant']->amount());
+        self::assertSame('44500.00000000', $plain->targets()['congregation']->amount());
     }
 }
