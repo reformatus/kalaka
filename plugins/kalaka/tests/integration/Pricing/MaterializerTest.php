@@ -215,6 +215,81 @@ final class MaterializerTest extends PricingTestCase
         self::assertSame(['tier participant 1000 charge:tier:participant:1'], $this->charges($anna));
     }
 
+    public function testEveryComponentGetsTheSumOfTheShareableAmountsBeforeAnyStage(): void
+    {
+        $seen = [];
+        $tier = new ClosureComponent(
+            'tier_probe',
+            FeeStage::Tier,
+            static function (FeeComponentInput $input) use (&$seen): FeeTargets {
+                $seen['tier'] = $input->shareableOwed->amount();
+
+                return FeeTargets::none();
+            }
+        );
+        $share = new ClosureComponent(
+            'share',
+            FeeStage::Share,
+            static function (FeeComponentInput $input) use (&$seen): FeeTargets {
+                $seen['share'] = $input->shareableOwed->amount();
+
+                return FeeTargets::none();
+            }
+        );
+        $this->useComponents(
+            new ShareableComponent('extras_a', FeeStage::Extras, '6000'),
+            new ShareableComponent('extras_b', FeeStage::Extras, '2500'),
+            $tier,
+            $share
+        );
+
+        $this->register('00A0');
+
+        self::assertSame(['tier' => '8500.00000000', 'share' => '8500.00000000'], $seen);
+    }
+
+    public function testTheShareInputGetsZeroWhenNoComponentPublishesAShareableAmount(): void
+    {
+        $seen = null;
+        $share = new ClosureComponent(
+            'share',
+            FeeStage::Share,
+            static function (FeeComponentInput $input) use (&$seen): FeeTargets {
+                $seen = $input->shareableOwed->amount();
+
+                return FeeTargets::none();
+            }
+        );
+        $this->useComponents($share);
+
+        $this->register('00A0');
+
+        self::assertSame('0.00000000', $seen);
+    }
+
+    public function testAThrowingShareableAmountFailsTheUseCaseAsTheRuleMoneyAndItsId(): void
+    {
+        $this->useComponents(new ShareableComponent(
+            'share_extras',
+            FeeStage::Extras,
+            '0',
+            new \RuntimeException('The shareable amount is broken.')
+        ));
+
+        try {
+            $this->register('00A0');
+            self::fail('The registration was written.');
+        } catch (SystemFailure $failure) {
+            $rule = $failure->getPrevious();
+            self::assertInstanceOf(RuleFailed::class, $rule);
+            self::assertSame('money/share_extras', $rule->getMessage());
+            $failed = $rule->getPrevious();
+            self::assertInstanceOf(FeeComponentFailed::class, $failed);
+            self::assertInstanceOf(\RuntimeException::class, $failed->getPrevious());
+        }
+        self::assertSame(0, $this->registrationCount());
+    }
+
     public function testAComputedValueMayNotTakeAKeyTheFactsHave(): void
     {
         $this->useComponents(new ClosureComponent('tier', FeeStage::Tier, static fn (): FeeTargets => new FeeTargets(

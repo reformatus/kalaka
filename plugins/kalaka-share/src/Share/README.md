@@ -1,6 +1,6 @@
 # Share
 
-The congregation share: one extension plugin, `kalaka-share` (module `share`). An event has the share when its row exists; a registrant's two answers, `share_mode` (none, shared or full) and `share_amount`, decide how much of the base price the congregation pays, and the fee component `share` writes that as one zero-sum pair of `share` lines, participant -X' and congregation +X'.
+The congregation share: one extension plugin, `kalaka-share` (module `share`). An event has the share when its row exists; a registrant's two answers, `share_mode` (none, shared or full) and `share_amount`, decide how much of the share base (the base price and the shareable extra charges) the congregation pays, and the fee component `share` writes that as one zero-sum pair of `share` lines, participant -X' and congregation +X'.
 
 Table, created by the schema in `Module.php`: `kalaka_share_settings` (event); only `ShareSettingsRepository` writes it.
 

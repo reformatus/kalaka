@@ -10,11 +10,15 @@ use Kalaka\Extras\Charges\ChargeRemovalGuard;
 use Kalaka\Extras\Charges\ChargeRecord;
 use Kalaka\Extras\Charges\ChargeRepository;
 use Kalaka\Extras\Charges\ChargesInput;
+use Kalaka\Extras\ExtrasComponent;
 use Kalaka\Foundation\Api\Error\InvalidInput;
 use Kalaka\Foundation\Api\Error\NotFound;
 use Kalaka\Foundation\Api\Error\RuleViolation;
+use Kalaka\Foundation\Api\Money\Currency;
+use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\ParticipantFields\Api\ParticipantFields;
 use Kalaka\Registrations\Api\ItemChosen;
+use Kalaka\Registrations\Api\RegistrationFacts;
 
 /**
  * Extra charges for every other module and the settings screen (S72): an event's charges, and proposed
@@ -52,15 +56,29 @@ final class Extras
                 $record->label,
                 $record->amount,
                 ChargeField::typeOf($fields, $record->key),
+                $record->shareable,
             ),
             $this->charges->forEvent($eventId)
         );
     }
 
     /**
+     * What the registration owes for the charges marked `shareable`, by the extras component's own rule (a
+     * consent once, a whole number n times, nothing when nothing is owed): the stored charges, or the proposed
+     * ones when given. A plain read for the congregation share: its base is the base price plus this amount.
+     *
+     * @param list<Charge>|null $charges the proposed charges, in place of the stored ones (a preview)
+     */
+    public function shareableOwed(RegistrationFacts $facts, Currency $currency, ?array $charges = null): Money
+    {
+        return (new ExtrasComponent(proposed: $charges))->shareableOwed($facts, $currency);
+    }
+
+    /**
      * Proposed charges, the whole list in order (an empty list removes them), each
-     * `{key, label, amount, type?}`: `amount` a decimal string in the event's currency, `type` `consent` (the
-     * default) or `number`; the charge declares the participant field with its key and type when it is saved.
+     * `{key, label, amount, type?, shareable?}`: `amount` a decimal string in the event's currency, `type` `consent`
+     * (the default) or `number`, `shareable` false when left out; the charge declares the participant field with
+     * its key and type when it is saved.
      *
      * @param list<array<string, mixed>> $charges
      * @throws NotFound when there is no such event
@@ -72,11 +90,18 @@ final class Extras
     public function propose(int $eventId, array $charges): ProposedExtras
     {
         $event = $this->events->find($eventId) ?? throw new NotFound();
+        $checked = [];
         foreach ($charges as $charge) {
-            if (rest_validate_value_from_schema($charge, ChargesInput::ITEM_SCHEMA) !== true) {
+            $valid = rest_validate_value_from_schema($charge, ChargesInput::ITEM_SCHEMA);
+            $sanitized = $valid === true ? rest_sanitize_value_from_schema($charge, ChargesInput::ITEM_SCHEMA) : null;
+            if ($valid !== true || !is_array($sanitized)) {
                 throw new InvalidInput();
             }
+            // Sanitized as the save reads it (`Runner::checkedInput()`), so a preview and an apply agree on the
+            // charge: a `"false"` shareable is false, never cast to true below.
+            $checked[] = $sanitized;
         }
+        $charges = $checked;
         // The forms first (the whole save is refused, naming them), before the record-based checks below.
         foreach ($charges as $charge) {
             if (($charge['type'] ?? Charge::CONSENT) === Charge::NUMBER) {

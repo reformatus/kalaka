@@ -9,8 +9,9 @@ use Kalaka\Foundation\Api\Money\Money;
 
 /**
  * The totals per payer of the stages composed so far: what a component of a later stage reads, e.g. the
- * share's "base after support" = `of(Tier, participant) + of(Support, participant)` (support is negative).
- * A component never sees its own stage or a later one.
+ * share's "base after support" = `of(Tier, participant) + of(Support, participant)` (support is negative); the
+ * share adds what the composer passes for the shareable charges (`FeeComponentInput::$shareableOwed`). A
+ * component never sees its own stage or a later one.
  */
 final readonly class StageTotals
 {

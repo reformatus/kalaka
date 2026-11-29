@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kalaka\Pricing\Api;
 
 use Kalaka\Foundation\Api\Money\Currency;
+use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Registrations\Api\RegistrationFacts;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\RegistrationStatus;
@@ -12,7 +13,9 @@ use Kalaka\Registrations\Api\RegistrationStatus;
 /**
  * Everything a fee component gets (modules-and-extensions.md, "Contracts": one immutable input per point).
  * `facts` is the registration's fact source (S76's one availability base, with `registeredAt`, the anchor of
- * relative dates), `before` the totals per payer of the earlier stages only, `currency` the event's.
+ * relative dates), `before` the totals per payer of the earlier stages only, `currency` the event's, and
+ * `shareableOwed` what the components that publish a shareable amount said it owes, summed (money.md,
+ * "Materializer": the composer asks them before any stage, and every component reads the value).
  */
 final readonly class FeeComponentInput
 {
@@ -23,6 +26,7 @@ final readonly class FeeComponentInput
         public StageTotals $before,
         public Currency $currency,
         public \DateTimeImmutable $now,
+        public Money $shareableOwed,
     ) {
     }
 }

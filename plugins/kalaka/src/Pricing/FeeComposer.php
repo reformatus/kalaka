@@ -13,6 +13,7 @@ use Kalaka\Pricing\Api\FeeComponentFailed;
 use Kalaka\Pricing\Api\FeeComponentInput;
 use Kalaka\Pricing\Api\FeeStage;
 use Kalaka\Pricing\Api\FeeTargets;
+use Kalaka\Pricing\Api\OwesShareable;
 use Kalaka\Pricing\Api\ProvidesBase;
 use Kalaka\Pricing\Api\StageTotals;
 use Kalaka\Registrations\Api\RegistrationFacts;
@@ -34,7 +35,8 @@ final class FeeComposer
      * @param list<FeeComponent> $components
      * @return array<string, array<string, Money>> line source key → payer → amount owed: the component's ID, or
      *     `<ID>:<item>` for each item of a component that owes per item
-     * @throws FeeComponentFailed when a component throws or returns a malformed payer or another currency
+     * @throws FeeComponentFailed when a component throws, returns a malformed payer or another currency, or
+     *     publishes a shareable amount that is not Money in the event's currency
      */
     public function compose(
         RegistrationFacts $facts,
@@ -49,6 +51,10 @@ final class FeeComposer
         if (!$facts->status->isLive()) {
             return $composed;
         }
+
+        // What the components that publish a shareable amount say the registration owes for it, summed before
+        // any stage runs (money.md, "Materializer"): a component reads the sum as a value, never the others.
+        $shareableOwed = $this->shareableOwed($components, $facts, $currency);
 
         // The fixed price is the base only without a ladder (money.md, "Congregation share": "the chosen tier,
         // or the fixed price without a ladder"): by structure, not by what a tier owes. It is charged only
@@ -74,7 +80,15 @@ final class FeeComposer
                 }
                 $owed = $this->owedBy(
                     $component,
-                    new FeeComponentInput($facts->registration, $facts->status, $facts, $before, $currency, $now),
+                    new FeeComponentInput(
+                        $facts->registration,
+                        $facts->status,
+                        $facts,
+                        $before,
+                        $currency,
+                        $now,
+                        $shareableOwed
+                    ),
                     $currency
                 );
                 if ($owed['items'] === null) {
@@ -97,6 +111,33 @@ final class FeeComposer
         }
 
         return $composed;
+    }
+
+    /**
+     * The shareable amount the components that publish one say the registration owes, summed (money.md,
+     * "Materializer"): asked before any stage, so a later stage reads a value rather than the components. Zero
+     * in the event's currency when no component publishes one.
+     *
+     * @param list<FeeComponent> $components
+     * @throws FeeComponentFailed when such a component throws, publishes another currency than the event's, or
+     *     its amount makes a sum Money cannot hold
+     */
+    private function shareableOwed(array $components, RegistrationFacts $facts, Currency $currency): Money
+    {
+        $owed = Money::zero($currency);
+        foreach ($components as $component) {
+            if (!$component instanceof OwesShareable) {
+                continue;
+            }
+            try {
+                $owed = $owed->plus($component->shareableOwed($facts, $currency));
+            } catch (\Throwable $thrown) {
+                $error = new FeeComponentFailed($component->id(), $thrown);
+                throw $error;
+            }
+        }
+
+        return $owed;
     }
 
     /**

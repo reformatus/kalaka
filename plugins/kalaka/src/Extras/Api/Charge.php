@@ -11,7 +11,9 @@ use Kalaka\Foundation\Api\Money\Money;
  * amount in the event's currency. The participant field whose key equals the charge's key calls it, and the
  * amount is multiplied by the answer's whole value: a consent's `1` charges it once, and a number answer of
  * a positive whole `n` charges it `n` times. It has no condition of its own, and a key no field uses charges
- * nobody. It is its own ledger line, `extras:<key>`. The charge declares that field itself (`extension` source,
+ * nobody. It is its own ledger line, `extras:<key>`. `shareable` (no unless set) says the congregation share
+ * may take its amount into the base it pays from; the charge's own line stays the participant's. The charge
+ * declares that field itself (`extension` source,
  * form-writable, the charge's label as its title) when the charges are saved: a consent or a number field by
  * `type`, consent when none is given; a form field joins it by taking its key and never creates it.
  */
@@ -29,6 +31,7 @@ final readonly class Charge
         public string $label,
         public Money $amount,
         public string $type = self::CONSENT,
+        public bool $shareable = false,
     ) {
     }
 }

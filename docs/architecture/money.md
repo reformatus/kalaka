@@ -46,11 +46,13 @@ targets and the payments.
 - **Extra charges and the donation are core,** two fee components of the extras
   stage that the participant pays. An extra charge is a key, a label, an amount
   and a field type: a consent (charged once) or a whole number (charged that
-  many times); each declares the field with its key, and a key no field uses
-  charges nobody. Each charge owed is its own line. **The donation** is the
+  many times), and whether it is **shareable** (no unless set); each declares
+  the field with its key, and a key no field uses charges nobody. Each charge
+  owed is its own line. **The donation** is the
   value of the event's number field with the fixed key `adomany`, charged
-  exactly as stored; empty, 0 or negative charges nothing. Support and the
-  congregation share never cover either.
+  exactly as stored; empty, 0 or negative charges nothing. Support never covers
+  either, and the congregation share never covers the donation or a charge that
+  is not shareable.
 - **The price ladder** (`kalaka-price-ladder`) is a fee component of the tier
   stage. A tier is a key, a label, an amount and an optional limit of places, in
   order, with **no condition and no deadline** (owner ruling 2026-11-19): date
@@ -247,18 +249,22 @@ Tier places and support-offer places are seats under the one seat rule
 ## Congregation share
 
 An extension (`kalaka-share`): the registrant's congregation pays part or all of
-the **base price** (the chosen tier, or the fixed price without a ladder), never
-extras such as lunch or a donation.
+the **share base**: the base price (the chosen tier, or the fixed price without
+a ladder) plus what the registration owes for the extra charges marked
+shareable; never other extras, such as lunch, or the donation.
 
 - **The ladder sets only the base price;** the split between payers is decided
   by the registrant's answers, never by the tier (owner ruling 2026-11-19). The
   extension declares `share_mode` (none, shared or full) and `share_amount`,
   which forms join by key, offering any subset of the modes under their own
   conditions. A missing answer is none.
-- **The share is zero, the declared amount, or the base price;** a fee component
-  writes a zero-sum pair of `share` lines, participant −X′ and congregation +X′,
-  with X′ = max(0, min(share, base price − support)). Support thus reduces the
-  participant's part first, the congregation's only below zero.
+- **The share is zero, the declared amount, or the share base** (the base price
+  plus the shareable extra charges owed: a consent once, a whole number n times);
+  a fee component writes a zero-sum pair of `share` lines, participant −X′ and
+  congregation +X′, with X′ = max(0, min(share, share base − support)). Support
+  thus reduces the participant's part first, the congregation's only below
+  zero. The shareable charges' own lines stay the participant's, and support
+  stays capped at the base price alone.
 - It is switched on per event in the money settings, which makes the
   congregation payer apply.
 - **The congregation's payments carry its payer,** so its overpayment never
@@ -358,9 +364,13 @@ flowchart LR
 - **Core composes the fee in fixed, named stages:** tier → support → share →
   aid → extras. A component declares its stage; there are no order numbers. **A
   component sees only earlier stages' totals** and the computed values they add
-  (such as the applied tier), never stored. This order is why support is capped
-  at the base price, the share comes out of what is left after support, aid
-  reduces only the participant's part, and nothing covers the extras.
+  (such as the applied tier), never stored. **The composer asks the components
+  that publish a shareable amount** (`Pricing\Api\OwesShareable`) **before any
+  stage, and passes the sum to every component as a value** (today the share
+  reads it). This order is why support is capped at the base price, the share
+  comes out of what is left after support, aid reduces only the participant's
+  part, and no stage reduces an extras line: the share takes the shareable
+  charges' amount into its base and moves it between the payers.
 - **Only a `registered` registration composes;** a withdrawn or removed one owes
   only its retention, a waitlisted one nothing.
 - **It converges:** only the difference between target and recorded, per

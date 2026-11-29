@@ -15,7 +15,8 @@ use Kalaka\Foundation\Api\Money\Money;
 /**
  * Reads extra charges as sent (`kalaka/set-extra-charges`'s `charges`), for the preview and the save alike:
  * keys unique and not the donation's, amounts in the event's currency, a type (`consent` or `number`, consent
- * when none is given), and the field each key already has acceptable to `ChargeField`. It reads the event's
+ * when none is given), whether the congregation share may cover it (`shareable`, false when a charge leaves it
+ * out), and the field each key already has acceptable to `ChargeField`. It reads the event's
  * participant fields (no post).
  */
 final class ChargesInput
@@ -34,6 +35,7 @@ final class ChargesInput
             'label' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 191],
             'amount' => ['type' => 'string', 'pattern' => '^[0-9]{1,18}(\\.[0-9]{1,8})?$'],
             'type' => ['type' => 'string', 'enum' => [Charge::CONSENT, Charge::NUMBER]],
+            'shareable' => ['type' => 'boolean'],
         ],
         'required' => ['key', 'label', 'amount'],
         'additionalProperties' => false,
@@ -70,6 +72,7 @@ final class ChargesInput
                 (string) $item['label'],
                 Money::of((string) $item['amount'], $event->currency),
                 $type,
+                (bool) ($item['shareable'] ?? false),
             );
         }
         $this->field->check($event->id, DonationComponent::KEY, FieldKind::NUMBER, false);

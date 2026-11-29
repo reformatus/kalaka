@@ -30,9 +30,9 @@ retention and the materializer
   writes nothing.
 - Rules never read charge lines. Only `Api\Materializer` calls
   `Ledger::chargeTotalsOf()` (a unit test checks it); a fee component gets its
-  `FeeComponentInput` (facts, earlier-stage totals, the event's currency) and
-  reads its own current settings and the seat facts (`Registrations\Api\Seats`),
-  never lines.
+  `FeeComponentInput` (facts, earlier-stage totals, the event's currency, the
+  shareable amount owed) and reads its own current settings and the seat
+  facts (`Registrations\Api\Seats`), never lines.
 - A component may owe per item (`FeeTargets::ofItems()`): each item is
   recorded and reversed on its own under the source key
   `<component ID>:<item>` (item `[a-z0-9_]{1,40}`, at most 64 characters),
@@ -57,9 +57,11 @@ retention and the materializer
   components in the fixed stage order tier → support → share → aid →
   extras; a component sees only the totals of earlier stages, and the
   computed values earlier stages put into its facts (`FeeTargets::$computed`,
-  dotted keys the facts do not have; never stored). A throw, a malformed
-  payer or another currency than the event's is `FeeComponentFailed`, which
-  fails the use case as the rule `money/<component id>`.
+  dotted keys the facts do not have; never stored). The composer asks the
+  components that implement `OwesShareable` before any stage and passes the sum
+  as `FeeComponentInput::$shareableOwed`; a component never receives another
+  component. A throw, a malformed payer or another currency than the event's is
+  `FeeComponentFailed`, which fails the use case as the rule `money/<component id>`.
 - A component that cannot say what is owed and a person can act on why
   throws `Api\FeeRefusal` with a text for staff and, when its form can reach the case, one for the registrant (none:
   the registrant gets the generic failure);
