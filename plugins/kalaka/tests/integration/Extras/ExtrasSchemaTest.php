@@ -11,9 +11,14 @@ use Kalaka\Extras\Module;
 use Kalaka\Foundation\Api\Module\Contributions;
 use Kalaka\Foundation\SchemaUpgrader;
 use Kalaka\ParticipantFields\Module as ParticipantFieldsModule;
+use WP_UnitTestCase;
 
-/** The module's tables and its contributions, now in core. */
-final class ExtrasSchemaTest extends ExtrasTestCase
+/**
+ * The module's tables and its contributions, now in core. The upgrade test runs `dbDelta`, which commits the
+ * harness transaction, so this test case writes nothing else — no event, no field, no run of the money phase
+ * (Foundation's RealTableTestCase rule); the extras test case's event would leak to later suites.
+ */
+final class ExtrasSchemaTest extends WP_UnitTestCase
 {
     public function testTheTablesExistAndTheComponentsAndTheNumberFieldAreContributed(): void
     {
