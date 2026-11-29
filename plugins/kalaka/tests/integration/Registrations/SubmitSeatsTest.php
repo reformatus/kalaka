@@ -197,16 +197,25 @@ final class SubmitSeatsTest extends FormsTestCase
         self::assertFalse($this->seats->holds($this->pool(), $first->registration));
     }
 
+    /**
+     * A valid code the submit did not draw: the submit's code is random, so a fixed staff-placed code
+     * would collide with it on (event_id, code) once in 5000 runs.
+     */
+    private function codeOtherThan(string $drawn): string
+    {
+        return $drawn === '00A0' ? '00A2' : '00A0';
+    }
+
     public function testStaffPlacedOverTheLimitMakeTheNextSubmitRefused(): void
     {
         $this->openEvent(10, 1);
         $first = $this->submit();
         // Staff place another registration by hand: over the limit.
-        $other = new RegistrationKey($this->event, '00A0');
-        $this->inAdminRun(function (Context $context): void {
+        $other = new RegistrationKey($this->event, $this->codeOtherThan($first->registration->code));
+        $this->inAdminRun(function (Context $context) use ($other): void {
             $created = new \DateTimeImmutable('2026-11-30 08:00:00', new \DateTimeZone('UTC'));
             (new RegistrationRepository())->upsert(new Registration(
-                new RegistrationKey($this->event, '00A0'),
+                $other,
                 RegistrationStatus::Registered,
                 SecretLink::generate(),
                 $created,
@@ -362,8 +371,8 @@ final class SubmitSeatsTest extends FormsTestCase
     public function testARestoreIntoAFullOptionTakesTheSeatOverTheLimit(): void
     {
         $this->openEvent(10, 1);
-        $this->submit();
-        $other = new RegistrationKey($this->event, '00A0');
+        $first = $this->submit();
+        $other = new RegistrationKey($this->event, $this->codeOtherThan($first->registration->code));
         $this->inAdminRun(function (Context $context) use ($other): void {
             $created = new \DateTimeImmutable('2026-11-30 08:00:00', new \DateTimeZone('UTC'));
             (new RegistrationRepository())->upsert(new Registration(
