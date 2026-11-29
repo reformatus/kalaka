@@ -295,7 +295,9 @@ flowchart LR
 - **They contribute through a typed registry** with a closed list of points.
   Anything that shapes behavior or money goes through these typed interfaces.
 - **Each point runs inside or outside the transaction.** An inside point fires
-  no WordPress hooks and writes nothing, so it can run while rows are locked.
+  no WordPress hooks and writes nothing, so it can run while rows are locked;
+  the one exception is the request source, whose only write is its own answer
+  field, made by the one "answer a request" act (below).
 - **The points on `main`:**
   - **fee component** (inside): what a registration owes at its stage
     ([Money](money.md#materializer));
@@ -397,7 +399,8 @@ then.
   case.** One exception: a fee component that throws while a leaving composes
   the fee for its retention rule gives the rule no fee, and the leaving goes
   through.
-- **No point writes to our tables.**
+- **No point writes to our tables,** the request source's own answer field
+  aside.
 - **If anything fails to load** (an extension out of range or unbooted, a
   missing field type, a failed upgrade, an exception while extensions
   register), **every event is treated as unpublished:** every public entry
