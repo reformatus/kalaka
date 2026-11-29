@@ -133,7 +133,13 @@ form[data-wp-interactive="kalaka/form"] [data-kalaka-spinner][hidden] {
 .kalaka-choice-grid :is(th, td) {
 	padding: 0.25em 0.5em;
 	text-align: left;
-	vertical-align: top;
+	vertical-align: middle;
+}
+
+/* A row's error sits on its own line under the row label, as under any field. */
+.kalaka-choice-grid th .kalaka-field__error:not([hidden]) {
+	display: block;
+	font-weight: normal;
 }
 
 .kalaka-choice-grid td label {

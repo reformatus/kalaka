@@ -33,7 +33,7 @@ $kalakaPlain = static fn (string $html): string => trim((string) preg_replace(
 ));
 // phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- FieldMarkup escapes what it builds
 ?>
-<div<?php echo FieldMarkup::classAttribute(ElementRole::ChoiceField, 'kalaka-field kalaka-choice-grid'); ?>>
+<div <?php echo FieldMarkup::gridAttributes(); ?>>
     <fieldset<?php echo FieldMarkup::classAttribute(ElementRole::ChoiceGroup); ?>>
         <legend<?php echo FieldMarkup::classAttribute(ElementRole::Label); ?>><?php
             echo FieldMarkup::title(FieldMarkup::text($attributes, 'label')),
@@ -57,7 +57,7 @@ $kalakaPlain = static fn (string $html): string => trim((string) preg_replace(
     $kalakaRowLabel = FieldMarkup::text($kalakaRow, 'label');
     $kalakaLabelId = 'kalaka-grid-row-' . $kalakaRowKey;
     ?>
-                <tr <?php echo FieldMarkup::wrapperAttributes($kalakaRowKey, true); ?> role="radiogroup"
+                <tr <?php echo FieldMarkup::rowAttributes($kalakaRowKey); ?> role="radiogroup"
                     aria-labelledby="<?php echo esc_attr($kalakaLabelId); ?>">
                     <th scope="row" id="<?php echo esc_attr($kalakaLabelId); ?>">
                         <?php echo FieldMarkup::title($kalakaRowLabel); ?>
