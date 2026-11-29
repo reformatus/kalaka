@@ -167,7 +167,7 @@ final class ParticipantFieldSync
         foreach ($forms as $form) {
             $latest = $saved !== null && $form->ID === $saved->ID;
             foreach (FieldBlocks::of($form->post_content, $contributions) as $key => $field) {
-                // Whether a grid row holds the key matters only to taking back a row's stored key; it is no participant field's.
+                // Whether a grid row holds the key matters only to taking back a row's stored key.
                 unset($field['grid']);
                 $type = $types[$key] ?? $union[$key]['type'] ?? $field['type'];
                 if ($field['type'] !== $type) {
