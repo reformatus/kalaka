@@ -74,7 +74,15 @@ final class FeeComposer
                 }
                 $owed = $this->owedBy(
                     $component,
-                    new FeeComponentInput($facts->registration, $facts->status, $facts, $before, $currency, $now),
+                    new FeeComponentInput(
+                        $facts->registration,
+                        $facts->status,
+                        $facts,
+                        $before,
+                        $currency,
+                        $now,
+                        $components
+                    ),
                     $currency
                 );
                 if ($owed['items'] === null) {

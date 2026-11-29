@@ -2,7 +2,10 @@
 
 Extra charges and the donation: a core module (`extras`). Two fee components at the extras stage, `extras` (each
 charge a registration owes is its own line, `extras:<key>`) and `donation` (the value of the event's number field
-with the fixed key `adomany`, on its own line, with no setting).
+with the fixed key `adomany`, on its own line, with no setting). A charge may be `shareable`: the congregation
+share takes what the registration owes for those charges into its base, through the component's
+`Pricing\Api\OwesShareable` and the plain read `Api\Extras::shareableOwed()`; the charge's own line stays the
+participant's.
 
 A charge declares its participant field when the charges are saved (key = the charge's key, a consent or a number by the
 charge's `type`, consent when none is given, the charge's label as the title; `extension` source, form-writable). A
@@ -13,7 +16,7 @@ the charge (a consent charges once, a whole number `n` charges `n` times). The s
 number field `adomany`, with or without charges.
 
 The table, created by the schema in `Module.php`: `kalaka_extras_charges` (only `Charges/ChargeRepository` writes
-it). There is no tariff snapshot.
+it; `shareable` is its `tinyint(1)`, 0 for a row saved before the column). There is no tariff snapshot.
 
 `Charges/` holds `ChargeRecord` and `ChargeRepository`, `ChargesInput` (reads the charges as sent, for the preview
 and the save; a key holds at most 40 characters), `ChargeField` (the check of the field a key already has: no other
@@ -22,7 +25,7 @@ staff or system field, no other type, and a number multiplier takes whole number
 (`kalaka/set-extra-charges`; full access only). `ExtrasComponent`
 and `Donation/DonationComponent` are the fee components.
 
-`Api/` holds `Extras` (`charges()`, and `propose()`, which gives a `ProposedExtras` for
+`Api/` holds `Extras` (`charges()`, `shareableOwed()`, and `propose()`, which gives a `ProposedExtras` for
 `Pricing\Api\MoneySettings::preview()` and `apply()`) and `Charge`.
 
 Entry points: none of its own; the settings screen is S72's.

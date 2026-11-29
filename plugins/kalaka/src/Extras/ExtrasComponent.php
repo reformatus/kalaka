@@ -10,12 +10,14 @@ use Kalaka\Extras\Charges\ChargeRecord;
 use Kalaka\Extras\Charges\ChargeRepository;
 use Kalaka\Foundation\Api\Error\InvalidInput;
 use Kalaka\Foundation\Api\Error\SystemFailure;
+use Kalaka\Foundation\Api\Money\Currency;
 use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Ledger\Api\Payer;
 use Kalaka\Pricing\Api\ConfigurableFeeComponent;
 use Kalaka\Pricing\Api\FeeComponentInput;
 use Kalaka\Pricing\Api\FeeStage;
 use Kalaka\Pricing\Api\FeeTargets;
+use Kalaka\Pricing\Api\OwesShareable;
 use Kalaka\Pricing\Api\PlainAmount;
 use Kalaka\Pricing\Api\ProposedComponentSettings;
 use Kalaka\Registrations\Api\RegistrationFacts;
@@ -27,10 +29,12 @@ use Kalaka\Registrations\Api\RegistrationFacts;
  * nobody. Each charge is its own ledger line, `extras:<charge key>` (one item per charge,
  * `FeeTargets::ofItems()`). A charge has no condition of its own; anything else (no field with
  * the key, empty, 0, negative, a field that allows decimals) charges nothing, with no warning. It reads only the
- * registration's facts and its own current settings, or the proposed ones in a preview. Support and the
- * congregation share compose earlier and never cover it.
+ * registration's facts and its own current settings, or the proposed ones in a preview. Support composes earlier
+ * and never covers a charge. The congregation share composes earlier too and takes into its base what the
+ * registration owes for the charges marked `shareable` (`shareableOwed()`, by the same rule as the lines); their
+ * lines stay the participant's.
  */
-final class ExtrasComponent implements ConfigurableFeeComponent
+final class ExtrasComponent implements ConfigurableFeeComponent, OwesShareable
 {
     public const ID = 'extras';
 
@@ -53,28 +57,49 @@ final class ExtrasComponent implements ConfigurableFeeComponent
 
     public function targets(FeeComponentInput $input): FeeTargets
     {
-        $charges = $this->proposed ?? array_map(
-            static fn (ChargeRecord $record): Charge => $record->charge(),
-            $this->charges->forEvent($input->registration->eventId)
-        );
         $items = [];
+        // Never returned: a sum Money cannot hold is what drops the charge below (`FeeTargets::ofItems()` would
+        // otherwise fail the component).
         $total = Money::zero($input->currency);
-        foreach ($charges as $charge) {
-            $quantity = self::quantity($input->facts, $charge->key);
-            if ($quantity > 0) {
-                // An amount times an answer, or a sum, that Money cannot hold charges nobody: the
-                // evaluation never throws on a user's answer.
-                try {
-                    $line = $charge->amount->times($quantity);
-                    $total = $total->plus($line);
-                } catch (SystemFailure) {
-                    continue;
-                }
-                $items[$charge->key] = [Payer::PARTICIPANT => $line];
+        foreach ($this->chargesOf($input->registration->eventId) as $charge) {
+            $line = self::line($input->facts, $charge, $input->currency);
+            if ($line === null) {
+                continue;
             }
+            try {
+                $total = $total->plus($line);
+            } catch (SystemFailure) {
+                continue;
+            }
+            $items[$charge->key] = [Payer::PARTICIPANT => $line];
         }
 
         return $items === [] ? FeeTargets::none() : FeeTargets::ofItems($items);
+    }
+
+    /**
+     * What the registration owes for the charges marked `shareable`: their lines by the same rule as `targets()`,
+     * so a consent counts once, a whole number n times, and nothing owed adds nothing. In the event's currency.
+     */
+    public function shareableOwed(RegistrationFacts $facts, Currency $currency): Money
+    {
+        $owed = Money::zero($currency);
+        foreach ($this->chargesOf($facts->registration->eventId) as $charge) {
+            if (!$charge->shareable) {
+                continue;
+            }
+            $line = self::line($facts, $charge, $currency);
+            if ($line === null) {
+                continue;
+            }
+            try {
+                $owed = $owed->plus($line);
+            } catch (SystemFailure) {
+                continue;
+            }
+        }
+
+        return $owed;
     }
 
     public function settingsToArray(int $eventId): array
@@ -86,6 +111,7 @@ final class ExtrasComponent implements ConfigurableFeeComponent
                 'label' => $charge->label,
                 'amount' => PlainAmount::of($charge->amount),
                 'type' => $charge->type,
+                'shareable' => $charge->shareable,
             ];
         }
 
@@ -100,6 +126,36 @@ final class ExtrasComponent implements ConfigurableFeeComponent
         }
 
         return (new Extras())->propose($eventId, $charges);
+    }
+
+    /**
+     * The event's charges in order: the proposed ones in a preview, the stored ones otherwise.
+     *
+     * @return list<Charge>
+     */
+    private function chargesOf(int $eventId): array
+    {
+        return $this->proposed ?? array_map(
+            static fn (ChargeRecord $record): Charge => $record->charge(),
+            $this->charges->forEvent($eventId)
+        );
+    }
+
+    /**
+     * The charge's line, or nothing owed: no call, an amount times an answer or a sum Money cannot hold (the
+     * evaluation never throws on a user's answer).
+     */
+    private static function line(RegistrationFacts $facts, Charge $charge, Currency $currency): ?Money
+    {
+        $quantity = self::quantity($facts, $charge->key);
+        if ($quantity <= 0) {
+            return null;
+        }
+        try {
+            return $charge->amount->times($quantity);
+        } catch (SystemFailure) {
+            return null;
+        }
     }
 
     /**

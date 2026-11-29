@@ -17,8 +17,8 @@ use Kalaka\Pricing\Api\FeeTargets;
  * `adomany` (only a number field; a consent or a text field with the key is not the donation), owed by the
  * participant as one `donation` line, exactly as stored (no whole-number rule; the form field's own settings
  * decide whether decimals are allowed). Empty, 0, a negative value or an event without that field owes nothing
- * and writes no line. There is no setting: the key alone decides. The congregation share never covers it: the
- * share reads only the earlier stages.
+ * and writes no line. There is no setting: the key alone decides. The congregation share never covers it: only
+ * the charges marked `shareable` reach the share's base, and the donation is not a charge.
  *
  * The field is declared by the extras' save (`SetExtraCharges`: an `extension` number field, form-writable, which
  * adopts a form field of the same type that holds the key); a form field joins it by the key.
