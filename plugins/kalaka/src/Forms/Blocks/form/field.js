@@ -5,13 +5,15 @@
  */
 import { InspectorControls, RichText, store as blockEditorStore } from '@wordpress/block-editor';
 import { getBlockType } from '@wordpress/blocks';
-import { PanelBody, ToggleControl } from '@wordpress/components';
 import { useDispatch, useRegistry } from '@wordpress/data';
 import { createElement as el, useCallback, useEffect } from '@wordpress/element';
 import { KeyNotice } from './event-keys';
 import { createKeeper, missing } from './keys';
 import { arrived, useTextsWatch } from './participant-prompts';
 import { KeyPanel, ParticipantPanel } from './participant-ui';
+import { Toggles } from './toggles';
+
+export { HIDDEN, REQUIRED, Toggles } from './toggles';
 
 /** One keeper for every field block of the editor: this module is bundled once, in the form's editor script. */
 const keeper = createKeeper();
@@ -88,27 +90,6 @@ export const FieldTitle = ({ name, attributes, setAttributes, required, onBlur }
 	);
 
 /**
- * The settings panel: one toggle per boolean attribute, as `[attribute, label, help?]`, then any other settings
- * of the block (`settings`).
- */
-export const Toggles = ({ attributes, setAttributes, toggles, settings = null }) =>
-	el(
-		PanelBody,
-		{ title: 'Beállítások' },
-		toggles.map(([attribute, label, help]) =>
-			el(ToggleControl, {
-				key: attribute,
-				label,
-				help,
-				checked: attributes[attribute] === true,
-				onChange: (checked) => setAttributes({ [attribute]: checked }),
-				__nextHasNoMarginBottom: true,
-			})
-		),
-		settings
-	);
-
-/**
  * The inspector of a field block: its settings (the toggles, and `settings` after them), the panels the block
  * adds (`children`), then the participant field and the key panel (`participant-ui.js`).
  */
@@ -121,9 +102,6 @@ export const FieldInspector = ({ name, clientId, attributes, setAttributes, togg
 		el(ParticipantPanel, { name, clientId, attributes, setAttributes }),
 		el(KeyPanel, { name, clientId, attributes, setAttributes })
 	);
-
-/** The toggle every field block has. */
-export const REQUIRED = ['required', 'Kötelező'];
 
 /** A static, inert preview of a control: it shows the field's shape and takes no input. */
 export const preview = (tag, props = {}) => el(tag, { ...props, disabled: true, tabIndex: -1, 'aria-hidden': 'true' });

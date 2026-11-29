@@ -462,6 +462,19 @@ final class Forms
     }
 
     /**
+     * The answers a form is walked for at a request's edges (the re-fetch, the autosave and the submit), each
+     * hidden field's value taken from the host's stored values or the person's draft, never from the request
+     * (`Engine\FormEngine::withHidden()`; events-and-forms.md, "Fields").
+     *
+     * @param array<array-key, mixed> $answers field key → the answer as sent
+     * @return array<array-key, mixed>
+     */
+    public function withHidden(Form $form, FormDefinition $definition, array $answers): array
+    {
+        return $this->engine->withHidden($form, $definition, $answers);
+    }
+
+    /**
      * The keys whose value a link's or the quiz's answers (`$over`) set differently from the person's draft
      * (`$base`), compared as the values the form's types would store (`Engine\FormEngine::changedKeys()`).
      * Empty when the link changes nothing (S74: no choice to make then).

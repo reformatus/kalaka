@@ -11,6 +11,8 @@ final readonly class FormField
 {
     public const CONTACT_EMAIL_BLOCK = 'kalaka/email-field';
     public const DISPLAY_NAME_BLOCK = 'kalaka/name-field';
+    /** The one block that has a hidden mode (`hidden`, events-and-forms.md, "Fields"). */
+    public const HIDDEN_CAPABLE_BLOCK = 'kalaka/text-field';
 
     /**
      * @param array<string, mixed> $attributes
@@ -50,5 +52,14 @@ final readonly class FormField
     public function isRequired(): bool
     {
         return ($this->attributes['required'] ?? false) === true || $this->isContactEmail() || $this->isDisplayName();
+    }
+
+    /**
+     * Whether the registrant never sees the field (events-and-forms.md, "Fields"): its value comes only from
+     * the host's stored values or the person's draft, never from the request.
+     */
+    public function isHidden(): bool
+    {
+        return $this->blockName === self::HIDDEN_CAPABLE_BLOCK && ($this->attributes['hidden'] ?? false) === true;
     }
 }

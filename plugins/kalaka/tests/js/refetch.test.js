@@ -5,6 +5,7 @@ import {
 	choose,
 	FAILURE,
 	form,
+	hidden,
 	load,
 	radios,
 	respond,
@@ -178,6 +179,21 @@ describe('a change of a trigger', () => {
 				note: 'x',
 			},
 		});
+	});
+
+	/**
+	 * A hidden field is read like any other answer: the script sends its value with every re-fetch, so the
+	 * server's condition reads it (events-and-forms.md, "Fields"). It never changes, so it triggers nothing.
+	 */
+	test('carries a hidden field\'s value with the answers, so a condition reads it', async () => {
+		document.body.innerHTML = '';
+		await load(form(hidden('gate', 'a kvízből') + text('note'), { triggers: ['note'] }));
+
+		type(root(), 'note', 'x');
+		await settle();
+
+		expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+		expect(sentBody().answers).toEqual({ gate: 'a kvízből', note: 'x' });
 	});
 
 	test('changes nothing until the server answers: the script holds no condition', async () => {

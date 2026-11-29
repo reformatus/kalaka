@@ -484,7 +484,8 @@ final class FormPage
      * of a field that does not show are disabled.
      * Every field has the error element the script writes its message into (`FieldMarkup::errorElement()`,
      * which the core field blocks render themselves); a field block of an extension that renders none gets
-     * it at the end of its wrapper, and one that renders no wrapper of its own gets one.
+     * it at the end of its wrapper, and one that renders no wrapper of its own gets one. A hidden field has
+     * neither a title nor an error element: only the control that carries its value.
      *
      * @internal
      * @param array<string, mixed> $parsed
@@ -506,6 +507,10 @@ final class FormPage
         $availability = self::current();
         if ($availability !== null && !$availability->shows($key)) {
             $html = $this->disabled($html);
+        }
+        if (FieldMarkup::flag($attributes, 'hidden')) {
+            // A hidden field has no visible control, no title and no error element (events-and-forms.md, "Fields").
+            return $html;
         }
 
         $first = new \WP_HTML_Tag_Processor($html);

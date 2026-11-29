@@ -18,8 +18,9 @@ use Kalaka\ParticipantFields\Api\ParticipantFields;
  * a field is written only by its use case, like the aid award; `staff` fields stay writable from forms
  * (owner ruling 2026-11-13). A form that joins an `extension` field with options offers only options the
  * extension declared, any subset of them, retired ones included (`extension_option`): their values are the
- * declarer's, like the field's texts. First of all, no
- * two blocks of one form hold the same key (`duplicate_key`), whatever the form's status.
+ * declarer's, like the field's texts. A hidden field never joins an `extension` field
+ * (`hidden_extension_field`). First of all, no two blocks of one form hold the same key (`duplicate_key`),
+ * whatever the form's status.
  *
  * A request field (`Api\RequestFieldType`, S44-1; a block that names no set is none) names one request-mode
  * set of the form's event (`unknown_set`), and a set has one request field: a field naming a set whose
@@ -38,6 +39,8 @@ final class SharedKeyCheck
     public const REQUEST_FIELD_TAKEN = 'request_field_taken';
     public const EXTENSION_OPTION = 'extension_option';
     public const EXTENSION_DECIMALS = 'extension_decimals';
+    /** A hidden field whose key joins a field an extension declared (events-and-forms.md, "Fields"). */
+    public const HIDDEN_EXTENSION_FIELD = 'hidden_extension_field';
 
     /**
      * The first problem of the content's field blocks in document order, or null.
@@ -66,6 +69,7 @@ final class SharedKeyCheck
         foreach ((new ParticipantFields())->of($eventId, true) as $declaredField) {
             $declared[$declaredField->key] = $declaredField;
         }
+        $hidden = FieldBlocks::hiddenKeys($content, $contributions);
         foreach ($fields as $key => $field) {
             $record = $declared[$key] ?? null;
             if ($record === null) {
@@ -76,6 +80,11 @@ final class SharedKeyCheck
             }
             if (!$record->formWritable) {
                 return [self::EXTENSION_FIELD, $key];
+            }
+            if (isset($hidden[$key]) && $record->source === ParticipantField::SOURCE_EXTENSION) {
+                // A hidden field never joins an extension's field: a value no one sees is not a declarer's
+                // answer (events-and-forms.md, "Fields").
+                return [self::HIDDEN_EXTENSION_FIELD, $key];
             }
             if ($record->type !== $field['type']) {
                 return [self::TYPE_CLASH, $key];

@@ -356,6 +356,14 @@ values and conditions, prefill and form links
 - A form opens with its host's draft (`FormHost::draft()`) over its stored
   values. The engine keeps only the draft answers the form's types accept,
   each checked alone (`FormEngine::accepted()`); the rest open empty.
+- A hidden field's value comes only from a prefill or a form link
+  (events-and-forms.md, "Fields"): it renders the control that carries it and
+  no title, visible control or error element, and the re-fetch, the autosave
+  and the submit walk the answers `FormEngine::withHidden()` gives, which keeps
+  the host's `prefill()` or the person's `draft()` value of a hidden key and
+  drops the request's, so an autosave never writes one. A hidden field is never
+  required (`hidden_required`) and never joins an extension's field
+  (`hidden_extension_field`).
 - Public prefill (`kalaka[<key>]`) is read only by `DraftHandoff`, on `wp`,
   for a page placing one usable registration form: each answer is first
   cleaned by its type's prefill rules (`FieldType::prefill()`, as a stored

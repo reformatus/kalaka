@@ -49,6 +49,11 @@ export function consent(key) {
 	);
 }
 
+/** A hidden field as the server renders it: only the control that carries its value, no title, no error element. */
+export function hidden(key, value) {
+	return `<div class="kalaka-field" data-kalaka-field="${key}"><input type="hidden" name="${key}" value="${value}"></div>`;
+}
+
 const attribute = (data) =>
 	JSON.stringify(data).replace(/&/g, '&amp;').replace(/'/g, '&#039;');
 

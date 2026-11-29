@@ -334,6 +334,70 @@ final class FormEngine
     }
 
     /**
+     * The answers a form is walked for at a request's edges (the re-fetch, the autosave and the submit): a
+     * hidden field's value is the host's stored value or the person's draft, never what the request sent for
+     * it (events-and-forms.md, "Fields"). A hidden field that neither source gives a value is left unanswered,
+     * so the request's value for it is dropped too.
+     *
+     * @param array<array-key, mixed> $answers field key → the answer as sent
+     * @return array<array-key, mixed>
+     */
+    public function withHidden(Form $form, FormDefinition $definition, array $answers): array
+    {
+        $hidden = self::hiddenFields($definition);
+        if ($hidden === []) {
+            return $answers;
+        }
+        foreach ($hidden as $field) {
+            unset($answers[$field->key]);
+        }
+
+        return $answers + $this->hiddenValues($form, $definition, $hidden);
+    }
+
+    /** @return list<FormField> the fields the registrant never sees, in document order */
+    public static function hiddenFields(FormDefinition $definition): array
+    {
+        return array_values(array_filter(
+            $definition->fields,
+            static fn (FormField $field): bool => $field->isHidden()
+        ));
+    }
+
+    /**
+     * What each hidden field answers, from the host's stored values (`FormHost::prefill()`) with the person's
+     * draft (`FormHost::draft()`) over them: the only two sources of a hidden field's value. An answer is
+     * cleaned as the page's opened answers are, so a draft answer this version's type does not accept gives
+     * nothing.
+     *
+     * @param list<FormField> $fields
+     * @return array<string, mixed> field key → the answer
+     */
+    private function hiddenValues(Form $form, FormDefinition $definition, array $fields): array
+    {
+        $draft = $this->acceptedValues($definition, $this->host->draft($form)->answers);
+        $stored = $this->host->prefill($form);
+        $types = Contributions::current()->fieldTypes();
+        $answers = [];
+        foreach ($fields as $field) {
+            $type = $types[$field->blockName] ?? null;
+            if ($type === null) {
+                continue;
+            }
+            $value = $draft[$field->key] ?? $stored[$field->key] ?? null;
+            if (!is_string($value)) {
+                continue;
+            }
+            $answer = $type->prefill(new FieldTypeInput($value, $field->attributes));
+            if ($answer !== null) {
+                $answers[$field->key] = $answer;
+            }
+        }
+
+        return $answers;
+    }
+
+    /**
      * The text answers its fields' types find an error in, as typed: what a person had half typed into a
      * text-like control (an e-mail address without its domain) when the autosave kept it. The form opens
      * with it in the control, in error until it is corrected, rather than empty.

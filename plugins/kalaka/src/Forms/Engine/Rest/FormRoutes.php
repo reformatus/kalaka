@@ -52,7 +52,8 @@ use Kalaka\Foundation\Api\UseCase\Runner;
  *   autosave): the host keeps the answers as the logged-in person's draft, or a guest's guest draft, whose
  *   cookie the first save sets (`FormHost::saveDraft()`; a guest's save that creates a draft is rate-limited
  *   like a handoff, `RateLimited` 429). The
- *   body is at most `DRAFT_LIMIT` bytes; only the form's own keys are kept, as sent. `claims` is the
+ *   body is at most `DRAFT_LIMIT` bytes; only the form's own keys are kept, as sent, but a hidden field's
+ *   value stays the draft's own (`withHidden()`, events-and-forms.md, "Fields"). `claims` is the
  *   draft's claim count the page opened with: after a claim changed the draft, the save is a
  *   `kalaka_version_conflict` (409).
  * - `POST kalaka-portal/v1/forms/{id}/draft/claim` `{choice}` → `{resolved: true}` (S74): the person's
@@ -210,7 +211,12 @@ final class FormRoutes
         }
 
         $definition = $this->forms->latestDefinition($form, $this->version($body));
-        $availability = $this->forms->availability($definition, $this->answers($body), $values, $page);
+        $availability = $this->forms->availability(
+            $definition,
+            $this->forms->withHidden($form, $definition, $this->answers($body)),
+            $values,
+            $page
+        );
         $guest = in_array(AccessRefusal::AccountRequired, $all, true);
         if ($page !== null && $guest && self::accountShows($definition, $availability, $page)) {
             // In `mandatory` mode the account block validates like a required field on its page.
@@ -313,6 +319,9 @@ final class FormRoutes
      * while the form can be used; a guest's go into the guest draft under their cookie, which the first save
      * gives (owner ruling 2026-11-26). The account never refuses it, as it never refuses the page.
      *
+     * A hidden field is never set from the request here: the draft's own value of it is kept
+     * (`Engine\FormEngine::withHidden()`), so a draft cannot be forged through an autosave.
+     *
      * @return array{saved: true}
      * @throws \Kalaka\Foundation\Api\Error\KalakaException
      */
@@ -338,7 +347,7 @@ final class FormRoutes
                 $answers[(string) $key] = $answer;
             }
         }
-        $answerSet = new AnswerSet($answers);
+        $answerSet = new AnswerSet($this->forms->withHidden($form, $definition, $answers));
         $this->host->saveDraft($form, $definition->version, $answerSet, $page, $claims, $this->actor());
 
         return ['saved' => true];

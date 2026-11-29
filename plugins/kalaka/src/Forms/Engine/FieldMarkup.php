@@ -151,6 +151,10 @@ final class FieldMarkup
      * the given type or a `textarea`, then the error element. `$autocomplete` is the control's autofill
      * hint (an HTML autofill token), or null for none.
      *
+     * A hidden field (events-and-forms.md, "Fields") renders only the control that carries its value, with
+     * no label, title or error element, and nothing at all when it has no value: the registrant never sees
+     * it, and only a prefill or a form link gives it a value.
+     *
      * @param array<string, mixed> $attributes
      */
     public static function textLike(
@@ -158,12 +162,16 @@ final class FieldMarkup
         string $inputType,
         bool $required,
         bool $multiline = false,
-        ?string $autocomplete = null
+        ?string $autocomplete = null,
+        bool $hidden = false
     ): string {
         $key = self::text($attributes, 'key');
         $id = esc_attr(self::controlId($key));
         $prefilled = self::prefilled($key);
         $prefilled = is_string($prefilled) ? $prefilled : null;
+        if ($hidden) {
+            return self::hiddenInput($key, $prefilled);
+        }
         $controlAttributes = ' id="' . $id . '" name="' . esc_attr($key) . '"'
             . ($autocomplete === null ? '' : ' autocomplete="' . esc_attr($autocomplete) . '"')
             . self::classAttribute(ElementRole::TextControl) . ($required ? ' required' : '');
@@ -179,6 +187,21 @@ final class FieldMarkup
             . $control
             . self::errorElement($key)
             . '</' . $tag . '>';
+    }
+
+    /**
+     * A hidden field's markup: its wrapper, so the script reads its answer and disables it with the others,
+     * around the one control that carries the value; nothing when it has none.
+     */
+    private static function hiddenInput(string $key, ?string $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        return '<div class="kalaka-field" data-kalaka-field="' . esc_attr($key) . '">'
+            . '<input type="hidden" name="' . esc_attr($key) . '" value="' . esc_attr($value) . '">'
+            . '</div>';
     }
 
     /**
