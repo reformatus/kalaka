@@ -20,7 +20,7 @@ use Kalaka\Registrations\Api\RegistrationStatus;
  * registration is a placeholder, so a component must not read anything stored by a real registration (the
  * manual fees, the seats it holds); it reads the answers as if submitted now. `assumeGranted` is meaningful only
  * with `draft`: a selected request nobody answered yet is composed as if it were granted, so the preview shows
- * what it would take. [UNAPPROVED N1602, N1603]
+ * what it would take.
  */
 final readonly class FeeComponentInput
 {

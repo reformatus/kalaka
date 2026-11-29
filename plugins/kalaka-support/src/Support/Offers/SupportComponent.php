@@ -77,7 +77,7 @@ final class SupportComponent implements ConfigurableFeeComponent, NamedFeeCompon
                 if ($input->draft) {
                     // A draft holds no seat: the form's own places left decide, so a limited offer does not
                     // apply while the event is full (CF4), as a submit would decide (S75). A plain read, no
-                    // lock. [UNAPPROVED N1604]
+                    // lock.
                     if (!self::poolHasPlace($input->facts, $offer)) {
                         continue;
                     }
@@ -91,7 +91,7 @@ final class SupportComponent implements ConfigurableFeeComponent, NamedFeeCompon
             }
             if ($offer->needsRequest && !self::answered($input->facts, $offer)) {
                 // A draft composes a selected offer that awaits its request as if it were granted; a refused
-                // one never applies. [UNAPPROVED N1603]
+                // one never applies.
                 if (!$input->draft || !$input->assumeGranted || self::refused($input->facts, $offer)) {
                     continue;
                 }
@@ -170,7 +170,7 @@ final class SupportComponent implements ConfigurableFeeComponent, NamedFeeCompon
     /**
      * Whether the form's places left in the offer's pool are above zero: the value the form's conditions read
      * (`seats_left.<offer key>.1`), 0 while the event is full and none for a pool with no limit. Missing does
-     * not apply: a draft never reads a seat itself. [UNAPPROVED N1604]
+     * not apply: a draft never reads a seat itself.
      */
     private static function poolHasPlace(RegistrationFacts $facts, Offer $offer): bool
     {

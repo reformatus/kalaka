@@ -19,7 +19,6 @@ final readonly class ComposedFee
      *                                                         → payer → amount owed
      * @param list<string> $dependsOnAnswer the payers whose target a selected request nobody answered yet moves (a
      *     draft's read only; S75): the price preview notes those amounts, the composition itself is as granted
-     *     [UNAPPROVED N1603, N1610]
      */
     public function __construct(
         public RegistrationFacts $facts,

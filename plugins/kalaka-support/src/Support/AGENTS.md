@@ -87,7 +87,7 @@ It holds the directory, the congregation picker and the support offers.
 - In a draft's composition (S75, `FeeComponentInput::$draft`) a limited offer applies when the form's
   `seats_left.<offer key>.1` value is above 0 (0 while the event is full) and no held seat is read; a selected
   offer that awaits its request is composed as granted (`FeeComponentInput::$assumeGranted`), in the offers'
-  order and under the same cap. [UNAPPROVED R429]
+  order and under the same cap.
 - An offer applies, in the settings' order, when its consent holds `1`, it needs no request or its answer is
   `approved`, and it has no limit or the registration holds its seat. Each applying offer is one participant-side
   `support:<key>` line, named by the offer's own label (`NamedFeeComponent`; a removed offer's line reads as

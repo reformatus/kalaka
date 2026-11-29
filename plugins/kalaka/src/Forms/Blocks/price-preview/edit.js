@@ -7,7 +7,6 @@ import { useBlockProps } from '@wordpress/block-editor';
 import { getBlockType } from '@wordpress/blocks';
 import { createElement as el } from '@wordpress/element';
 
-// [UNAPPROVED T1345]
 const PLACEHOLDER = 'Árelőnézet: a jelentkezés után fizetendő összeg.';
 
 export default function Edit({ name }) {

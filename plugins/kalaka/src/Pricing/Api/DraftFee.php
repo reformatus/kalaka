@@ -21,11 +21,11 @@ use Kalaka\Registrations\Api\RegistrationStatus;
  * registration stored (the manual fees, the seats it holds). The registration is a placeholder with a fixed
  * valid code, `registered` from now, no answer awaited. An aid request shows nothing special: its award is not
  * a form answer. A full event is still composed as `registered`; a limited offer reads the form's places left,
- * which read 0 while the event is full. [UNAPPROVED N1602, N1604, N1605, N1609]
+ * which read 0 while the event is full.
  *
  * A selected request nobody answered yet is composed as if it were granted, and a second composition without it
  * (as after a submit today) decides which payers' amounts depend on the answer, so the preview notes exactly
- * those. [UNAPPROVED N1603, N1610]
+ * those.
  */
 final class DraftFee
 {

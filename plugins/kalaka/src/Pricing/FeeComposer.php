@@ -33,7 +33,7 @@ final class FeeComposer
      * registration composes nothing, and `FeeComposition::withRetention()` adds its retention line on top.
      *
      * A draft (`$draft`) composes the same stages over a form's answers; with `$assumeGranted` a selected request
-     * nobody answered yet is composed as if it were granted (S75). [UNAPPROVED N1603]
+     * nobody answered yet is composed as if it were granted (S75).
      *
      * @param list<FeeComponent> $components
      * @return array<string, array<string, Money>> line source key → payer → amount owed: the component's ID, or

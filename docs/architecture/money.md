@@ -390,7 +390,7 @@ flowchart LR
   registration, and `draft` input to the components (the manual fees owe none,
   no held seat is read; a selected offer awaiting its request is composed as
   if granted, and every amount that offer moves is noted in the preview);
-  nothing is materialized. [UNAPPROVED R416]
+  nothing is materialized.
 
 ## Payments
 

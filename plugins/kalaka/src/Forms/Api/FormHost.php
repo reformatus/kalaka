@@ -174,7 +174,7 @@ interface FormHost
      * The field keys of the event that drive money: extension-declared fields and money-relevant ones (the
      * price tier, the share's two answers, offer consents, extra charges, the donation, the congregation
      * field). The keys a form holds join its triggers while it holds the price preview block (S75), from this
-     * one declaration, never a hand list. [UNAPPROVED N1612]
+     * one declaration, never a hand list.
      *
      * @return list<string>
      */
@@ -184,7 +184,7 @@ interface FormHost
      * The price preview block's markup for the answers as they stand (S75): what the participant and the
      * congregation would owe if the form were submitted now, computed read-only over the walk's stored
      * values; null for a form without the block, an additional form, or a form whose host is gone. A refused
-     * or failed composition gives the block's one fixed text, never a failed answer. [UNAPPROVED N1611]
+     * or failed composition gives the block's one fixed text, never a failed answer.
      *
      * @param array<array-key, mixed> $answers field key → the answer as sent
      */

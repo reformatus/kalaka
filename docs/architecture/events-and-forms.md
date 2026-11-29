@@ -246,7 +246,7 @@ built yet.
   and the congregation would owe if the form were submitted now, from the
   current answers, and is re-fetched with the form; one per page, registration
   forms only. Forms may hold `core/columns` and `core/column` as they hold
-  `core/group`. [UNAPPROVED R415]
+  `core/group`.
 - **After a successful submit** the form is replaced by its **after-submit
   section** (the thank-you message), one top-level block of the form with no
   fields, rendered with the event's values and the new registration's code and

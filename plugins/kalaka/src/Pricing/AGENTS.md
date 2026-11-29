@@ -68,7 +68,7 @@ retention and the materializer
   `FeeComponentInput::$draft`: the manual fees owe none and no component reads a held seat; a selected offer
   that awaits its request is composed as granted (`FeeComponentInput::$assumeGranted`), and a second
   composition without it decides which payers' amounts depend on the answer, so the preview notes exactly
-  those. A limited offer reads the form's `seats_left` value, 0 while the event is full. [UNAPPROVED R418]
+  those. A limited offer reads the form's `seats_left` value, 0 while the event is full.
 - A component that cannot say what is owed and a person can act on why
   throws `Api\FeeRefusal` with a text for staff and, when its form can reach the case, one for the registrant (none:
   the registrant gets the generic failure);

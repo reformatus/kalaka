@@ -17,20 +17,16 @@ use Kalaka\Pricing\Api\ComposedFee;
  * text instead of amounts. An amount a selected request nobody answered yet moves carries the note in its label;
  * there is no separate line for such a request. Minimal semantic markup with the theme adapter's roles; the
  * block's own wrapper carries `data-kalaka-preview`, which the form's script replaces on a re-fetch.
- * [UNAPPROVED N1606, N1607, N1608, N1610, N1613, T1340, T1341, T1343]
  */
 final class PricePreviewMarkup
 {
-    /** [UNAPPROVED T1340] */
     private const PARTICIPANT_LABEL = 'Fizetendő összeg:';
 
-    /** [UNAPPROVED T1341] */
     private const CONGREGATION_LABEL = 'Gyülekezeti hozzájárulás:';
 
-    // [UNAPPROVED T1347] the owner's wording, inside the label before its colon
+    // the owner's wording, inside the label before its colon
     private const ANSWER_NOTE = '<em>(elbírálástól függ)</em>';
 
-    /** [UNAPPROVED T1343] */
     private const CANNOT_SAY = 'Az összeg most nem számítható ki.';
 
     /** The congregation payer kind the share extension declares (core keeps no payer-kind constant). */
@@ -77,7 +73,7 @@ final class PricePreviewMarkup
     /**
      * The one wrapper, on the first render and after every re-fetch swap: the class `kalaka-money` (the site's
      * own CSS targets it), the theme adapter's field classes, no inline style, and the marker the script finds
-     * it by. [UNAPPROVED N1615]
+     * it by.
      */
     private static function wrapper(string $inner): string
     {

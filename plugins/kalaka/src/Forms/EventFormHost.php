@@ -757,7 +757,7 @@ final class EventFormHost implements FormHost
      * the submit types them (`Forms::participantFacts()`), composed read-only by `DraftFee`, with the form's own
      * pool values so a limited offer reads the places left the form reads (0 while the event is full, CF4). A
      * registration form only. A component's refusal or failure shows the block's one fixed text; only a failure
-     * is logged. [UNAPPROVED N1601, N1604, N1611]
+     * is logged.
      */
     public function pricePreview(
         Form $form,
@@ -802,7 +802,7 @@ final class EventFormHost implements FormHost
     /**
      * The form's pool values (`seats_left.*`) for the draft: a component reads a limited offer's places left
      * from the form's own facts, never with a seat read of its own (S75), so a full event reads 0 there too
-     * (CF4). The keys are the ones `poolValues()` declares for the form. [UNAPPROVED N1604]
+     * (CF4). The keys are the ones `poolValues()` declares for the form.
      *
      * @return array<string, Value>
      */
