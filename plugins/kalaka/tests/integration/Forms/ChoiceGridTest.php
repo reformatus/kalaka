@@ -8,6 +8,13 @@ use Kalaka\Forms\Api\FormDefinition;
 use Kalaka\Forms\Api\InvalidAnswers;
 use Kalaka\Forms\Engine\ChoiceGrid;
 use Kalaka\Forms\Engine\FieldMarkup;
+use Kalaka\Forms\Engine\LabelFallback;
+use Kalaka\Events\PublishEvent;
+use Kalaka\Forms\Engine\FormPage;
+use Kalaka\Forms\Engine\FormPageView;
+use Kalaka\Forms\EventFormHost;
+use Kalaka\Foundation\Api\UseCase\Runner;
+use Kalaka\Foundation\ObjectCache;
 
 /**
  * The choice grid (`kalaka/choice-grid`): a layout only, every row an ordinary single-choice field with its
@@ -101,6 +108,48 @@ final class ChoiceGridTest extends FormsTestCase
         ]);
     }
 
+    /** A published event with accounts, as `FormPrefillTest` builds one: a form page needs a real event. */
+    private function event(): int
+    {
+        $day = static fn (int $offset): string => Runner::current()->clock()->now()->setTimezone(wp_timezone())
+            ->setTime(0, 0)->modify(sprintf('%+d days', $offset))->format('Y-m-d H:i');
+        $id = $this->create('Nyári tábor');
+        $this->update($id, [
+            'name' => 'Nyári tábor',
+            'registration_opens_at' => $day(-1),
+            'registration_closes_at' => $day(10),
+            'starts_at' => $day(30),
+            'ends_at' => $day(36),
+        ]);
+        $this->transition(new PublishEvent(), $id);
+        global $wpdb;
+        $wpdb->update($wpdb->prefix . 'kalaka_events', ['account_mode' => 'optional'], ['id' => $id]);
+        ObjectCache::clear();
+
+        return $id;
+    }
+
+    /** The form page's rendered content. */
+    private function page(int $formId): string
+    {
+        return (new FormPage(new PrefillingHost(new EventFormHost(), [])))->html(
+            $formId,
+            static function (FormPageView $view): void {
+                // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the rendered form
+                echo $view->content;
+            }
+        );
+    }
+
+    /** @return array<string, mixed> the condition "the key equals this value" */
+    private function when(string $key, string $value): array
+    {
+        return [
+            'match' => 'all',
+            'items' => [['key' => $key, 'operator' => 'equals', 'value' => $value]],
+        ];
+    }
+
     public function testTheParserExpandsAGridIntoOneChoiceFieldPerRow(): void
     {
         $definition = $this->definitionOf($this->grid());
@@ -165,6 +214,119 @@ final class ChoiceGridTest extends FormsTestCase
         self::assertSame(['jelen_leszek', 'nem_leszek_jelen'], array_column($grid['options'], 'value'));
     }
 
+    /** A second save of content whose rows lost their keys takes the stored ones back: no `pentek_1`. */
+    public function testARowKeyMissingAgainTakesBackItsStoredKey(): void
+    {
+        $content = $this->slotFields() . $this->block('kalaka/choice-grid', [
+            'label' => 'Részvétel',
+            'options' => self::OPTIONS,
+            'rows' => [['label' => 'Péntek'], ['label' => 'Szombat']],
+        ]);
+        $id = $this->insertForm($content);
+        self::assertSame(['pentek', 'szombat'], array_column($this->storedGrid($id)['rows'], 'key'));
+
+        wp_update_post(['ID' => $id, 'post_content' => $content]);
+
+        self::assertSame(['pentek', 'szombat'], array_column($this->storedGrid($id)['rows'], 'key'));
+    }
+
+    public function testARowValueOutsideTheSharedOptionsIsRefused(): void
+    {
+        $definition = $this->definitionOf($this->grid());
+
+        self::assertSame(
+            ['friday' => 'Válassz a megadott lehetőségek közül.'],
+            $this->errorsOf($definition, [
+                'name' => 'Nagy Anna',
+                'email' => 'anna@example.org',
+                'friday' => 'maybe',
+                'saturday' => 'no',
+            ])
+        );
+    }
+
+    public function testARequiredRowInsideABranchThatDoesNotShowIsNotRequired(): void
+    {
+        $branchGrid = $this->grid(['rows' => [['key' => 'extra', 'label' => 'Extra']]]);
+        $content = $this->grid()
+            . '<!-- wp:kalaka/if ' . wp_json_encode(['condition' => $this->when('friday', 'yes')]) . ' -->'
+            . $branchGrid
+            . '<!-- /wp:kalaka/if -->';
+        $definition = $this->definitionOf($content);
+
+        $hidden = $this->forms->validate($definition, [
+            'name' => 'Nagy Anna',
+            'email' => 'anna@example.org',
+            'friday' => 'no',
+            'saturday' => 'no',
+        ]);
+        self::assertArrayHasKey('friday', $hidden->stored());
+
+        self::assertSame(
+            ['extra' => self::REQUIRED],
+            $this->errorsOf($definition, [
+                'name' => 'Nagy Anna',
+                'email' => 'anna@example.org',
+                'friday' => 'yes',
+                'saturday' => 'no',
+            ])
+        );
+    }
+
+    public function testAGridInABranchThatDoesNotShowRendersDisabledRadios(): void
+    {
+        $content = '<!-- wp:kalaka/account /-->' . $this->slotFields() . $this->grid()
+            . '<!-- wp:kalaka/if ' . wp_json_encode(['condition' => $this->when('friday', 'yes')]) . ' -->'
+            . $this->grid(['rows' => [['key' => 'extra', 'label' => 'Extra']]])
+            . '<!-- /wp:kalaka/if -->';
+        $id = $this->insertForm($content, ['kalaka_event_id' => $this->event()]);
+
+        $html = $this->page($id);
+
+        self::assertMatchesRegularExpression('/<input[^>]*disabled[^>]*name="extra"/s', $html);
+        self::assertDoesNotMatchRegularExpression('/<input[^>]*disabled[^>]*name="friday"/s', $html);
+    }
+
+    public function testAGridsEmptyOptionLabelFallsBackToItsParticipantField(): void
+    {
+        $block = [
+            'blockName' => ChoiceGrid::BLOCK_NAME,
+            'attrs' => [
+                'label' => 'Részvétel',
+                'options' => [['value' => 'yes', 'label' => ''], ['value' => 'no', 'label' => 'Nem']],
+                'rows' => [['key' => 'friday', 'label' => 'Péntek']],
+            ],
+            'innerBlocks' => [],
+            'innerHTML' => '',
+            'innerContent' => [],
+        ];
+        self::assertSame(['friday'], LabelFallback::keys([$block], ['kalaka/choice-field']));
+
+        $filled = LabelFallback::fill([$block], ['kalaka/choice-field'], [
+            'friday' => ['title' => 'Részvétel – Péntek', 'options' => ['yes' => 'Jelen leszek']],
+        ]);
+
+        self::assertSame('Jelen leszek', $filled[0]['attrs']['options'][0]['label']);
+        self::assertSame('Nem', $filled[0]['attrs']['options'][1]['label']);
+        self::assertSame('Péntek', $filled[0]['attrs']['rows'][0]['label']);
+    }
+
+    /** An editor's empty row (no label, no key) is no field; a keyed row with an empty label stays. */
+    public function testAnEmptyRowIsSkippedButAKeyedOneStays(): void
+    {
+        $definition = $this->definitionOf($this->block('kalaka/choice-grid', [
+            'label' => 'Részvétel',
+            'options' => self::OPTIONS,
+            'rows' => [
+                ['label' => '', 'key' => ''],
+                ['label' => '', 'key' => 'kept'],
+                ['key' => 'friday', 'label' => 'Péntek'],
+            ],
+        ]));
+
+        self::assertSame(['name', 'email', 'kept', 'friday'], $this->keysOf($definition));
+    }
+
     public function testASubmitWithOneRequiredRowUnansweredGivesThatRowsErrorOnly(): void
     {
         $definition = $this->definitionOf($this->grid());
@@ -219,7 +381,10 @@ final class ChoiceGridTest extends FormsTestCase
     {
         $html = $this->renderGrid();
 
-        self::assertStringContainsString('<div class="kalaka-field kalaka-choice-grid">', $html);
+        self::assertMatchesRegularExpression('/<div class="([^"]*)"/', $html);
+        preg_match('/<div class="([^"]*)"/', $html, $wrapper);
+        self::assertStringContainsString('kalaka-field', $wrapper[1]);
+        self::assertStringContainsString('kalaka-choice-grid', $wrapper[1]);
         self::assertStringContainsString('<table>', $html);
         self::assertStringContainsString('<legend>Részvétel<span class="kalaka-field__required"', $html);
         self::assertStringContainsString('<th scope="col">Jelen leszek</th>', $html);

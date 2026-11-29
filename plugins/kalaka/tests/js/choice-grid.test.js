@@ -1,5 +1,5 @@
 import { addRow, moveRow, removeRow, setRow } from '../../src/Forms/Blocks/choice-grid/rows';
-import { beforeSave, createKeeper } from '../../src/Forms/Blocks/form/keys';
+import { beforeSave, copied, createKeeper, eventKeys, loadEventKeys } from '../../src/Forms/Blocks/form/keys';
 
 /**
  * A block-editor store over a list of blocks in document order, as `keys.test.js`'s: the selectors the key
@@ -108,5 +108,30 @@ describe('the rows’ keys', () => {
 		const store = editor([grid('g', [{ label: 'Péntek' }, { key: 'szombat', label: 'Szombat' }])]);
 		const patches = beforeSave(store);
 		expect(patches.get('g')).toEqual({ rows: [{ label: 'Péntek', key: 'pentek' }, { key: 'szombat', label: 'Szombat' }] });
+	});
+});
+
+describe('a grid from another form', () => {
+	afterEach(() => eventKeys.none());
+
+	test('while the event’s keys are unknown, a copied grid loses its row keys', async () => {
+		expect(await loadEventKeys(() => Promise.reject(new Error('offline')))).toBeNull();
+		const store = editor([
+			grid('g', [{ key: 'pentek', label: 'Péntek' }], { options: [{ value: 'igen', label: 'Igen' }] }),
+		]);
+
+		expect(copied(store, 'g').rows).toEqual([{ label: 'Péntek' }]);
+	});
+
+	test('a remount with only one overlapping row key is no copy and keeps its rows', () => {
+		const keeper = createKeeper();
+		const store = editor([
+			grid('a', [{ key: 'pentek', label: 'Péntek' }, { key: 'szombat', label: 'Szombat' }]),
+			grid('b', [{ key: 'pentek', label: 'Péntek' }, { key: 'uj', label: 'Új' }]),
+		]);
+		mount(keeper, store, 'a');
+		mount(keeper, store, 'b');
+
+		expect(store.attributes('b').rows.map((row) => row.key)).toEqual(['pentek', 'uj']);
 	});
 });

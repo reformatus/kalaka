@@ -1,11 +1,90 @@
 import { InspectorControls, useBlockProps } from '@wordpress/block-editor';
-import { Button, Flex, FlexBlock, PanelBody, TextControl } from '@wordpress/components';
+import { Button, Flex, FlexBlock, Notice, PanelBody, TextControl } from '@wordpress/components';
 import { createElement as el, useEffect, useRef, useState } from '@wordpress/element';
 import { useFieldCanvas } from '../form/participant-ui';
+import { useParticipant } from '../form/participant-store';
 import { FieldTitle, preview, REQUIRED, useStableKey } from '../form/field';
 import { Toggles } from '../form/toggles';
 import { Options } from '../choice-field/edit';
+import { isKey } from '../form/keys';
+import { draftText, problemOf, verdict } from '../form/participant';
 import { addRow, moveRow, removeRow, setRow } from './rows';
+
+/**
+ * A row's key, the way a field's key panel shows it: closed, with „Szerkesztés”, then a text control whose
+ * verdict is checked as it is typed, and „Kész”/„Mégsem”. A copied or pasted grid never joins silently.
+ * [UNAPPROVED strings, existing ones reused]
+ */
+function RowKey({ rows, index, setAttributes, clientId, commit }) {
+	const [draft, setDraft] = useState(null);
+	const edit = useRef(null);
+	const wasEditing = useRef(false);
+	const { fields, formId, formKeys } = useParticipant('kalaka/choice-field', clientId);
+	const key = rows[index]?.key ?? '';
+	const others = new Set(formKeys);
+	rows.forEach((row, at) => {
+		if (at !== index && isKey(row?.key)) {
+			others.add(row.key);
+		}
+	});
+	const result =
+		draft === null ? null : verdict({ key: draft, type: 'kalaka/choice-field', fields, formId, formKeys: others, grid: true });
+	const problem = result && problemOf(result);
+	const blocked = result !== null && ['invalid', 'duplicate'].includes(result.state);
+	const done = () => {
+		if (draft !== key) {
+			setAttributes({ rows: setRow(rows, index, { key: draft }) });
+		}
+		setDraft(null);
+		commit();
+	};
+	useEffect(() => {
+		if (draft === null && wasEditing.current) {
+			edit.current?.focus();
+		}
+		wasEditing.current = draft !== null;
+	}, [draft]);
+
+	return draft === null
+		? el(
+				'div',
+				null,
+				el('code', null, key || '–'),
+				' ',
+				el(Button, { ref: edit, variant: 'link', onClick: () => setDraft(key) }, 'Szerkesztés')
+		  )
+		: el(
+				'div',
+				null,
+				el(TextControl, {
+					label: 'Azonosító',
+					value: draft,
+					onChange: setDraft,
+					help: problem ? undefined : draftText(result),
+					autoFocus: true,
+					'aria-invalid': problem ? true : undefined,
+					onKeyDown: (event) => {
+						if (event.key === 'Enter' && !blocked) {
+							event.preventDefault();
+							done();
+						} else if (event.key === 'Escape') {
+							event.preventDefault();
+							event.stopPropagation();
+							setDraft(null);
+						}
+					},
+					__next40pxDefaultSize: true,
+					__nextHasNoMarginBottom: true,
+				}),
+				problem && el(Notice, { status: 'warning', isDismissible: false }, problem),
+				el(
+					Flex,
+					{ justify: 'flex-start' },
+					el(Button, { variant: 'primary', disabled: blocked, accessibleWhenDisabled: true, onClick: done }, 'Kész'),
+					el(Button, { variant: 'tertiary', onClick: () => setDraft(null) }, 'Mégsem')
+				)
+		  );
+}
 
 /**
  * The rows editor: a list of labels, each with its key, add, remove and reorder. A row's key is derived
@@ -13,7 +92,7 @@ import { addRow, moveRow, removeRow, setRow } from './rows';
  * sets it. Adding a row, by the button or Enter in a label, moves the focus to its label.
  * [UNAPPROVED strings]
  */
-export function Rows({ rows, setAttributes, commit }) {
+export function Rows({ rows, setAttributes, commit, clientId }) {
 	const inputs = useRef([]);
 	const [focus, setFocus] = useState(null);
 	useEffect(() => {
@@ -65,16 +144,7 @@ export function Rows({ rows, setAttributes, commit }) {
 				el(
 					FlexBlock,
 					null,
-					el(TextControl, {
-						label: 'Azonosító',
-						hideLabelFromVision: true,
-						placeholder: 'Azonosító',
-						value: row?.key ?? '',
-						onChange: (key) => update(index, { key }),
-						onBlur: commit,
-						__next40pxDefaultSize: true,
-						__nextHasNoMarginBottom: true,
-					})
+					el(RowKey, { rows, index, setAttributes, clientId, commit })
 				),
 				el(Button, {
 					icon: 'arrow-up-alt2',
@@ -121,7 +191,7 @@ export default function Edit({ name, attributes, setAttributes, clientId, isSele
 			InspectorControls,
 			null,
 			el(Toggles, { attributes, setAttributes, toggles: [REQUIRED] }),
-			el(Rows, { rows, setAttributes, commit }),
+			el(Rows, { rows, setAttributes, commit, clientId }),
 			el(Options, { options, setAttributes, commit })
 		),
 		el(FieldTitle, { name, attributes, setAttributes, required: attributes.required === true, onBlur: commit }),

@@ -33,7 +33,7 @@ use Kalaka\Foundation\Api\Module\Contributions;
  */
 final class FieldKeys
 {
-    /** @var array<string, array{string, string}> the stored fields no incoming block holds: key → type, title */
+    /** @var array<string, array{string, string, bool}> the stored fields no incoming block holds: key → type, title, grid */
     private array $own = [];
 
     /**
@@ -102,7 +102,7 @@ final class FieldKeys
         $this->own = [];
         foreach ($previous === '' ? [] : FieldBlocks::of($previous, $contributions) as $key => $field) {
             if (!isset($taken[$key])) {
-                $this->own[$key] = [$field['type'], $field['title']];
+                $this->own[$key] = [$field['type'], $field['title'], $field['grid']];
                 $taken[$key] = true;
             }
         }
@@ -190,12 +190,18 @@ final class FieldKeys
                 /** @var array<string, mixed> $attributes */
                 $attributes = is_array($block['attrs'] ?? null) ? $block['attrs'] : [];
                 $rows = is_array($attributes['rows'] ?? null) ? $attributes['rows'] : [];
+                $title = FieldMarkup::text($attributes, 'label');
                 foreach ($rows as $index => $row) {
                     if (!is_array($row) || isset($row['key'])) {
                         continue;
                     }
                     $label = is_string($row['label'] ?? null) ? $row['label'] : '';
-                    $key = KeyDerivation::key($label, ChoiceGrid::ROW_BLOCK, $taken);
+                    if (trim($label) === '') {
+                        // An empty row the editor left behind never becomes a participant field.
+                        continue;
+                    }
+                    $key = $this->ownKey(ChoiceGrid::ROW_BLOCK, ChoiceGrid::participantTitle($title, $label), true)
+                        ?? KeyDerivation::key($label, ChoiceGrid::ROW_BLOCK, $taken);
                     $taken[$key] = true;
                     $rows[$index]['key'] = $key;
                     $changed = true;
@@ -217,10 +223,10 @@ final class FieldKeys
     }
 
     /** The stored key of the first unclaimed stored field of this type and title, claimed now; or null. */
-    private function ownKey(string $type, string $title): ?string
+    private function ownKey(string $type, string $title, bool $grid = false): ?string
     {
-        foreach ($this->own as $key => [$ownType, $ownTitle]) {
-            if ($ownType === $type && $ownTitle === $title) {
+        foreach ($this->own as $key => [$ownType, $ownTitle, $ownGrid]) {
+            if ($ownType === $type && $ownTitle === $title && $ownGrid === $grid) {
                 unset($this->own[$key]);
 
                 return $key;

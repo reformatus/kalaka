@@ -59,13 +59,14 @@ which Assignments uses too.
 The choice grid (`Blocks/choice-grid/`, `kalaka/choice-grid`) is only a layout: its rows are ordinary
 single-choice fields. It is no field type, so `Engine\ChoiceGrid` expands a parsed grid into the virtual
 `kalaka/choice-field` blocks of its rows (the row's key and label, the grid's shared options and required,
-`multiple` false), and every PHP walk that reads field blocks does so through it (`DefinitionParser`,
-`ParticipantField\FieldBlocks`, `FieldKeys`, `Value\DocumentCheck`). Each row's stored participant field
+`multiple` false). The PHP walks that read field blocks expand it through it: `DefinitionParser` (and the
+after-submit check), `ParticipantField\FieldBlocks`, `FieldKeys`, `Value\DocumentCheck`, `FormPage` (a row
+that does not show) and `LabelFallback` (an empty shared option label). Each row's stored participant field
 type is therefore `kalaka/choice-field`; the admin-side title is the grid's title and the row's label
 („Részvétel – Péntek”), while the form shows the row's label. `Blocks/form/keys.js` derives a row's key
 from its label (and a copied grid's rows fresh ones), `Blocks/form/grid.js` is the shared row shape, and the
 editor's row list (`Blocks/choice-grid/rows.js`) adds, removes and reorders rows. The front-end script needs
-nothing of its own: each row's `tr` carries `FieldMarkup::wrapperAttributes($rowKey, true)`, so the row is
+nothing of its own: each row's `tr` carries `FieldMarkup::rowAttributes($rowKey)`, so the row is
 found, validated, shown an error and branched exactly as a choice field. The phone layout is CSS only, in
 `Blocks/form/view.css` (at most 600px). A row key that an extension declared is refused on save
 (`SharedKeyCheck::EXTENSION_ROW`).

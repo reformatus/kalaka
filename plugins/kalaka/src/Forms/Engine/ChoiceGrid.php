@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Kalaka\Forms\Engine;
 
+use Kalaka\Forms\Api\KeyDerivation;
 use Kalaka\Forms\Engine\FieldType\ChoiceFieldType;
 
 /**
@@ -29,18 +30,22 @@ final class ChoiceGrid
     public static function expand(array $block): array
     {
         $attributes = is_array($block['attrs'] ?? null) ? $block['attrs'] : [];
-        $options = is_array($attributes['options'] ?? null) ? $attributes['options'] : [];
+        // A grid's option conditions are never rendered (the table shows every option of every row): drop
+        // them, so the server never enforces a condition the page does not show.
+        $options = array_values(array_map(
+            static fn (mixed $option): mixed => is_array($option)
+                ? array_diff_key($option, ['condition' => true])
+                : $option,
+            is_array($attributes['options'] ?? null) ? $attributes['options'] : []
+        ));
         $required = ($attributes['required'] ?? false) === true;
         $rows = [];
-        foreach (is_array($attributes['rows'] ?? null) ? $attributes['rows'] : [] as $row) {
-            if (!is_array($row)) {
-                continue;
-            }
+        foreach (self::rowPairs($block) as $row) {
             $rows[] = [
                 'blockName' => self::ROW_BLOCK,
                 'attrs' => [
-                    'key' => is_string($row['key'] ?? null) ? $row['key'] : '',
-                    'label' => is_string($row['label'] ?? null) ? $row['label'] : '',
+                    'key' => $row['key'],
+                    'label' => $row['label'],
                     'required' => $required,
                     'options' => $options,
                     'multiple' => false,
@@ -55,22 +60,35 @@ final class ChoiceGrid
     }
 
     /**
-     * The grid's rows as `{key, label}` pairs, in document order; malformed entries left out.
+     * The grid's rows as `{key, label}` pairs, in document order; malformed entries left out, and a row with
+     * neither a label nor a usable key too (an empty row the editor left behind never becomes a field).
      *
      * @param array<string, mixed> $block
      * @return list<array{key: string, label: string}>
      */
     public static function rows(array $block): array
     {
+        return self::rowPairs($block);
+    }
+
+    /**
+     * @param array<string, mixed> $block
+     * @return list<array{key: string, label: string}>
+     */
+    private static function rowPairs(array $block): array
+    {
         $attributes = is_array($block['attrs'] ?? null) ? $block['attrs'] : [];
         $rows = [];
         foreach (is_array($attributes['rows'] ?? null) ? $attributes['rows'] : [] as $row) {
-            if (is_array($row)) {
-                $rows[] = [
-                    'key' => is_string($row['key'] ?? null) ? $row['key'] : '',
-                    'label' => is_string($row['label'] ?? null) ? $row['label'] : '',
-                ];
+            if (!is_array($row)) {
+                continue;
             }
+            $key = is_string($row['key'] ?? null) ? $row['key'] : '';
+            $label = is_string($row['label'] ?? null) ? $row['label'] : '';
+            if (trim($label) === '' && preg_match(KeyDerivation::KEY_PATTERN, $key) !== 1) {
+                continue;
+            }
+            $rows[] = ['key' => $key, 'label' => $label];
         }
 
         return $rows;

@@ -80,8 +80,12 @@ final class SharedKeyCheck
             if ($record->source === ParticipantField::SOURCE_SYSTEM) {
                 return [self::SYSTEM_FIELD, $key];
             }
+            // A grid row is never an extension's field, whether or not the extension declared it form-writable.
+            if ($field['grid'] && $record->source === ParticipantField::SOURCE_EXTENSION) {
+                return [self::EXTENSION_ROW, $key];
+            }
             if (!$record->formWritable) {
-                return [$field['grid'] ? self::EXTENSION_ROW : self::EXTENSION_FIELD, $key];
+                return [self::EXTENSION_FIELD, $key];
             }
             if (isset($hidden[$key]) && $record->source === ParticipantField::SOURCE_EXTENSION) {
                 // A hidden field never joins an extension's field: a value no one sees is not a declarer's

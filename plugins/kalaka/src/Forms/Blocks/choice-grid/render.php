@@ -42,7 +42,7 @@ $kalakaPlain = static fn (string $html): string => trim((string) preg_replace(
         <table>
             <thead>
                 <tr>
-                    <th></th>
+                    <td></td>
 <?php foreach ($kalakaOptions as $kalakaOption) : ?>
                     <th scope="col"><?php
                         echo FieldMarkup::title(FieldMarkup::text($kalakaOption, 'label'));
@@ -59,8 +59,10 @@ $kalakaPlain = static fn (string $html): string => trim((string) preg_replace(
     ?>
                 <tr <?php echo FieldMarkup::rowAttributes($kalakaRowKey); ?> role="radiogroup"
                     aria-labelledby="<?php echo esc_attr($kalakaLabelId); ?>">
-                    <th scope="row" id="<?php echo esc_attr($kalakaLabelId); ?>">
-                        <?php echo FieldMarkup::title($kalakaRowLabel); ?>
+                    <th scope="row">
+                        <span id="<?php echo esc_attr($kalakaLabelId); ?>"><?php
+                            echo FieldMarkup::title($kalakaRowLabel);
+                        ?></span>
                         <?php echo FieldMarkup::errorElement($kalakaRowKey); ?>
                     </th>
     <?php foreach ($kalakaOptions as $kalakaOption) : ?>

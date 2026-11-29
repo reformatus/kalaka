@@ -11,6 +11,7 @@
  * forms: [{form_id, title}]}`.
  */
 import { isKey, plainText } from './keys';
+import { rowsOf } from './grid';
 
 /** A field block's participant-field type: its block name (`ParticipantField::$type`). */
 export const fieldType = (blockName) => String(blockName ?? '');
@@ -30,8 +31,9 @@ export const RENAMABLE = ['form', 'staff'];
  * - `join`: shared with other forms or staff (`others`: their names);
  * - `rejoin`: a retired field of the same type, which comes back into use;
  * - `clash` (`type_clash`), `readOnly` (`system_field`, `extension_field`): the server refuses the save.
+ *   A `grid` row (a choice grid's row) is `readOnly` for any `extension` field, form-writable or not.
  */
-export function verdict({ key, type, fields, formId, formKeys }) {
+export function verdict({ key, type, fields, formId, formKeys, grid = false }) {
 	if (!isKey(key)) {
 		return { state: 'invalid' };
 	}
@@ -42,7 +44,7 @@ export function verdict({ key, type, fields, formId, formKeys }) {
 	if (!field) {
 		return { state: 'new' };
 	}
-	if (!field.form_writable) {
+	if (!field.form_writable || (grid && field.source === 'extension')) {
 		return { state: 'readOnly', field };
 	}
 	if (field.type !== type) {
@@ -57,6 +59,17 @@ export function verdict({ key, type, fields, formId, formKeys }) {
 	}
 	return others.length > 0 ? { state: 'join', field, others } : { state: 'own', field };
 }
+
+/**
+ * Whether a grid arrived holding one of the event's participant fields' keys that this form did not hold
+ * when last saved: a grid pasted from another form. It never joins silently: all its rows get fresh keys.
+ */
+export const gridArrived = (attributes, fields, saved) => {
+	const eventKeys = new Set((fields ?? []).map((field) => field.key));
+	return rowsOf(attributes).some(
+		(row) => isKey(row?.key) && eventKeys.has(row.key) && !saved.has(row.key)
+	);
+};
 
 /** The participant fields a block of `type` may join: same type, writable by a form, not `except`; retired ones apart. */
 const ofType = (fields, type, except, retired) =>

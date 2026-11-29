@@ -5,6 +5,7 @@ import {
 	declining,
 	differences,
 	fieldType,
+	gridArrived,
 	joinable,
 	problemOf,
 	renaming,
@@ -183,5 +184,24 @@ describe('where a block’s texts differ from its field’s (title, option label
 		expect(renaming([])).toEqual({});
 		expect(tooLong('é'.repeat(255) + '  ')).toBe(false);
 		expect(tooLong('é'.repeat(256))).toBe(true);
+	});
+});
+
+describe('a choice grid row among the participant fields', () => {
+	test('an extension field is read-only for a row even when the extension declared it form-writable', () => {
+		const fields = [field('price_tier', C, 'Díjkategória', 'extension', { form_writable: true })];
+		const base = { key: 'price_tier', type: C, fields, formId: 41, formKeys: new Set() };
+
+		expect(verdict({ ...base, grid: true })).toMatchObject({ state: 'readOnly' });
+		expect(verdict(base).state).toBe('own');
+	});
+
+	test('a row key of an event field the form did not hold has arrived', () => {
+		const attributes = { rows: [{ key: 'pentek', label: 'Péntek' }, { key: 'uj', label: 'Új' }] };
+		const fields = [{ key: 'pentek' }];
+
+		expect(gridArrived(attributes, fields, new Set())).toBe(true);
+		expect(gridArrived(attributes, fields, new Set(['pentek']))).toBe(false);
+		expect(gridArrived(attributes, [{ key: 'mas' }], new Set())).toBe(false);
 	});
 });

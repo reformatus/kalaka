@@ -334,15 +334,24 @@ final class DefinitionCheckTest extends FormsTestCase
     }
 
     /**
-     * A choice grid row is refused on save when its key is a declared extension field's: a row is a choice
-     * field of its own, and never something an extension fills. The same grid with a free row key passes.
-     * [UNAPPROVED text]
+     * A choice grid row is refused on save when its key is a declared extension field's, whether or not the
+     * extension declared it form-writable: a row is a choice field of its own, and never something an
+     * extension fills. The same grid with a free row key passes. [UNAPPROVED text]
+     *
+     * @return iterable<string, array{bool}>
      */
-    public function testAChoiceGridRowOnAnExtensionsFieldIsRefusedWithItsOwnText(): void
+    public static function formWritable(): iterable
+    {
+        yield 'a form-writable extension field (price_tier, share_mode)' => [true];
+        yield 'a read-only extension field' => [false];
+    }
+
+    /** @dataProvider formWritable */
+    public function testAChoiceGridRowOnAnExtensionsFieldIsRefusedWithItsOwnText(bool $formWritable): void
     {
         $event = $this->create();
         $this->runner->run(
-            new AdminProbe(static function (array $input, Context $context) use ($event): void {
+            new AdminProbe(static function (array $input, Context $context) use ($event, $formWritable): void {
                 (new ParticipantFields())->declareExtensionField(
                     $context,
                     $event,
@@ -350,7 +359,7 @@ final class DefinitionCheckTest extends FormsTestCase
                     'kalaka/choice-field',
                     'Péntek',
                     null,
-                    false,
+                    $formWritable,
                     'test_module',
                 );
             }),

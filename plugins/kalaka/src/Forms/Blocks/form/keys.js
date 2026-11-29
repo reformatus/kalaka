@@ -245,6 +245,25 @@ const rowValues = (attributes, taken, { fresh = false, fallback = false } = {}) 
 };
 
 /**
+ * A grid's rows with every key removed, as a copied field loses its key while the event's keys are unknown;
+ * null when none had one.
+ */
+const clearedRows = (attributes) => {
+	const rows = rowsOf(attributes);
+	if (!rows.some((row) => isKey(row?.key))) {
+		return null;
+	}
+	return rows.map((row) => {
+		if (!row || typeof row !== 'object') {
+			return row;
+		}
+		const cleared = { ...row };
+		delete cleared.key;
+		return cleared;
+	});
+};
+
+/**
  * What a field block is missing: a key once its title has text (or always, with `fallback`), and the
  * values of its options. A choice grid gets a key for each of its rows and the values of its shared options
  * instead; it holds no key of its own. Returns the attributes to set, or null.
@@ -291,9 +310,12 @@ export const freshKey = (store, clientId) =>
 export const copied = (store, clientId) => {
 	const attributes = store.getBlockAttributes(clientId) ?? {};
 	if (isGrid(store.getBlockName(clientId))) {
-		// A copied grid's rows always get fresh keys, with no join question: they are new fields.
+		// A copied grid's rows always get fresh keys, with no join question: they are new fields. While the
+		// event's keys are unknown, they are cleared as a field's key is: derived once those are known.
 		const patch = {};
-		const rows = canDerive() ? rowValues(attributes, otherKeys(store, clientId), { fresh: true, fallback: true }) : null;
+		const rows = canDerive()
+			? rowValues(attributes, otherKeys(store, clientId), { fresh: true, fallback: true })
+			: clearedRows(attributes);
 		if (rows) {
 			patch.rows = rows;
 		}
@@ -352,8 +374,9 @@ export const createKeeper = () => {
 };
 
 /**
- * Whether a grid block mounting now holds a row key that a grid mounted before it already holds: the copy
- * gets fresh row keys (and fresh option values), with no join question.
+ * Whether a grid block mounting now is a true copy of a grid mounted before it: every one of its row keys is
+ * one that other grid holds. It then gets fresh row keys (and fresh option values), with no join question.
+ * A grid with even one new key is no copy and keeps its keys.
  */
 const gridCopy = (store, clientId, seen) => {
 	const keys = gridRowKeys(store.getBlockAttributes(clientId) ?? {});
@@ -364,7 +387,8 @@ const gridCopy = (store, clientId, seen) => {
 		if (id === clientId || !seen.has(id) || !isGrid(store.getBlockName(id))) {
 			return false;
 		}
-		return [...gridRowKeys(store.getBlockAttributes(id) ?? {})].some((key) => keys.has(key));
+		const held = gridRowKeys(store.getBlockAttributes(id) ?? {});
+		return [...keys].every((key) => held.has(key));
 	});
 };
 

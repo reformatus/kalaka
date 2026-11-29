@@ -41,8 +41,9 @@ values and conditions, prefill and form links
   form is never derived again: the save check refuses it (`duplicate_key`).
 - A choice grid (`kalaka/choice-grid`) is only a layout: each row is an ordinary
   choice field (`kalaka/choice-field` type, its own key, the grid's shared options
-  and required); every block walk expands it through one helper
-  (`Engine\ChoiceGrid`).
+  and required); the walks that read field blocks (`DefinitionParser`,
+  `ParticipantField\FieldBlocks`, `FieldKeys`, `Value\DocumentCheck`, `FormPage`,
+  `LabelFallback`) expand it through one helper (`Engine\ChoiceGrid`).
 - A form's fields are its event's participant fields
   (`kalaka_participant_fields`, owned by `ParticipantFields`; Forms reads and
   writes them only through `ParticipantFields\Api\ParticipantFields`). A derived key is unique
