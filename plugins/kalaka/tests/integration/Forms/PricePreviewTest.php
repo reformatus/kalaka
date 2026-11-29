@@ -57,6 +57,25 @@ final class PricePreviewTest extends FormsTestCase
             . '</div><!-- /wp:columns -->';
     }
 
+    /** A page of a multi-page form, as the form page block marks it. */
+    private function page(string $inner): string
+    {
+        return '<!-- wp:kalaka/form-page -->' . $inner . '<!-- /wp:kalaka/form-page -->';
+    }
+
+    /** @param array<string, mixed> $condition */
+    private function branch(string $name, array $condition, string $inner): string
+    {
+        return '<!-- wp:kalaka/' . $name . ' ' . wp_json_encode(['condition' => $condition]) . ' -->'
+            . $inner . '<!-- /wp:kalaka/' . $name . ' -->';
+    }
+
+    /** @return array<string, mixed> */
+    private function equals(string $key, string $value): array
+    {
+        return ['match' => 'all', 'items' => [['key' => $key, 'operator' => 'equals', 'value' => $value]]];
+    }
+
     private function openForm(string $content): int
     {
         return $this->insertForm($content, ['kalaka_event_id' => $this->published()]);
@@ -102,14 +121,20 @@ final class PricePreviewTest extends FormsTestCase
 
     public function testAFieldInsideAColumnIsParsedValidatedAndPrefilled(): void
     {
-        $form = $this->openForm($this->twoColumns($this->slotFields() . $this->field('text', 'note'), self::PREVIEW));
+        $left = $this->slotFields()
+            . $this->field('choice', 'mode', ['options' => [
+                ['value' => 'with', 'label' => 'Megjegyzéssel'],
+                ['value' => 'plain', 'label' => 'Megjegyzés nélkül'],
+            ]])
+            . $this->branch('if', $this->equals('mode', 'with'), $this->field('text', 'note'));
+        $form = $this->openForm($this->page($this->twoColumns($left, self::PREVIEW)));
         $definition = $this->forms->definition($this->readForm($form));
         self::assertSame(
-            ['name', 'email', 'note'],
+            ['name', 'email', 'mode', 'note'],
             array_map(static fn (\Kalaka\Forms\Api\FormField $field): string => $field->key, $definition->fields)
         );
 
-        // Prefill reaches a field inside a column as it does one at the top level.
+        // Prefill reaches a field inside a column inside a condition block, as it does at the top level.
         $page = (new FormPage(new PrefillingHost(new EventFormHost(), ['note' => 'Előre'])))->open($form);
         self::assertStringContainsString('name="note"', $page->content);
         self::assertStringContainsString('value="Előre"', $page->content);
@@ -119,7 +144,7 @@ final class PricePreviewTest extends FormsTestCase
         $now = Runner::current()->clock()->now();
         $validated = $this->forms->validate(
             $definition,
-            ['name' => 'Teszt Elek', 'email' => 'teszt@example.org', 'note' => 'Megjegyzés'],
+            ['name' => 'Teszt Elek', 'email' => 'teszt@example.org', 'mode' => 'with', 'note' => 'Megjegyzés'],
             $this->forms->submitFacts($this->readForm($form), $event, false, $now, null)
         );
         self::assertSame('Megjegyzés', $validated->stored()['note']);
@@ -127,7 +152,7 @@ final class PricePreviewTest extends FormsTestCase
 
     public function testThePreviewInItsColumnAndTheRefetchGiveTheSameMarkup(): void
     {
-        $form = $this->openForm($this->twoColumns($this->slotFields(), self::PREVIEW));
+        $form = $this->openForm($this->page($this->twoColumns($this->slotFields(), self::PREVIEW)));
 
         $page = $this->render($form);
         self::assertStringContainsString('wp-block-column', $page);
@@ -152,7 +177,7 @@ final class PricePreviewTest extends FormsTestCase
 
     public function testTwoPreviewsOnOnePageAreRefused(): void
     {
-        $form = $this->openForm($this->twoColumns($this->slotFields() . self::PREVIEW, self::PREVIEW));
+        $form = $this->openForm($this->page($this->twoColumns($this->slotFields() . self::PREVIEW, self::PREVIEW)));
 
         try {
             $this->forms->definition($this->readForm($form));
