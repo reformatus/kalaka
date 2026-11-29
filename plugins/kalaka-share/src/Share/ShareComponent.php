@@ -13,7 +13,6 @@ use Kalaka\Pricing\Api\FeeStage;
 use Kalaka\Pricing\Api\FeeTargets;
 use Kalaka\Pricing\Api\LineName;
 use Kalaka\Pricing\Api\NamedFeeComponent;
-use Kalaka\Pricing\Api\OwesShareable;
 use Kalaka\Pricing\Api\ProposedComponentSettings;
 use Kalaka\Registrations\Api\RegistrationFacts;
 use Kalaka\Registrations\Api\RegistrationKey;
@@ -24,12 +23,12 @@ use Kalaka\Share\Api\Share;
  * with the share on, the registrant's answers decide: `share_mode` is `none`, `shared` (the amount in
  * `share_amount`) or `full` (the share base); no answer is `none`. The component writes one zero-sum pair of
  * undivided `share` lines, participant -X' and congregation +X', where X' = max(0, min(share, share base -
- * support)): the share base is the tier stage's total plus what the composition's extras component publishes
- * for the charges marked shareable (`Pricing\Api\OwesShareable`), and the support is the support stage's, so
- * support lowers the participant's part first and the congregation's only below zero. An X' of zero writes
- * nothing, so an earlier pair is reversed. It reads only the registration's facts (its two answers), its own
- * setting, the stage totals and that published amount, never a charge line, and it does not check the
- * congregation picker. The pair's lines are named by `NamedFeeComponent`. [UNAPPROVED N144, N145, N150, N151, T66]
+ * support)): the share base is the tier stage's total plus the shareable amount the composer passes
+ * (`FeeComponentInput::$shareableOwed`, from the components that publish it), and the support is the support
+ * stage's, so support lowers the participant's part first and the congregation's only below zero. An X' of zero
+ * writes nothing, so an earlier pair is reversed. It reads only the registration's facts (its two answers), its
+ * own setting, the stage totals and that amount, never a charge line, and it does not check the congregation
+ * picker. The pair's lines are named by `NamedFeeComponent`. [UNAPPROVED N144, N145, N150, N151, T66]
  */
 final class ShareComponent implements ConfigurableFeeComponent, NamedFeeComponent
 {
@@ -75,12 +74,7 @@ final class ShareComponent implements ConfigurableFeeComponent, NamedFeeComponen
         if (!$this->enabled($input->registration->eventId)) {
             return FeeTargets::none();
         }
-        $shareable = Money::zero($input->currency);
-        foreach ($input->components as $component) {
-            if ($component instanceof OwesShareable) {
-                $shareable = $shareable->plus($component->shareableOwed($input->facts, $input->currency));
-            }
-        }
+        $shareable = $input->shareableOwed;
         $base = $input->before->of(FeeStage::Tier, Payer::PARTICIPANT)->plus($shareable);
         $left = $base->plus($input->before->of(FeeStage::Support, Payer::PARTICIPANT));
         $share = match (self::modeOf($input->facts)) {

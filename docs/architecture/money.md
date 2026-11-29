@@ -364,13 +364,13 @@ flowchart LR
 - **Core composes the fee in fixed, named stages:** tier → support → share →
   aid → extras. A component declares its stage; there are no order numbers. **A
   component sees only earlier stages' totals** and the computed values they add
-  (such as the applied tier), never stored, and may ask the composition's
-  components for what a `Pricing\Api` contract publishes before any stage
-  (today: the extras' shareable amount, for the share). This order is why
-  support is capped at the base price, the share comes out of what is left
-  after support, aid reduces only the participant's part, and no stage reduces
-  an extras line: the share takes the shareable charges' amount into its base,
-  through the composition's extras component, and moves it between the payers.
+  (such as the applied tier), never stored. **The composer asks the components
+  that publish a shareable amount** (`Pricing\Api\OwesShareable`) **before any
+  stage, and passes the sum to every component as a value** (today the share
+  reads it). This order is why support is capped at the base price, the share
+  comes out of what is left after support, aid reduces only the participant's
+  part, and no stage reduces an extras line: the share takes the shareable
+  charges' amount into its base and moves it between the payers.
 - **Only a `registered` registration composes;** a withdrawn or removed one owes
   only its retention, a waitlisted one nothing.
 - **It converges:** only the difference between target and recorded, per

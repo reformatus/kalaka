@@ -37,9 +37,9 @@ composes after it.
   another type or another declarer's field refuses with `RuleViolation`. Off, the row is deleted; the fields and
   their values stay, and the apply takes the pairs away. [UNAPPROVED N141, N142, N152, N153, N154]
 - The component reads the registration's facts (its two answers), its own setting, the stage totals and the
-  shareable amount the composition's extras component publishes (`FeeComponentInput::$components`,
-  `Pricing\Api\OwesShareable`); never a charge line. A missing answer, a form without the field or `none` is no
-  share; `share_amount` is read only for `shared`, and an empty, zero, negative or non-numeric amount is no share
+  shareable amount the composer passes (`FeeComponentInput::$shareableOwed`); never a charge line. A missing
+  answer, a form without the field or `none` is no share; `share_amount` is read only for `shared`, and an
+  empty, zero, negative or non-numeric amount is no share
   (no refusal). `share_mode` is not a slot requirement. X' = max(0, min(share, share base - support)), with the
   share base the tier stage's participant total plus the shareable amount, and the support the support stage's;
   an X' of zero returns `FeeTargets::none()`, so an earlier pair is reversed and no zero line is written. The
