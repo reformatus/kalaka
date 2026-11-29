@@ -5,8 +5,9 @@ title: Mail
 # Mail
 
 Mail is decided inside the act that causes it, queued as a delivery, and sent
-later by one sender. Nothing a person does waits for SMTP, and nothing is
-ever sent twice by accident.
+later by one sender. Nothing a person does waits for SMTP, and a mail is sent
+a second time only as the retry of an attempt that was reported as failed
+([Failures](#failures)).
 
 ## Words
 
@@ -207,7 +208,8 @@ An **error** is any failure of an attempt, recorded after the claim:
 reason other than the template's own. **Delivery itself is never known,** only
 whether an error was reported; a reported error may still have been delivered,
 so a retry may send a second copy. The rule bounds that: **a mail is never
-sent automatically more than twice.**
+sent automatically more than twice, nor more than once more after each
+resume.**
 
 - **On an error the run stops.** The delivery goes back to pending, keeping
   its error and an attempt count.
