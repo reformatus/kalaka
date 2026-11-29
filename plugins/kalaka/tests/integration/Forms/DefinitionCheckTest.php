@@ -10,9 +10,13 @@ use Kalaka\Forms\BrokenFormsWarning;
 use Kalaka\Forms\Api\Form;
 use Kalaka\Forms\DefinitionCheck;
 use Kalaka\Forms\Module;
+use Kalaka\Foundation\Api\Actor\CliActor;
 use Kalaka\Foundation\Api\Error\SystemFailure;
 use Kalaka\Foundation\Api\Module\Contributions;
+use Kalaka\Foundation\Api\UseCase\Context;
 use Kalaka\Foundation\Api\UseCase\Runner;
+use Kalaka\ParticipantFields\Api\ParticipantFields;
+use Kalaka\Tests\Integration\Foundation\AdminProbe;
 use Kalaka\Tests\Integration\LogCapture;
 
 /** A published form never goes from working to broken through an edit; one that is broken stays closed. */
@@ -224,6 +228,79 @@ final class DefinitionCheckTest extends FormsTestCase
         } finally {
             Contributions::record($before);
         }
+    }
+
+    /**
+     * A hidden field is never required (events-and-forms.md, "Fields"): IVK's gate is a terminal page read in
+     * a condition, not an answer nobody sees. The editor is refused and told why. [UNAPPROVED text]
+     */
+    public function testTheEditorCannotPublishARequiredHiddenField(): void
+    {
+        $response = $this->rest('/wp/v2/kalaka_form', [
+            'title' => 'Regisztráció',
+            'status' => 'publish',
+            'content' => $this->slotFields()
+                . $this->field('text', 'gate', ['hidden' => true, 'required' => true]),
+            'meta' => ['kalaka_event_id' => 7, 'kalaka_placement' => 'registration'],
+        ]);
+
+        self::assertSame(400, $response->get_status());
+        $data = $response->get_data();
+        self::assertIsArray($data);
+        self::assertSame(
+            'Az űrlapot így nem lehet menteni: az egyik rejtett mező kötelező is („gate”).',
+            $data['message']
+        );
+        self::assertSame([], get_posts(['post_type' => 'kalaka_form', 'post_status' => 'any']));
+    }
+
+    /**
+     * A hidden field never joins an extension's field (events-and-forms.md, "Fields"): a value nobody sees is no
+     * declarer's answer. The same field visible passes. [UNAPPROVED text]
+     */
+    public function testTheEditorCannotPublishAHiddenFieldOnAnExtensionsField(): void
+    {
+        $event = $this->create();
+        $this->runner->run(
+            new AdminProbe(static function (array $input, Context $context) use ($event): void {
+                (new ParticipantFields())->declareExtensionField(
+                    $context,
+                    $event,
+                    'gate',
+                    'kalaka/text-field',
+                    'Kvíz',
+                    null,
+                    true,
+                    'test_module',
+                );
+            }),
+            [],
+            new CliActor(null)
+        );
+
+        $response = $this->rest('/wp/v2/kalaka_form', [
+            'title' => 'Regisztráció',
+            'status' => 'publish',
+            'content' => $this->slotFields() . $this->field('text', 'gate', ['hidden' => true]),
+            'meta' => ['kalaka_event_id' => $event, 'kalaka_placement' => 'registration'],
+        ]);
+
+        self::assertSame(400, $response->get_status());
+        $data = $response->get_data();
+        self::assertIsArray($data);
+        self::assertSame(
+            'Az űrlapot így nem lehet menteni: az egyik rejtett mező azonosítója egy bővítmény'
+            . ' jelentkezői mezőjéé („gate”).',
+            $data['message']
+        );
+
+        $visible = $this->rest('/wp/v2/kalaka_form', [
+            'title' => 'Regisztráció',
+            'status' => 'publish',
+            'content' => $this->slotFields() . $this->field('text', 'gate'),
+            'meta' => ['kalaka_event_id' => $event, 'kalaka_placement' => 'registration'],
+        ]);
+        self::assertSame(201, $visible->get_status());
     }
 
     public function testABrokenDraftCanBeSaved(): void

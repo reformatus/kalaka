@@ -47,6 +47,12 @@ final class DefinitionParser
 {
     private const KEY_PATTERN = '/\A[a-z][a-z0-9_]{0,63}\z/';
 
+    /**
+     * A hidden field is never required (events-and-forms.md, "Fields"): the gate is a terminal page read in a
+     * condition, not an answer nobody sees. Refused at the save of a live form.
+     */
+    public const HIDDEN_REQUIRED = 'hidden_required';
+
     public function __construct(
         private readonly SlotRules $slotRules = new SlotRules(),
         private readonly ConditionParser $conditions = new ConditionParser(),
@@ -474,6 +480,10 @@ final class DefinitionParser
                 // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a key, never output
                 throw new SystemFailure('duplicate_key ' . $key);
             }
+        }
+        if (($attributes['hidden'] ?? false) === true && ($attributes['required'] ?? false) === true) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a key, never output
+            throw new SystemFailure(self::HIDDEN_REQUIRED . ' ' . $key);
         }
         $type = $contributions->fieldTypes()[$name] ?? null;
         // A block that holds options (a choice's, or any `OptionsFieldType`'s) needs valid ones, none repeated; a

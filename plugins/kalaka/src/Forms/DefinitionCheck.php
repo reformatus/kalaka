@@ -114,6 +114,11 @@ final class DefinitionCheck
             . ' beosztás, vagy a kiválasztott beosztás nem ehhez az eseményhez tartozik („%s”).',
         SharedKeyCheck::REQUEST_FIELD_TAKEN => 'Az űrlapot így nem lehet menteni: az egyik rangsormező beosztását már'
             . ' egy másik mező rangsorolja, vagy ez a mező már egy másik beosztáshoz tartozik („%s”).',
+        // A hidden field: never required, and never an extension's field (events-and-forms.md, "Fields").
+        DefinitionParser::HIDDEN_REQUIRED => 'Az űrlapot így nem lehet menteni: az egyik rejtett mező kötelező is'
+            . ' („%s”).',
+        SharedKeyCheck::HIDDEN_EXTENSION_FIELD => 'Az űrlapot így nem lehet menteni: az egyik rejtett mező'
+            . ' azonosítója egy bővítmény jelentkezői mezőjéé („%s”).',
     ];
 
     /** The refusal's text for a problem. */

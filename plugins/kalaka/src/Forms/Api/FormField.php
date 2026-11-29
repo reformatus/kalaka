@@ -51,4 +51,13 @@ final readonly class FormField
     {
         return ($this->attributes['required'] ?? false) === true || $this->isContactEmail() || $this->isDisplayName();
     }
+
+    /**
+     * Whether the registrant never sees the field (events-and-forms.md, "Fields"): its value comes only from
+     * the host's stored values or the person's draft, never from the request.
+     */
+    public function isHidden(): bool
+    {
+        return ($this->attributes['hidden'] ?? false) === true;
+    }
 }

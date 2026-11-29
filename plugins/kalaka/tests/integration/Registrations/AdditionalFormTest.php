@@ -262,6 +262,31 @@ final class AdditionalFormTest extends FormsTestCase
         self::assertNotContains('field:other', $this->changedFields($entries[0]));
     }
 
+    /**
+     * A hidden field of an additional form writes only what its prefill (the registration's current values)
+     * gives: the value it holds stays, and a request's value for it is dropped. With no current value nothing
+     * is written either — a hidden field is never the registrant's typing (events-and-forms.md, "Changing
+     * participant fields after submit").
+     */
+    public function testAHiddenFieldOfAnAdditionalFormKeepsTheRegistrationsValue(): void
+    {
+        $visible = $this->additional($this->field('text', 'gate'));
+        $this->send($visible, ['gate' => 'a kvízből']);
+        self::assertSame('a kvízből', $this->values()['gate']);
+
+        $hidden = $this->additional($this->field('text', 'gate', ['hidden' => true]));
+        // No answer for it in the body, and then a forged one: the current value stays.
+        $this->send($hidden, []);
+        self::assertSame('a kvízből', $this->values()['gate']);
+        $this->send($hidden, ['gate' => 'hamis']);
+        self::assertSame('a kvízből', $this->values()['gate']);
+
+        // A hidden field without a current value writes nothing, whatever the body sends.
+        $empty = $this->additional($this->field('text', 'gate2', ['hidden' => true]));
+        $this->send($empty, ['gate2' => 'hamis']);
+        self::assertArrayNotHasKey('gate2', $this->values());
+    }
+
     public function testAClearOfAFieldNoFormMayWriteIsRefusedAndItsValueStays(): void
     {
         $form = $this->additional($this->field('text', 'note'));

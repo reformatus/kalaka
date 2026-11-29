@@ -114,6 +114,50 @@ final class FieldBlocks
     }
 
     /**
+     * The field keys of the blocks that are hidden (the `hidden` attribute): the registrant never sees such a
+     * field, so its value comes only from a prefill or a form link (events-and-forms.md, "Fields").
+     *
+     * @return array<string, true>
+     */
+    public static function hiddenKeys(string $content, Contributions $contributions): array
+    {
+        $fieldTypes = $contributions->fieldTypes();
+        if ($fieldTypes === [] || !has_blocks($content)) {
+            return [];
+        }
+        $hidden = [];
+        self::hiddenAmong(parse_blocks($content), $fieldTypes, $hidden);
+
+        return $hidden;
+    }
+
+    /**
+     * @param array<array<string, mixed>> $blocks
+     * @param array<string, mixed> $fieldTypes
+     * @param array<string, true> $hidden
+     */
+    private static function hiddenAmong(array $blocks, array $fieldTypes, array &$hidden): void
+    {
+        foreach ($blocks as $block) {
+            $name = $block['blockName'] ?? null;
+            $attributes = is_array($block['attrs'] ?? null) ? $block['attrs'] : [];
+            $key = $attributes['key'] ?? null;
+            if (
+                is_string($name) && isset($fieldTypes[$name])
+                && is_string($key) && preg_match(KeyDerivation::KEY_PATTERN, $key) === 1
+                && ($attributes['hidden'] ?? false) === true
+            ) {
+                $hidden[$key] = true;
+            }
+            if (is_array($block['innerBlocks'] ?? null) && $block['innerBlocks'] !== []) {
+                /** @var array<array<string, mixed>> $inner */
+                $inner = $block['innerBlocks'];
+                self::hiddenAmong($inner, $fieldTypes, $hidden);
+            }
+        }
+    }
+
+    /**
      * @param array<array<string, mixed>> $blocks
      * @param array<string, mixed> $fieldTypes
      * @param list<string> $keys

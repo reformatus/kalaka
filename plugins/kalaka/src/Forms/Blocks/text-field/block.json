@@ -21,6 +21,10 @@
     "multiline": {
       "type": "boolean",
       "default": false
+    },
+    "hidden": {
+      "type": "boolean",
+      "default": false
     }
   },
   "editorScript": "kalaka-form-editor-script",

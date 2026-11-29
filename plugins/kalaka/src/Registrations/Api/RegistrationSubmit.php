@@ -110,6 +110,9 @@ final class RegistrationSubmit
         $definition = $this->forms->latestDefinition($form, $request->version);
         $runner = $this->runner ?? Runner::current();
         $fingerprint = SubmitRegistration::fingerprint($form->id, $request->answers);
+        // A hidden field's value comes only from the host's stored values or the person's draft, never from the
+        // request (events-and-forms.md, "Fields"); the fingerprint stays the request's, as sent.
+        $sent = $this->forms->withHidden($form, $definition, $request->answers);
 
         for ($attempt = 1;; $attempt++) {
             $event = $this->events->find($form->eventId) ?? throw new NotFound();
@@ -138,7 +141,7 @@ final class RegistrationSubmit
             try {
                 $answers = $this->forms->validate(
                     $definition,
-                    $request->answers,
+                    $sent,
                     $this->forms->submitFacts(
                         $form,
                         $event,
