@@ -1,0 +1,103 @@
+# Deploys main's plugins to the live IVK site (ifjusagepitok.com on Hostinger).
+#
+# Started by hand only (Actions → "Deploy to IVK" → Run workflow). It builds the
+# zips with bin/build.sh, the same way the CI zip job does, and copies every
+# plugin onto the server next to the site. Then it swaps each plugin folder by
+# rename and keeps the previous copies outside wp-content/plugins. Then it runs
+# one wp-cli command, so the boot-time schema upgrade runs here and not in a
+# visitor's request, and checks that every Kaláka module loaded. Last it
+# empties the page cache and Divi's et-cache. It never activates or
+# deactivates a plugin.
+#
+# dry_run (the default) uploads and checks the release but changes nothing on
+# the site.
+#
+# Rollback by hand over SSH: move each folder from
+# ~/kalaka-deploy/previous/<revision it replaced>/ back into
+# wp-content/plugins/, then purge the caches. A schema upgrade the new code
+# ran is not undone by that. A run whose commit is already live switches
+# nothing; it only repeats the boot check and empties the caches.
+#
+# The boot check reads Kaláka's own load state: its boot catches a module's
+# failure (a failed schema upgrade too) and closes the site instead of failing
+# the request, so the run fails when any module did not load.
+#
+# The SSH key, target and pinned host key are secrets of the ivk-live
+# environment, which only main can deploy to. The repository is public, so
+# nothing here prints paths or listings.
+name: Deploy to IVK
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run: upload and check, change nothing on the site'
+        type: boolean
+        default: true
+
+concurrency:
+  group: deploy-ivk
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    environment: ivk-live
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+      - id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-8.3-${{ hashFiles('**/composer.lock') }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: bin/build.sh
+
+      - name: Unpack the zips into one release
+        run: |
+          mkdir -p release/plugins
+          for zip in dist/*.zip; do unzip -q "$zip" -d release/plugins; done
+          echo "$GITHUB_SHA" > release/REVISION
+          tar -czf release.tar.gz -C release .
+          echo "Plugins: $(find release/plugins -mindepth 1 -maxdepth 1 -type d -printf '%f ')"
+
+      - name: Set up SSH
+        env:
+          IVK_SSH_KEY: ${{ secrets.IVK_SSH_KEY }}
+          IVK_SSH_KNOWN_HOSTS: ${{ secrets.IVK_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$IVK_SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$IVK_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+          printf '%s\n' 'Host ivk' '  Port 65002' '  IdentitiesOnly yes' '  StrictHostKeyChecking yes' '  ConnectTimeout 20' > ~/.ssh/config
+
+      - name: Upload the release
+        env:
+          IVK_SSH_TARGET: ${{ secrets.IVK_SSH_TARGET }}
+        run: |
+          ssh -F ~/.ssh/config -o HostName="${IVK_SSH_TARGET#*@}" -l "${IVK_SSH_TARGET%@*}" ivk \
+            "set -e; d=~/kalaka-deploy/releases/$GITHUB_SHA; rm -rf \"\$d\"; mkdir -p \"\$d\"; tar -xzf - -C \"\$d\"" < release.tar.gz
+          echo "Uploaded $GITHUB_SHA."
+
+      - name: Switch the site to the release
+        env:
+          IVK_SSH_TARGET: ${{ secrets.IVK_SSH_TARGET }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: |
+          ssh -F ~/.ssh/config -o HostName="${IVK_SSH_TARGET#*@}" -l "${IVK_SSH_TARGET%@*}" ivk \
+            "bash -s -- '$GITHUB_SHA' '$DRY_RUN'" < .github/deploy-ivk-remote.sh

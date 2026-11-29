@@ -333,3 +333,10 @@ src/Registrations/
   job (ESLint and the Jest tests), integration tests (the database and PHP
   matrix above), the Playground smoke test, the zips and
   a Playground preview link; the compatibility check joins when alpha ends.
+- **Deployment to IVK's live site is a workflow started by hand**
+  (`deploy-ivk.yml`, a dry run by default). It builds the zips with the same
+  script and swaps each plugin folder on the host over SSH. The previous
+  copies are kept outside `wp-content/plugins`. The boot-time schema upgrade
+  runs inside the deployment, and the page cache and Divi's `et-cache` are
+  emptied. It never activates a plugin. Its secrets belong to an environment
+  that only `main` may deploy to.
