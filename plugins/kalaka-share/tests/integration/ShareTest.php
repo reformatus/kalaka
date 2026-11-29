@@ -1007,4 +1007,74 @@ final class ShareTest extends ShareTestCase
         self::assertSame('64500', $this->congregationBalance($key));
         self::assertSame(['congregation 64500', 'participant -64500'], $this->shareLines($key));
     }
+
+    /**
+     * N1655: a full share counts a shareable charge and the congregation pays its part; turning `shareable` off
+     * afterwards moves the charge back to the participant (their target rises by it, the congregation's drops by
+     * it), and the ledger only gains the difference lines: no earlier line changes or goes.
+     */
+    public function testSwitchingAShareableChargeOffAfterPaymentMovesItBackToTheParticipant(): void
+    {
+        $this->applyExtras([self::charge('emp', 'ÉMP', '20000', true)]);
+        $this->applyShare();
+        $key = $this->registerSharing('00A0', 'full');
+        $this->writeValue($key, 'emp', '1');
+        self::assertSame(['congregation 64500', 'participant -64500'], $this->shareLines($key));
+
+        // The congregation pays the whole part it owes.
+        $this->pay($key, '64500', ShareComponent::CONGREGATION);
+        self::assertSame('0', $this->congregationBalance($key));
+        self::assertSame('0', $this->balance($key));
+        $before = $this->ledgerLines($key);
+
+        // The preview reads the move before anything is saved: the charge is the participant's again.
+        $notShareable = [self::charge('emp', 'ÉMP', '20000', false)];
+        $rows = $this->settings->preview(
+            $this->event,
+            new ProposedMoneySettings(components: [(new Extras())->propose($this->event, $notShareable)]),
+            new CliActor(null)
+        );
+        self::assertCount(1, $rows);
+        self::assertSame('0', PlainAmount::of($rows[0]->before['participant'] ?? $this->huf('0')));
+        self::assertSame('64500', PlainAmount::of($rows[0]->before['congregation'] ?? $this->huf('0')));
+        self::assertSame('20000', PlainAmount::of($rows[0]->after['participant'] ?? $this->huf('0')));
+        self::assertSame('44500', PlainAmount::of($rows[0]->after['congregation'] ?? $this->huf('0')));
+
+        $this->applyExtras($notShareable);
+
+        self::assertSame(['congregation 44500', 'participant -44500'], $this->shareLines($key));
+        self::assertSame('20000', $this->balance($key), 'The participant owes the charge again.');
+        self::assertSame('-20000', $this->congregationBalance($key), 'The congregation paid 20 000 more.');
+        // The ledger gained the share's two difference lines and changed nothing recorded before.
+        $after = $this->ledgerLines($key);
+        self::assertSame($before, array_slice($after, 0, count($before)));
+        $moved = [];
+        foreach (array_slice($after, count($before)) as $row) {
+            $source = $row['source_key'] . ' ' . $row['payer'];
+            $moved[$source] = ($moved[$source] ?? 0) + (int) $row['amount'];
+        }
+        ksort($moved);
+        self::assertSame(['share congregation' => -20000, 'share participant' => 20000], $moved);
+    }
+
+    /**
+     * The registration's ledger lines, oldest first, as stored.
+     *
+     * @return list<array<string, string>>
+     */
+    private function ledgerLines(RegistrationKey $key): array
+    {
+        global $wpdb;
+
+        $rows = $wpdb->get_results($wpdb->prepare(
+            'SELECT id, kind, source_key, payer, amount, idempotency_key FROM %i'
+            . ' WHERE event_id = %d AND code = %s ORDER BY id',
+            $wpdb->prefix . 'kalaka_ledger_lines',
+            $key->eventId,
+            $key->code
+        ), ARRAY_A);
+        self::assertIsArray($rows);
+
+        return array_values($rows);
+    }
 }
