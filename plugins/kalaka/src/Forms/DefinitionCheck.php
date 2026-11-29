@@ -118,7 +118,7 @@ final class DefinitionCheck
         DefinitionParser::HIDDEN_REQUIRED => 'Az űrlapot így nem lehet menteni: az egyik rejtett mező kötelező is'
             . ' („%s”).',
         SharedKeyCheck::HIDDEN_EXTENSION_FIELD => 'Az űrlapot így nem lehet menteni: az egyik rejtett mező'
-            . ' azonosítója egy bővítmény jelentkezői mezőjéé („%s”).',
+            . ' azonosítója egy olyan jelentkezői mezőé, amelyet egy bővítmény tölt ki („%s”).',
     ];
 
     /** The refusal's text for a problem. */

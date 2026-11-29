@@ -289,8 +289,8 @@ final class DefinitionCheckTest extends FormsTestCase
         $data = $response->get_data();
         self::assertIsArray($data);
         self::assertSame(
-            'Az űrlapot így nem lehet menteni: az egyik rejtett mező azonosítója egy bővítmény'
-            . ' jelentkezői mezőjéé („gate”).',
+            'Az űrlapot így nem lehet menteni: az egyik rejtett mező azonosítója egy olyan'
+            . ' jelentkezői mezőé, amelyet egy bővítmény tölt ki („gate”).',
             $data['message']
         );
 
