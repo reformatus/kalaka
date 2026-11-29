@@ -72,6 +72,7 @@ final class BlockGateTest extends WP_UnitTestCase
                 'kalaka/form-page',
                 'kalaka/after-submit',
                 'kalaka/account',
+                'kalaka/price-preview',
                 'core/paragraph',
                 'core/heading',
                 'core/list',
@@ -79,6 +80,8 @@ final class BlockGateTest extends WP_UnitTestCase
                 'core/separator',
                 'core/image',
                 'core/group',
+                'core/columns',
+                'core/column',
             ],
             $allowed
         );
@@ -99,6 +102,7 @@ final class BlockGateTest extends WP_UnitTestCase
                     'kalaka/form-page',
                     'kalaka/after-submit',
                     'kalaka/account',
+                    'kalaka/price-preview',
                     ...$this->hostOnlyBlocks(Contributions::current()),
                 ],
                 $hidden,

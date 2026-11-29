@@ -15,7 +15,9 @@ use Kalaka\Forms\Api\AfterSubmit;
 use Kalaka\Forms\Api\AnswerSet;
 use Kalaka\Forms\Api\DraftClaimChoice;
 use Kalaka\Forms\Api\EventValues;
+use Kalaka\Forms\Api\Facts;
 use Kalaka\Forms\Api\Form;
+use Kalaka\Forms\Api\FormDefinition;
 use Kalaka\Forms\Api\FormDraft;
 use Kalaka\Forms\Api\FormHost;
 use Kalaka\Forms\Api\FormPlacement;
@@ -27,6 +29,7 @@ use Kalaka\Forms\Api\ValueContext;
 use Kalaka\Forms\Api\ValueType;
 use Kalaka\Forms\Engine\Condition\ConditionKeys;
 use Kalaka\Forms\Engine\FormPosts;
+use Kalaka\Forms\Engine\FormWalk;
 use Kalaka\Forms\Engine\SubmitGuard;
 use Kalaka\Forms\ParticipantField\SharedKeyCheck;
 use Kalaka\Foundation\Api\Actor\AccountActor;
@@ -37,8 +40,12 @@ use Kalaka\Foundation\Api\Entry\Boundary;
 use Kalaka\Foundation\Api\Error\NotFound;
 use Kalaka\Foundation\Api\Error\SystemFailure;
 use Kalaka\Foundation\Api\Module\Contributions;
+use Kalaka\ParticipantFields\Api\ParticipantField;
 use Kalaka\ParticipantFields\Api\ParticipantFields;
 use Kalaka\Portal\Api\ActiveRegistration;
+use Kalaka\Pricing\Api\DraftFee;
+use Kalaka\Pricing\Api\FeeComponentFailed;
+use Kalaka\Pricing\Api\FeeRefusal;
 use Kalaka\Registrations\Api\DraftClaim;
 use Kalaka\Registrations\Api\DraftClaimRefused;
 use Kalaka\Registrations\Api\DraftClaimOutcome;
@@ -724,6 +731,65 @@ final class EventFormHost implements FormHost
         }
 
         return array_values(array_unique($keys));
+    }
+
+    /**
+     * The event's field keys that drive money (S75): an `extension` field's, or one whose value is money relevant
+     * (the stored claim, or its block type's capability, `lockedAfterFirstWrite()`).
+     *
+     * @return list<string>
+     */
+    public function moneyRelevantKeys(Form $form): array
+    {
+        $fields = new ParticipantFields();
+        $keys = [];
+        foreach ($fields->of($form->eventId) as $field) {
+            if ($field->source === ParticipantField::SOURCE_EXTENSION || $fields->lockedAfterFirstWrite($field)) {
+                $keys[] = $field->key;
+            }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * The price preview block's markup for the answers as they stand (S75): the walk's stored values typed as
+     * the submit types them (`Forms::participantFacts()`), composed read-only by `DraftFee`. A registration form
+     * only. A component's refusal or failure shows the block's one fixed text; only a failure is logged.
+     * [UNAPPROVED N1601, N1611]
+     */
+    public function pricePreview(
+        Form $form,
+        FormDefinition $definition,
+        array $answers,
+        Facts $facts,
+        \DateTimeImmutable $now
+    ): ?string {
+        if (!$definition->pricePreview || $form->placement !== FormPlacement::Registration) {
+            return null;
+        }
+        $event = $this->event($form);
+        if ($event === null) {
+            return null;
+        }
+        try {
+            $walk = (new FormWalk())->run($definition, $answers, $facts, Contributions::current());
+            $participant = (new Forms())->participantFacts($event->id, $walk->stored);
+            $fee = (new DraftFee())->of($event->id, $participant->values, $participant->kinds, $now);
+
+            return $fee === null ? PricePreviewMarkup::cannotSay() : PricePreviewMarkup::html($fee);
+        } catch (FeeComponentFailed $failed) {
+            if (!$failed->getPrevious() instanceof FeeRefusal) {
+                Boundary::report('price preview of form ' . $form->id, $failed);
+            }
+
+            return PricePreviewMarkup::cannotSay();
+        } catch (\Throwable $failed) {
+            // Never a failed availability answer: the preview says it cannot say, and the failure is logged.
+            Boundary::report('price preview of form ' . $form->id, $failed);
+
+            return PricePreviewMarkup::cannotSay();
+        }
     }
 
     /**

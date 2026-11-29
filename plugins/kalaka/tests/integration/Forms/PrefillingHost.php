@@ -115,6 +115,21 @@ final class PrefillingHost implements FormHost
         return $this->inner->slotRequiredKeys($form);
     }
 
+    public function moneyRelevantKeys(Form $form): array
+    {
+        return $this->inner->moneyRelevantKeys($form);
+    }
+
+    public function pricePreview(
+        Form $form,
+        \Kalaka\Forms\Api\FormDefinition $definition,
+        array $answers,
+        \Kalaka\Forms\Api\Facts $facts,
+        \DateTimeImmutable $now
+    ): ?string {
+        return $this->inner->pricePreview($form, $definition, $answers, $facts, $now);
+    }
+
     public function labelFallbacks(Form $form): array
     {
         return $this->inner->labelFallbacks($form);

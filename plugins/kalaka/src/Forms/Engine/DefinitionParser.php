@@ -17,6 +17,7 @@ use Kalaka\Forms\Api\RequestFieldType;
 use Kalaka\Forms\Api\RequestOptions;
 use Kalaka\Forms\Api\ValueType;
 use Kalaka\Forms\Api\PageDefinition;
+use Kalaka\Forms\Api\PricePreview;
 use Kalaka\Forms\Engine\Condition\Chain;
 use Kalaka\Forms\Engine\Condition\ChainMarks;
 use Kalaka\Forms\Engine\Condition\Chains;
@@ -143,6 +144,12 @@ final class DefinitionParser
     /** the page whose blocks are being collected; null outside pages */
     private ?int $page = null;
 
+    /** Whether the form holds the price preview block (S75). */
+    private bool $pricePreview = false;
+
+    /** @var array<int, int> the price preview blocks met per page (`-1` outside pages), for the one-per-page rule */
+    private array $previews = [];
+
     /** @var list<PageDefinition> the pages met so far, in order of their numbers */
     private array $pages = [];
 
@@ -184,6 +191,8 @@ final class DefinitionParser
         $this->page = null;
         $this->pages = [];
         $this->account = null;
+        $this->pricePreview = false;
+        $this->previews = [];
         $fields = [];
         try {
             $this->topLevel(ChainMarks::mark(array_values($blocks)), $contributions, $fields);
@@ -198,9 +207,15 @@ final class DefinitionParser
                 // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and typed keys, never a value
                 throw new SystemFailure('unknown_placeholder ' . implode(', ', $unknown));
             }
+            // The keys that drive money join the triggers while the form holds a preview (S75): every field
+            // whose participant field is an extension's or is money relevant, from the one declaration
+            // (`ParticipantField::$moneyRelevant`, `FormHost::moneyRelevantKeys()`), never a hand list.
+            $money = $this->pricePreview && $this->host !== null && $this->form !== null
+                ? array_flip($this->host->moneyRelevantKeys($this->form))
+                : [];
             $triggers = [];
             foreach ($fields as $field) {
-                if (in_array($field->key, $this->read, true)) {
+                if (in_array($field->key, $this->read, true) || isset($money[$field->key])) {
                     $triggers[] = $field->key;
                 }
             }
@@ -212,7 +227,8 @@ final class DefinitionParser
                 $this->chains,
                 $triggers,
                 $this->pages,
-                $this->account
+                $this->account,
+                $this->pricePreview
             );
         } finally {
             $this->account = null;
@@ -220,6 +236,8 @@ final class DefinitionParser
             $this->read = [];
             $this->page = null;
             $this->pages = [];
+            $this->pricePreview = false;
+            $this->previews = [];
             $this->host = null;
             $this->form = null;
             $this->saving = false;
@@ -432,6 +450,9 @@ final class DefinitionParser
         if ($name === ChainMarks::AFTER_SUBMIT_BLOCK) {
             $this->fail('after_submit_not_top_level');
         }
+        if ($name === PricePreview::BLOCK) {
+            $this->pricePreviewBlock();
+        }
         if ($name === SignUp::BLOCK) {
             // The account block (S15): only where it sits; its block is `multiple: false`, so the first counts.
             $this->account ??= new AccountPlace($this->page, $branches);
@@ -449,6 +470,23 @@ final class DefinitionParser
         }
 
         $this->collect(Chains::sequenceOf($block), $contributions, $fields, $branches);
+    }
+
+    /**
+     * The price preview block (S75): one per page, and a form without pages is one page; a second one is a
+     * definition problem, refused like any other. `$this->page` is the page it sits on, null outside pages.
+     *
+     * @throws SystemFailure when the page holds more than one
+     */
+    private function pricePreviewBlock(): void
+    {
+        $page = $this->page ?? -1;
+        $this->previews[$page] = ($this->previews[$page] ?? 0) + 1;
+        if ($this->previews[$page] > 1) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a page number, never output
+            throw new SystemFailure('price_preview_count ' . ($this->page ?? 0));
+        }
+        $this->pricePreview = true;
     }
 
     /**

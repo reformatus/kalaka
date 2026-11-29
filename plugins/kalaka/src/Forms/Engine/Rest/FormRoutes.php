@@ -15,6 +15,7 @@ use Kalaka\Forms\Api\FormDefinition;
 use Kalaka\Forms\Api\FormField;
 use Kalaka\Forms\Api\FormHost;
 use Kalaka\Forms\Api\FormRefused;
+use Kalaka\Forms\Api\PricePreview;
 use Kalaka\Forms\Api\SignUp;
 use Kalaka\Forms\Api\ValueContext;
 use Kalaka\Forms\Engine\AccountMarkup;
@@ -203,7 +204,7 @@ final class FormRoutes
             throw $error;
         }
 
-        [$form, $values, $all] = $this->lookup($request);
+        [$form, $values, $all, $now] = $this->lookup($request);
         $refusals = FormsPage::withoutAccount($all);
         if ($refusals !== []) {
             $error = new FormRefused($refusals);
@@ -211,18 +212,20 @@ final class FormRoutes
         }
 
         $definition = $this->forms->latestDefinition($form, $this->version($body));
-        $availability = $this->forms->availability(
-            $definition,
-            $this->forms->withHidden($form, $definition, $this->answers($body)),
-            $values,
-            $page
-        );
+        $answers = $this->forms->withHidden($form, $definition, $this->answers($body));
+        $availability = $this->forms->availability($definition, $answers, $values, $page);
         $guest = in_array(AccessRefusal::AccountRequired, $all, true);
         if ($page !== null && $guest && self::accountShows($definition, $availability, $page)) {
             // In `mandatory` mode the account block validates like a required field on its page.
             $availability = $availability->withError(AccountMarkup::ERROR_KEY, AccountMarkup::ERROR);
         }
         $parts = $this->parts->of($form, $definition->version, $availability, $values);
+        // S75: the price preview block is not a field, so it is not in `ChoiceParts`: its markup is its own part,
+        // which the script puts in place of the old block.
+        $preview = $this->host->pricePreview($form, $definition, $answers, $values, $now);
+        if ($preview !== null) {
+            $parts[PricePreview::BLOCK] = $preview;
+        }
         $answer = ['availability' => $availability->toArray(), 'parts' => $parts === [] ? new \stdClass() : $parts];
         // The account part is only meaningful after a login: it is resolved for a logged-in request only, so a
         // guest's re-fetch never runs the form's page scan (`SignUp::page()`, a site-wide content read) on this
@@ -393,7 +396,7 @@ final class FormRoutes
      * The form of the route with its facts and every refusal that keeps it from being used now
      * (`FormPage::refusalsOf()`).
      *
-     * @return array{Form, ValueContext, list<AccessRefusal>}
+     * @return array{Form, ValueContext, list<AccessRefusal>, \DateTimeImmutable}
      * @throws NotFound when the form, what it belongs to or its post is gone
      */
     private function lookup(\WP_REST_Request $request): array
@@ -407,7 +410,7 @@ final class FormRoutes
             throw $error;
         }
 
-        return [$form, $values, FormsPage::refusalsOf($this->host, $form, $post, $now)];
+        return [$form, $values, FormsPage::refusalsOf($this->host, $form, $post, $now), $now];
     }
 
     /**

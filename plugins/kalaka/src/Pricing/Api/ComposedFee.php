@@ -17,6 +17,8 @@ final readonly class ComposedFee
     /**
      * @param array<string, array<string, Money>> $byComponent line source key (a component's ID, or `<ID>:<item>`)
      *                                                         → payer → amount owed
+     * @param list<PendingFee> $pending fees an unanswered request would take, reported and never subtracted
+     *     (a draft's read only; S75) [UNAPPROVED N1603]
      */
     public function __construct(
         public RegistrationFacts $facts,
@@ -24,6 +26,7 @@ final readonly class ComposedFee
         public array $byComponent,
         /** @var array<string, FeeStage> component ID → its stage, for `totalBefore()` */
         public array $stages = [],
+        public array $pending = [],
     ) {
     }
 

@@ -1,0 +1,11 @@
+{
+  "apiVersion": 3,
+  "name": "kalaka/price-preview",
+  "title": "Árelőnézet",
+  "category": "kalaka",
+  "supports": {
+    "html": false
+  },
+  "editorScript": "kalaka-form-editor-script",
+  "render": "file:./render.php"
+}

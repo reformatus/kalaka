@@ -171,6 +171,32 @@ interface FormHost
     public function slotRequiredKeys(Form $form): array;
 
     /**
+     * The field keys of the event that drive money: extension-declared fields and money-relevant ones (the
+     * price tier, the share's two answers, offer consents, extra charges, the donation, the congregation
+     * field). The keys a form holds join its triggers while it holds the price preview block (S75), from this
+     * one declaration, never a hand list. [UNAPPROVED N1612]
+     *
+     * @return list<string>
+     */
+    public function moneyRelevantKeys(Form $form): array;
+
+    /**
+     * The price preview block's markup for the answers as they stand (S75): what the participant and the
+     * congregation would owe if the form were submitted now, computed read-only over the walk's stored
+     * values; null for a form without the block, an additional form, or a form whose host is gone. A refused
+     * or failed composition gives the block's one fixed text, never a failed answer. [UNAPPROVED N1611]
+     *
+     * @param array<array-key, mixed> $answers field key → the answer as sent
+     */
+    public function pricePreview(
+        Form $form,
+        FormDefinition $definition,
+        array $answers,
+        Facts $facts,
+        \DateTimeImmutable $now
+    ): ?string;
+
+    /**
      * The participant fields' own texts by field key, which a form shows where it leaves a label empty
      * (events-and-forms.md, "Fields"): `title` for a field block's empty question title, and each option's label by
      * its value (retired options included, so a stored value still reads) for a choice option's empty label. Asked

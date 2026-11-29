@@ -12,6 +12,7 @@ use Kalaka\Pricing\Api\FeeStage;
 use Kalaka\Pricing\Api\FeeTargets;
 use Kalaka\Pricing\Api\LineName;
 use Kalaka\Pricing\Api\NamedFeeComponent;
+use Kalaka\Pricing\Api\PendingFee;
 use Kalaka\Pricing\Api\PlainAmount;
 use Kalaka\Pricing\Api\ProposedComponentSettings;
 use Kalaka\Registrations\Api\RegistrationFacts;
@@ -61,6 +62,7 @@ final class SupportComponent implements ConfigurableFeeComponent, NamedFeeCompon
         );
         $left = $input->before->of(FeeStage::Tier, Payer::PARTICIPANT);
         $items = [];
+        $pending = [];
         $held = null;
         foreach ($offers as $offer) {
             if (!$left->isPositive()) {
@@ -70,17 +72,41 @@ final class SupportComponent implements ConfigurableFeeComponent, NamedFeeCompon
                 continue;
             }
             if ($offer->limit !== null) {
-                $held ??= $this->seats->poolsOf($input->registration);
-                if (!in_array((new OfferSeatPool($input->registration->eventId, $offer->key))->key(), $held, true)) {
-                    continue;
+                if ($input->draft) {
+                    // A draft holds no seat: a limited offer applies when its pool has a place left now, as a
+                    // submit would most likely give it (S75). A plain read, no lock. [UNAPPROVED N1604]
+                    if (($this->seats->left(new OfferSeatPool($input->registration->eventId, $offer->key)) ?? 0) <= 0) {
+                        continue;
+                    }
+                } else {
+                    $held ??= $this->seats->poolsOf($input->registration);
+                    $pool = (new OfferSeatPool($input->registration->eventId, $offer->key))->key();
+                    if (!in_array($pool, $held, true)) {
+                        continue;
+                    }
                 }
             }
             $amount = $offer->amount->isGreaterThan($left) ? $left : $offer->amount;
+            if ($offer->needsRequest && !self::answered($input->facts, $offer) && !$input->draft) {
+                continue;
+            }
+            if ($input->draft && $offer->needsRequest && !self::answered($input->facts, $offer)) {
+                // Selected but not answered yet: no line (as after a submit), reported as pending with the amount
+                // it would take, capped as if it were applied here (S75). [UNAPPROVED N1603, N1610]
+                $pending[] = new PendingFee($offer->key, $offer->label, $amount);
+                $left = $left->minus($amount);
+                continue;
+            }
             $items[$offer->key] = [Payer::PARTICIPANT => $amount->negated()];
             $left = $left->minus($amount);
         }
 
-        return $items === [] ? FeeTargets::none() : FeeTargets::ofItems($items);
+        if ($items === [] && $pending === []) {
+            return FeeTargets::none();
+        }
+        $targets = FeeTargets::ofItems($items);
+
+        return new FeeTargets($targets->owed, $targets->items, [], $pending);
     }
 
     /**
@@ -126,16 +152,18 @@ final class SupportComponent implements ConfigurableFeeComponent, NamedFeeCompon
         return (new Offers($this->offers))->propose($eventId, $offers);
     }
 
-    /** Whether the offer counts for the registration, apart from its seat: selected, and approved if it needs it. */
+    /** Whether the registrant selected the offer: its consent holds `1`, apart from its seat and its answer. */
     private static function selected(RegistrationFacts $facts, Offer $offer): bool
     {
         $kind = $facts->fieldKind($offer->key);
-        if ($kind === null || !$kind->isConsent() || self::textOf($facts, $offer->key) !== '1') {
-            return false;
-        }
 
-        return !$offer->needsRequest
-            || self::choiceOf($facts, $offer->key . SetSupportOffers::ANSWER_SUFFIX) === 'approved';
+        return $kind !== null && $kind->isConsent() && self::textOf($facts, $offer->key) === '1';
+    }
+
+    /** Whether an offer that must be requested has its answer (`approved`); the draft reports an unapproved one pending. */
+    private static function answered(RegistrationFacts $facts, Offer $offer): bool
+    {
+        return self::choiceOf($facts, $offer->key . SetSupportOffers::ANSWER_SUFFIX) === 'approved';
     }
 
     private static function textOf(RegistrationFacts $facts, string $key): ?string
