@@ -179,7 +179,7 @@ final class StatusMarkup
      * payment link, when `$card`, ends the participant's column only, and the note stays once under the pair; the
      * reading order is the DOM's, with no CSS `order`: state, „Pénzügyek”, the participant's table, the deadline,
      * the card payment link, the other payers' headings and tables, the note. The deadline line and the overdue
-     * box read the participant only. [UNAPPROVED N870 to N874, N876 to N878, N881]
+     * box read the participant only.
      */
     private static function moneySection(RegistrationStatusView $view, bool $card = false): string
     {

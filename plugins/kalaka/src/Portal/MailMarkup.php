@@ -25,14 +25,14 @@ final class MailMarkup
 
     private const RULE = 'padding:6px 8px;border-top:1px solid #888;vertical-align:top';
 
-    /** The label above a table in the mail: the page's `h4` level, as plain inline styles. [UNAPPROVED N1870] */
+    /** The label above a table in the mail: the page's `h4` level, as plain inline styles. */
     private const LABEL = 'margin:16px 0 8px;font-size:16px;line-height:1.4;font-weight:bold';
 
     /**
      * The mail's money tables: the participant's, then one for each other payer (the congregation's, for example)
      * under its label. A mail runs no media query and has no columns, so the tables stand one below the other,
      * never side by side (owner ruling 2026-11-30); each is the same `money()`, so the rows and the words are the
-     * page's. [UNAPPROVED N1870]
+     * page's.
      *
      * @param list<OtherPayerMoney> $others the read's `otherPayerMoney`, in Ledger's payer order
      */
