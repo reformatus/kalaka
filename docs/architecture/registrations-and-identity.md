@@ -258,9 +258,9 @@ and check-in barcode.
     active as any secret link does; a WooCommerce login keeps WooCommerce's
     landing, and staff (full access, any grant, or the `edit_posts`,
     `manage_options` or `manage_woocommerce` capability) keep WordPress's. An
-    account with none goes to the redirect target page of the one event open
-    for registration that has one; with no such event, or several, its landing
-    stays.
+    account with no such registration goes to the redirect target page of the
+    one event open for registration that has one; with no such event, or
+    several, its landing stays.
   - It **expires** 24 hours after the link was followed; a new secret revokes
     every earlier cookie. The **„kijelentkezés”** block clears it and logs a
     logged-in account out.

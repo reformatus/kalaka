@@ -28,8 +28,8 @@ use Kalaka\Registrations\Api\SecretLinks;
 final class LoginLanding
 {
     /**
-     * `login_redirect`, after `Account\SignUpPage`'s return marker (priority 20): the form's return first, then
-     * an explicit request `redirect_to`, then a participant's registration, then WordPress's own answer.
+     * `login_redirect` at priority 20, after `Account\SignUpPage`'s return marker (priority 10): the form's return
+     * first, then an explicit request `redirect_to`, then a participant's registration, then WordPress's own answer.
      *
      * @internal
      * @param mixed $redirect WordPress's landing
@@ -136,8 +136,8 @@ final class LoginLanding
     }
 
     /**
-     * Whether wp-login.php treats the value as no request: `''`, `wp-admin/` or `admin_url()`, compared with or
-     * without the trailing slash.
+     * Whether wp-login.php treats the value as no request: `''`, `wp-admin/` or `admin_url()`. wp-login.php
+     * compares exactly; tolerating a missing or extra trailing slash is ours.
      */
     private static function wpLoginsDefault(string $value): bool
     {
