@@ -102,7 +102,11 @@ an option somebody chose is refused rather than silently re-pricing them.
 - **Lines are append-only:** every change is a new, explained line with a
   source reference and an idempotency key.
 - **A line holds no free text and no personal data** (a bank reference, note or
-  reason lives where erasure can reach it), and **lines and decision records
+  reason lives where erasure can reach it), and **no name:** a line is named
+  from its source when it is read, so a renamed tier or charge shows its current
+  label on every line already written, and a changed tier choice relabels the
+  earlier tier lines too, since the name is the registration's current answer.
+  [UNAPPROVED R481] **Lines and decision records
   survive erasure** ([Registrations](registrations-and-identity.md#attribution-and-erasure)).
 - **An invoice shows every line of its total, and the lines add up.** Support,
   the share and aid show whoever is invoiced; the invoice marks the part another
@@ -389,8 +393,8 @@ flowchart LR
   form's price preview): the same stages over the form's answers, a placeholder
   registration, and `draft` input to the components (the manual fees owe none,
   no held seat is read; a selected offer awaiting its request is composed as
-  if granted, and every amount that offer moves is noted in the preview);
-  nothing is materialized.
+  if granted, and the line it moves is noted in the preview, the totals not).
+  [UNAPPROVED R482] Nothing is materialized.
 
 ## Payments
 

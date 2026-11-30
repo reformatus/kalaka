@@ -55,6 +55,13 @@ answers (the share extension, S29), never by a tier.
   had one declares nothing.
 - The applied tier reaches the later stages as the computed value
   `price_tier.applied`, never stored.
+- Its `charge` line is named (`Pricing\Api\NamedFeeComponent`) with the label of the
+  tier the registration has in `price_tier` now, read through
+  `Registrations\Api\Registrations::values()`; a registration with no answer, or
+  with a tier no longer in the ladder, names nothing, so the money table shows
+  „Részvételi díj” as for the fixed price. A line stores no name: a renamed tier
+  renames every existing row, and a changed tier choice relabels the earlier tier
+  lines too. [UNAPPROVED R487]
 - An event with tiers has its base from the ladder (`ProvidesBase`), so core's
   fixed price is never charged for it; a tier that owes nothing owes nothing
   for the base.

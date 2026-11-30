@@ -17,24 +17,28 @@ use Kalaka\Pricing\Api\ConfigurableFeeComponent;
 use Kalaka\Pricing\Api\FeeComponentInput;
 use Kalaka\Pricing\Api\FeeStage;
 use Kalaka\Pricing\Api\FeeTargets;
+use Kalaka\Pricing\Api\LineName;
+use Kalaka\Pricing\Api\NamedFeeComponent;
 use Kalaka\Pricing\Api\OwesShareable;
 use Kalaka\Pricing\Api\PlainAmount;
 use Kalaka\Pricing\Api\ProposedComponentSettings;
 use Kalaka\Registrations\Api\RegistrationFacts;
+use Kalaka\Registrations\Api\RegistrationKey;
 
 /**
  * The extra charges' fee component, at the extras stage. A charge is linked by key: the participant field whose
  * key equals the charge's key calls it, by the field's type: a consent counts the amount once (a `1`), a number
  * field whose stored decimals are 0 counts it a positive whole `n` times, and every other type charges
  * nobody. Each charge is its own ledger line, `extras:<charge key>` (one item per charge,
- * `FeeTargets::ofItems()`). A charge has no condition of its own; anything else (no field with
+ * `FeeTargets::ofItems()`), named by the charge's label (`NamedFeeComponent`). A charge has no condition of its
+ * own; anything else (no field with
  * the key, empty, 0, negative, a field that allows decimals) charges nothing, with no warning. It reads only the
  * registration's facts and its own current settings, or the proposed ones in a preview. Support composes earlier
  * and never covers a charge. The congregation share composes earlier too and takes into its base what the
  * registration owes for the charges marked `shareable` (`shareableOwed()`, by the same rule as the lines); their
  * lines stay the participant's.
  */
-final class ExtrasComponent implements ConfigurableFeeComponent, OwesShareable
+final class ExtrasComponent implements ConfigurableFeeComponent, NamedFeeComponent, OwesShareable
 {
     public const ID = 'extras';
 
@@ -108,6 +112,26 @@ final class ExtrasComponent implements ConfigurableFeeComponent, OwesShareable
         }
 
         return $lines;
+    }
+
+    /**
+     * Each asked charge's label, read by event the way the lines are (`chargesOf()`, the proposed ones in a
+     * preview): a removed charge's lines carry no name, as before.
+     *
+     * @param list<?string> $items
+     * @return array<string, LineName>
+     */
+    public function lineNames(RegistrationKey $registration, array $items): array
+    {
+        $asked = array_map(static fn (?string $item): string => (string) $item, $items);
+        $names = [];
+        foreach ($this->chargesOf($registration->eventId) as $charge) {
+            if (in_array($charge->key, $asked, true)) {
+                $names[$charge->key] = new LineName(LineName::COMPONENT, $charge->label);
+            }
+        }
+
+        return $names;
     }
 
     public function settingsToArray(int $eventId): array

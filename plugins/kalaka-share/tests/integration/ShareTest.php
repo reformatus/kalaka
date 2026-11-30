@@ -12,6 +12,8 @@ use Kalaka\Foundation\Api\Error\NotFound;
 use Kalaka\Foundation\Api\Error\RuleViolation;
 use Kalaka\Foundation\Api\Module\Contributions;
 use Kalaka\Extras\Api\Extras;
+use Kalaka\Forms\Api\Forms;
+use Kalaka\Forms\PricePreviewMarkup;
 use Kalaka\Ledger\Api\PayerKind;
 use Kalaka\Ledger\Api\PayerKindInput;
 use Kalaka\Ledger\Api\PayerKindSource;
@@ -23,11 +25,14 @@ use Kalaka\Ledger\RecordPayment;
 use Kalaka\Ledger\RecordRefund;
 use Kalaka\ParticipantFields\Api\ParticipantField;
 use Kalaka\ParticipantFields\Api\ParticipantFields;
+use Kalaka\PriceLadder\Api\PriceLadder;
+use Kalaka\Pricing\Api\DraftFee;
 use Kalaka\Pricing\Api\FeeStage;
 use Kalaka\Pricing\Api\FeeTargets;
 use Kalaka\Pricing\Api\LineNames;
 use Kalaka\Pricing\Api\PlainAmount;
 use Kalaka\Pricing\Api\ProposedMoneySettings;
+use Kalaka\Pricing\CoreFeeComponents;
 use Kalaka\Pricing\KeepNothing;
 use Kalaka\Pricing\SetManualConfirmation;
 use Kalaka\Registrations\Answer\AnswerRequest;
@@ -46,6 +51,7 @@ use Kalaka\Tests\Integration\Pricing\ClosureComponent;
  */
 final class ShareTest extends ShareTestCase
 {
+    private const NBSP = "\u{00A0}";
     /** @return array<string, ParticipantField> */
     private function declared(): array
     {
@@ -1055,6 +1061,147 @@ final class ShareTest extends ShareTestCase
         }
         ksort($moved);
         self::assertSame(['share congregation' => -20000, 'share participant' => 20000], $moved);
+    }
+
+    /**
+     * The price preview's itemised case with the real components: the 44 500 Ft base, the 20 000 Ft shareable
+     * extra and the congregation's 20 000 Ft share, each line named as the money table names it.
+     */
+    public function testThePricePreviewListsTheBaseTheShareableExtraAndTheCongregationsShare(): void
+    {
+        $this->applyShare();
+        $this->applyExtras([self::charge('emp', 'Éves Mentorprogram', '20000', true)]);
+
+        $answers = (new Forms())->participantFacts($this->event, [
+            'emp' => '1',
+            'share_mode' => 'shared',
+            'share_amount' => '20000',
+        ]);
+        $fee = (new DraftFee(components: new CoreFeeComponents()))->of(
+            $this->event,
+            $answers->values,
+            $answers->kinds,
+            $this->utc($this->now)
+        );
+        self::assertNotNull($fee);
+        $html = PricePreviewMarkup::html($fee);
+
+        // The participant: the base price, the shareable extra and the share's own reduction, then the total.
+        self::assertStringContainsString(
+            '<h3 class="kalaka-money-payer-heading">Jelentkező</h3>',
+            $html
+        );
+        self::assertStringContainsString(
+            '<dt>Részvételi díj</dt><dd>44' . self::NBSP . '500' . self::NBSP . 'Ft</dd>',
+            $html
+        );
+        self::assertStringContainsString(
+            '<dt>Éves Mentorprogram</dt><dd>20' . self::NBSP . '000' . self::NBSP . 'Ft</dd>',
+            $html
+        );
+        self::assertStringContainsString(
+            '<dt>Gyülekezeti hozzájárulás</dt><dd>' . "\u{2212}" . '20' . self::NBSP . '000' . self::NBSP . 'Ft</dd>',
+            $html
+        );
+        self::assertStringContainsString(
+            'Fizetendő összeg:</dt><dd>44' . self::NBSP . '500' . self::NBSP . 'Ft</dd>',
+            $html
+        );
+
+        // The congregation: the share's positive line and its total, under its own payer kind's label.
+        self::assertStringContainsString('<h3 class="kalaka-money-payer-heading">Gyülekezet</h3>', $html);
+        self::assertStringContainsString(
+            '<dt>Gyülekezeti hozzájárulás</dt><dd>20' . self::NBSP . '000' . self::NBSP . 'Ft</dd>',
+            $html
+        );
+        self::assertStringContainsString(
+            'Gyülekezeti hozzájárulás:</dt><dd>20' . self::NBSP . '000' . self::NBSP . 'Ft</dd>',
+            $html
+        );
+    }
+
+    /**
+     * The price preview with the real ladder: the chosen tier's own label on the tier line, the shareable extra
+     * and the congregation's share, each line named as the money table names it, and each payer's group headed
+     * with its payer kind's label.
+     */
+    public function testThePricePreviewNamesTheChosenTierOnItsLine(): void
+    {
+        $report = $this->settings->apply(
+            $this->event,
+            new ProposedMoneySettings(components: [(new PriceLadder())->propose($this->event, [
+                ['key' => 'teljes', 'label' => 'Teljes ár', 'amount' => '64500'],
+                ['key' => 'megosztott', 'label' => 'Megosztott ár', 'amount' => '44500'],
+            ])]),
+            new CliActor(null)
+        );
+        self::assertSame([], $report->failed());
+        $this->applyExtras([self::charge('emp', 'Éves Mentorprogram', '20000', true)]);
+        $this->applyShare();
+
+        $answers = (new Forms())->participantFacts($this->event, [
+            'price_tier' => 'megosztott',
+            'emp' => '1',
+            'share_mode' => 'shared',
+            'share_amount' => '20000',
+        ]);
+        $fee = (new DraftFee(components: new CoreFeeComponents()))->of(
+            $this->event,
+            $answers->values,
+            $answers->kinds,
+            $this->utc($this->now)
+        );
+        self::assertNotNull($fee);
+        $html = PricePreviewMarkup::html($fee);
+        $participant = $this->payerGroup($html, 'participant');
+        $congregation = $this->payerGroup($html, 'congregation');
+
+        // The participant: the chosen tier's own label, the extra, the share's reduction, then the total.
+        self::assertStringContainsString('<h3 class="kalaka-money-payer-heading">Jelentkező</h3>', $participant);
+        self::assertStringContainsString(
+            '<dt>Megosztott ár</dt><dd>44' . self::NBSP . '500' . self::NBSP . 'Ft</dd>',
+            $participant
+        );
+        self::assertStringContainsString(
+            '<dt>Éves Mentorprogram</dt><dd>20' . self::NBSP . '000' . self::NBSP . 'Ft</dd>',
+            $participant
+        );
+        self::assertStringContainsString(
+            '<dt>Gyülekezeti hozzájárulás</dt><dd>' . "\u{2212}" . '20' . self::NBSP . '000' . self::NBSP . 'Ft</dd>',
+            $participant
+        );
+        self::assertStringContainsString(
+            'Fizetendő összeg:</dt><dd>44' . self::NBSP . '500' . self::NBSP . 'Ft</dd>',
+            $participant
+        );
+        self::assertSame('44500.00000000', $fee->targets()['participant']->amount());
+
+        // The congregation: the share's positive line and its total, under its own payer kind's label.
+        self::assertStringContainsString('<h3 class="kalaka-money-payer-heading">Gyülekezet</h3>', $congregation);
+        self::assertStringContainsString(
+            '<dt>Gyülekezeti hozzájárulás</dt><dd>20' . self::NBSP . '000' . self::NBSP . 'Ft</dd>',
+            $congregation
+        );
+        self::assertStringContainsString(
+            'Gyülekezeti hozzájárulás:</dt><dd>20' . self::NBSP . '000' . self::NBSP . 'Ft</dd>',
+            $congregation
+        );
+        self::assertSame('20000.00000000', $fee->targets()['congregation']->amount());
+    }
+
+    /** One payer's group's markup, from its `section` to its close. */
+    private function payerGroup(string $html, string $payer): string
+    {
+        self::assertSame(
+            1,
+            preg_match(
+                '#<section class="kalaka-money-payer kalaka-money-payer--' . $payer . '">.*?</section>#s',
+                $html,
+                $match
+            )
+        );
+
+        return $match[0];
     }
 
     /**

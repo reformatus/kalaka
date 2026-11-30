@@ -176,13 +176,17 @@ values and conditions, prefill and form links
   them applies to. Forms names no other module's block.
 - A form may hold `core/columns` and `core/column` as it holds `core/group`: a
   field inside one is declared, walked, validated, conditioned and keyed like
-  any other. The price preview block (`Api\PricePreview::BLOCK`) shows what the
-  participant and the congregation would owe if the form were submitted now,
-  re-fetched with the form; one per page (a second is `price_preview_count`),
-  registration forms only (an additional form renders nothing). A selected offer
-  that awaits its request is composed as granted, and each amount it changes
-  reads `(elbírálástól függ)` in its label; a limited offer reads the form's
-  `seats_left` value, 0 while the event is full. While a form
+  any other. The price preview block (`Api\PricePreview::BLOCK`) shows, per
+  payer, each non-zero line and the total the payer would owe if the form were
+  submitted now, each payer's group named with its payer kind's label, the
+  participant's group always and the congregation's only when it has a line,
+  re-fetched with the form, and renders nothing (an empty hidden element) until
+  a tier is chosen. [UNAPPROVED R483] One per page (a second is
+  `price_preview_count`), registration forms only (an additional form renders
+  nothing). A selected offer that awaits its request is composed as granted,
+  and the line it moves reads `(elbírálástól függ)` in its label, the total
+  none; a limited offer reads the form's `seats_left` value, 0 while the event
+  is full. While a form
   holds it, its triggers take every field whose participant field is an
   extension's or money relevant, from `FormHost::moneyRelevantKeys()`, never a
   hand list.
