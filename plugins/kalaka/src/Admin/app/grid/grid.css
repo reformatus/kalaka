@@ -70,8 +70,24 @@ body.kalaka-grid-page #wpbody-content { padding-bottom: 0; }
    alternative, a reduced opacity, are N25's). */
 #kalaka-grid .kg-inactive { color: var(--wpds-color-foreground-interactive-neutral-disabled, #8d8d8d); }
 
-/* A long field wraps within its column, never cut (owner 2026-11-27, walkthrough 9.4 b). */
-.kg-long { display: block; max-width: 240px; white-space: normal; overflow-wrap: anywhere; }
+/* A long answer is cut off on one line, never wrapped (owner 2026-11-30: one line per participant, always)
+   [UNAPPROVED N1850]: the cell grows neither wider nor taller than 240px, and the text past it gets an ellipsis
+   („…”). The whole answer is in the side panel, and the cell keeps the browser's own tooltip on its `title`
+   (`Cell.js`). Nowrap also collapses a newline inside a value, so it cannot make a second line. */
+.kg-long { display: block; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The same one-line rule for every body cell, not only a long answer ([UNAPPROVED N1850/N1851]: names, emails,
+   choice lists, money and status marks): a row is never more than one line high. DataViews' cell content wrapper is
+   a flex box, whose children do not shrink below their text, so beside the same 240px cap they get `min-width: 0`
+   and each cuts its own text. The header row and the sum row are outside `tbody` and keep their own treatment. */
+#kalaka-grid .dataviews-view-table tbody .dataviews-view-table__cell-content-wrapper { max-width: 240px; }
+#kalaka-grid .dataviews-view-table tbody .dataviews-view-table__cell-content-wrapper,
+#kalaka-grid .dataviews-view-table tbody .dataviews-view-table__cell-content-wrapper :where(span, button) { white-space: nowrap; }
+#kalaka-grid .dataviews-view-table tbody .dataviews-view-table__cell-content-wrapper > * { min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+/* The table collapses its borders: an interior row's own half of the 1px separator above and below makes 41px, and
+   the last row, which has no bottom separator, came out 40.5px. Its transparent half border gives the 0.5px back, so
+   every body row of a view is exactly the same height (owner 2026-11-30). */
+#kalaka-grid .dataviews-view-table tbody tr:last-child { border-bottom: 1px solid transparent; }
 
 /* DataViews inside wp-admin. */
 #kalaka-grid .dataviews-wrapper { background: #fff; border: 1px solid #dcdcde; }

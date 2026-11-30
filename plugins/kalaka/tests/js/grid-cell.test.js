@@ -99,3 +99,35 @@ describe( 'the confirmation column', () => {
 		expect( out ).toContain( 'Igen' );
 	} );
 } );
+
+describe( 'one line per participant (owner 2026-11-30)', () => {
+	// eslint-disable-next-line no-undef
+	const css = fs.readFileSync( path.join( process.cwd(), 'plugins/kalaka/src/Admin/app/grid/grid.css' ), 'utf8' );
+
+	test( 'a long answer is cut off on one line with an ellipsis, never wrapped, at most 240px wide', () => {
+		expect( css ).toMatch(
+			/\.kg-long \{ display: block; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/
+		);
+		expect( css ).not.toMatch( /\.kg-long[^}]*white-space: normal/ );
+		expect( css ).not.toMatch( /\.kg-long[^}]*overflow-wrap: anywhere/ );
+	} );
+
+	test( 'every body cell follows the same rule, so a row is never more than one line high', () => {
+		expect( css ).toMatch(
+			/#kalaka-grid \.dataviews-view-table tbody \.dataviews-view-table__cell-content-wrapper \{ max-width: 240px; \}/
+		);
+		expect( css ).toMatch(
+			/__cell-content-wrapper > \* \{ min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; \}/
+		);
+	} );
+
+	test( 'the last body row is the same height as the others, despite the collapsed border', () => {
+		expect( css ).toMatch(
+			/#kalaka-grid \.dataviews-view-table tbody tr:last-child \{ border-bottom: 1px solid transparent; \}/
+		);
+	} );
+
+	test( 'the rule is marked unapproved', () => {
+		expect( css ).toContain( '[UNAPPROVED N1850]' );
+	} );
+} );
