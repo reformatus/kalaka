@@ -319,7 +319,7 @@ final class PricePreviewTest extends FormsTestCase
         $congregation = $this->groupOf($html, 'congregation');
 
         // The participant first: the payer kind's own label, then the base, the extra and the share's reduction.
-        self::assertStringContainsString('<dt class="kalaka-money-payer-heading">Jelentkező</dt>', $participant);
+        self::assertStringContainsString('<h3 class="kalaka-money-payer-heading">Jelentkező</h3>', $participant);
         self::assertSame(
             [
                 ['Részvételi díj', '44' . "\u{00A0}" . '500' . "\u{00A0}" . 'Ft'],
@@ -364,12 +364,16 @@ final class PricePreviewTest extends FormsTestCase
         self::assertStringContainsString('Az összeg most nem számítható ki.', PricePreviewMarkup::cannotSay());
     }
 
-    /** The markup of one payer's group, from its `dl` to its close. */
+    /** The markup of one payer's group, from its `section` to its close. */
     private function groupOf(string $html, string $payer): string
     {
         self::assertSame(
             1,
-            preg_match('#<dl class="kalaka-money-payer kalaka-money-payer--' . $payer . '">.*?</dl>#s', $html, $match)
+            preg_match(
+                '#<section class="kalaka-money-payer kalaka-money-payer--' . $payer . '">.*?</section>#s',
+                $html,
+                $match
+            )
         );
 
         return $match[0];

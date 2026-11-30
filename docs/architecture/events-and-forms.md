@@ -244,9 +244,9 @@ built yet.
   ([Submissions and values](registrations-and-identity.md#submissions-and-values)).
 - **A price preview block** (`kalaka/price-preview`) shows, per payer, each line and
   the total the payer would owe if the form were submitted now, from the
-  current answers, and is re-fetched with the form; one per page, registration
-  forms only. Forms may hold `core/columns` and `core/column` as they hold
-  `core/group`.
+  current answers, and renders nothing until a tier is chosen; it is re-fetched
+  with the form; one per page, registration forms only. Forms may hold
+  `core/columns` and `core/column` as they hold `core/group`.
 - **After a successful submit** the form is replaced by its **after-submit
   section** (the thank-you message), one top-level block of the form with no
   fields, rendered with the event's values and the new registration's code and

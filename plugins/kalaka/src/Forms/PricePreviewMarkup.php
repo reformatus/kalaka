@@ -19,10 +19,12 @@ use Kalaka\Pricing\Api\Materializer;
 /**
  * The markup of the price preview block (S75, events-and-forms.md "Forms implementation"): what the draft
  * composition says one payer would owe, each line and the total, from the answers as they stand, or, when a
- * component refused or failed, one fixed text instead of amounts. One `dl` per payer (the participant first, then
- * the congregation when it has a line), headed with the payer kind's own label and listing the payer's non-zero
- * lines in composition order under the same name the admin's „Tételek” and the participant's money table give
- * them, then its total. A line a selected request nobody answered yet moves carries the note in its label; there
+ * component refused or failed, one fixed text instead of amounts; while no tier is chosen yet it is nothing at
+ * all but the empty hidden element the script swaps on a re-fetch. One `section` per payer (the participant first,
+ * then the congregation when it has a line), headed with the payer kind's own label at the heading level below the
+ * page's title, holding a `dl` of the payer's non-zero lines in composition order under the same name the admin's
+ * „Tételek” and the participant's money table give them, then its total. A line a selected request nobody
+ * answered yet moves carries the note in its label; there
  * is no separate line for such a request. Minimal semantic markup with the theme adapter's roles; the block's own
  * wrapper carries `data-kalaka-preview`, which the form's script replaces on a re-fetch.
  */
@@ -71,10 +73,22 @@ final class PricePreviewMarkup
     }
 
     /**
-     * One payer's group: its heading, its lines in composition order, then its total. Nothing at all for a payer
-     * no line gives, and nothing for a line whose amount the payer does not owe. The heading is the payer kind's
-     * own label (`PayerKinds::label()`, the one the money tables carry), the payer's ID for a kind that declares
-     * none here.
+     * Nothing at all while the answers cannot say what is owed (no tier chosen yet, owner 2026-11-30): the
+     * element the form's script replaces on a re-fetch, hidden, with no class and no text of its own. The script
+     * finds it by `data-kalaka-preview` alone (`Blocks/form/view.js`, `swapPreview`), so a later re-fetch with a
+     * tier chosen swaps in the full preview.
+     */
+    public static function empty(): string
+    {
+        return '<div data-kalaka-preview hidden></div>';
+    }
+
+    /**
+     * One payer's group: a `section` whose heading names the payer kind, holding a `dl` of the payer's lines in
+     * composition order, then its total. Nothing at all for a payer no line gives, and nothing for a line whose
+     * amount the payer does not owe. The heading is the payer kind's own label (`PayerKinds::label()`, the one the
+     * money tables carry), the payer's ID for a kind that declares none here; it sits one level below the page's
+     * title (`Engine\PageMarkup` renders that as `h2`).
      *
      * @param array<string, string> $labels source key → its line's name
      * @param array<string, Money> $targets by payer-kind ID
@@ -103,13 +117,13 @@ final class PricePreviewMarkup
         }
         $total = $targets[$payer] ?? Money::zero($fee->currency);
 
-        return '<dl class="kalaka-money-payer kalaka-money-payer--' . esc_attr($payer) . '">'
-            . '<dt class="kalaka-money-payer-heading">'
-            . esc_html((new PayerKinds())->label($payer) ?? $payer) . '</dt>'
+        return '<section class="kalaka-money-payer kalaka-money-payer--' . esc_attr($payer) . '">'
+            . '<h3 class="kalaka-money-payer-heading">' . esc_html((new PayerKinds())->label($payer) ?? $payer)
+            . '</h3><dl>'
             . $lines
             . '<div class="kalaka-money-total"><dt' . FieldMarkup::classAttribute(ElementRole::Label) . '>'
             . esc_html($totalLabel) . '</dt><dd>' . esc_html(MoneyText::of($total)) . '</dd></div>'
-            . '</dl>';
+            . '</dl></section>';
     }
 
     /**

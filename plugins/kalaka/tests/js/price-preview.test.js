@@ -37,3 +37,18 @@ test('the re-fetch swaps the preview block for the server markup, with the same 
 	expect(previewOf().textContent).toContain('20 000 Ft');
 	expect(previewOf().getAttribute('style')).toBeNull();
 });
+
+test('the empty preview the server sends before a tier is chosen swaps in the full one', async () => {
+	// No tier chosen yet: the server sends the wrapper alone, hidden and with no `kalaka-money`.
+	const empty = form('<div data-kalaka-preview hidden></div>' + text('name'), { triggers: ['name'] });
+	await load(empty);
+	expect(previewOf().hidden).toBe(true);
+	expect(previewOf().classList.contains('kalaka-money')).toBe(false);
+
+	type(document.querySelector('form'), 'name', 'Teszt Elek');
+	await settle();
+
+	expect(previewOf().hidden).toBe(false);
+	expect(previewOf().classList.contains('kalaka-money')).toBe(true);
+	expect(previewOf().textContent).toContain('20 000 Ft');
+});

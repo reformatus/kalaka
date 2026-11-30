@@ -80,6 +80,12 @@ final class EventFormHost implements FormHost
     /** A key of the dropped set choice window (`choice_open.<field key>`): it reads as empty in an older revision. */
     private const CHOICE_OPEN_PREFIX = 'choice_open.';
 
+    /**
+     * The refusal reason the price ladder throws when the draft has no tier chosen yet (`TierSelection::select()`
+     * of the `kalaka-price-ladder` extension: core never names an extension class, so it compares the string).
+     */
+    private const NO_TIER_CHOSEN = 'no_tier_chosen';
+
     public function __construct(
         private readonly Events $events = new Events(),
         private readonly ?RegistrationSubmit $registrationSubmit = null,
@@ -756,8 +762,9 @@ final class EventFormHost implements FormHost
      * The price preview block's markup for the answers as they stand (S75): the walk's stored values typed as
      * the submit types them (`Forms::participantFacts()`), composed read-only by `DraftFee`, with the form's own
      * pool values so a limited offer reads the places left the form reads (0 while the event is full, CF4). A
-     * registration form only. A component's refusal or failure shows the block's one fixed text; only a failure
-     * is logged.
+     * registration form only. A component's refusal or failure shows the block's one fixed text, except the price
+     * ladder's „no tier chosen yet” (a draft has nothing to show: the empty hidden element); only a failure is
+     * logged.
      */
     public function pricePreview(
         Form $form,
@@ -786,8 +793,14 @@ final class EventFormHost implements FormHost
 
             return $fee === null ? PricePreviewMarkup::cannotSay() : PricePreviewMarkup::html($fee);
         } catch (FeeComponentFailed $failed) {
-            if (!$failed->getPrevious() instanceof FeeRefusal) {
+            $previous = $failed->getPrevious();
+            if (!$previous instanceof FeeRefusal) {
                 Boundary::report('price preview of form ' . $form->id, $failed);
+            } elseif ($previous->getMessage() === self::NO_TIER_CHOSEN) {
+                // A draft nobody has chosen a tier for yet owes nothing to show (owner 2026-11-30): the empty
+                // element, not the failure text. The reason is the price ladder's (`TierSelection::select()` of
+                // the `kalaka-price-ladder` extension, which core never names); it is not a failure worth a log.
+                return PricePreviewMarkup::empty();
             }
 
             return PricePreviewMarkup::cannotSay();

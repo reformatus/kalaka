@@ -102,7 +102,9 @@ an option somebody chose is refused rather than silently re-pricing them.
 - **Lines are append-only:** every change is a new, explained line with a
   source reference and an idempotency key.
 - **A line holds no free text and no personal data** (a bank reference, note or
-  reason lives where erasure can reach it), and **lines and decision records
+  reason lives where erasure can reach it), and **no name:** a line is named
+  from its source when it is read, so a renamed tier or charge shows its current
+  label on every line already written. **Lines and decision records
   survive erasure** ([Registrations](registrations-and-identity.md#attribution-and-erasure)).
 - **An invoice shows every line of its total, and the lines add up.** Support,
   the share and aid show whoever is invoiced; the invoice marks the part another

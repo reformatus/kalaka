@@ -169,7 +169,8 @@ values and conditions, prefill and form links
   any other. The price preview block (`Api\PricePreview::BLOCK`) shows, per
   payer, each line and the total the payer would owe if the form were submitted
   now, each payer's group named with its payer kind's label, re-fetched with
-  the form; one per page (a second is
+  the form, and renders nothing (an empty hidden element) until a tier is
+  chosen; one per page (a second is
   `price_preview_count`), registration forms only (an additional form renders
   nothing). A selected offer that awaits its request is composed as granted,
   and the line it moves reads `(elbírálástól függ)` in its label, the total

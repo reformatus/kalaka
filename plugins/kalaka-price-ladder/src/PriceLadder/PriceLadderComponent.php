@@ -13,9 +13,13 @@ use Kalaka\Pricing\Api\ConfigurableFeeComponent;
 use Kalaka\Pricing\Api\FeeComponentInput;
 use Kalaka\Pricing\Api\FeeStage;
 use Kalaka\Pricing\Api\FeeTargets;
+use Kalaka\Pricing\Api\LineName;
+use Kalaka\Pricing\Api\NamedFeeComponent;
 use Kalaka\Pricing\Api\PlainAmount;
 use Kalaka\Pricing\Api\ProposedComponentSettings;
 use Kalaka\Pricing\Api\ProvidesBase;
+use Kalaka\Registrations\Api\RegistrationKey;
+use Kalaka\Registrations\Api\Registrations;
 
 /**
  * The price ladder's fee component, at the tier stage: the chosen tier's current amount, owed by the
@@ -24,9 +28,10 @@ use Kalaka\Pricing\Api\ProvidesBase;
  * charged. It puts the applied tier into the facts of the later stages as the
  * computed value `price_tier.applied`, never stored. It reads the ladder as it is now (no tariff snapshot), or
  * the proposed tiers in a preview. The ladder sets only the base price; who pays how much of it is decided by
- * the registrant's answers (the share extension, S29), never by the tier.
+ * the registrant's answers (the share extension, S29), never by the tier. It names its one line
+ * (`NamedFeeComponent`): the chosen tier's own label, from the registration's current `price_tier` value.
  */
-final class PriceLadderComponent implements ProvidesBase, ConfigurableFeeComponent
+final class PriceLadderComponent implements ProvidesBase, ConfigurableFeeComponent, NamedFeeComponent
 {
     public const ID = 'price_ladder';
 
@@ -47,6 +52,7 @@ final class PriceLadderComponent implements ProvidesBase, ConfigurableFeeCompone
         private readonly TierRepository $tiers = new TierRepository(),
         private readonly TierSelection $selection = new TierSelection(),
         private readonly ?array $proposed = null,
+        private readonly Registrations $registrations = new Registrations(),
     ) {
     }
 
@@ -78,6 +84,30 @@ final class PriceLadderComponent implements ProvidesBase, ConfigurableFeeCompone
             $tier->amount->isPositive() ? [Payer::PARTICIPANT => $tier->amount] : [],
             computed: $computed
         );
+    }
+
+    /**
+     * The tier-stage line is named by the tier the registration currently has in `price_tier` (money.md,
+     * "Ledger": a charge line stores no name; the table asks the component). No answer, or one whose tier is no
+     * longer in the ladder, names nothing, so the line keeps its unnamed words („Részvételi díj” on the status
+     * page, „Díj” in the admin).
+     *
+     * @param list<?string> $items
+     * @return array<array-key, LineName>
+     */
+    public function lineNames(RegistrationKey $registration, array $items): array
+    {
+        if (!in_array(null, $items, true) && !in_array('', $items, true)) {
+            return [];
+        }
+        $chosen = $this->registrations->values($registration)[self::FIELD] ?? null;
+        foreach ($this->tiersOf($registration->eventId) as $tier) {
+            if ($tier->key === $chosen) {
+                return ['' => new LineName(LineName::COMPONENT, $tier->label)];
+            }
+        }
+
+        return [];
     }
 
     public function settingsToArray(int $eventId): array

@@ -150,8 +150,8 @@ final class DraftFeeTest extends PricingTestCase
         self::assertSame('64500.00000000', $draft->targets()['congregation']->amount());
 
         $html = PricePreviewMarkup::html($draft);
-        // Each payer's group: the payer kind's own label, the lines, then the total.
-        self::assertStringContainsString('<dt class="kalaka-money-payer-heading">Jelentkező</dt>', $html);
+        // Each payer's group: a section headed with the payer kind's own label, the lines, then the total.
+        self::assertStringContainsString('<h3 class="kalaka-money-payer-heading">Jelentkező</h3>', $html);
         self::assertStringContainsString('<dt>Részvételi díj</dt>', $html);
         self::assertStringContainsString('<dt>ÉMP</dt>', $html);
         self::assertStringContainsString(
