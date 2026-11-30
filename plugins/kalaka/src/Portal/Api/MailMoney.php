@@ -11,10 +11,10 @@ use Kalaka\Portal\MoneyWords;
 use Kalaka\Registrations\Api\RegistrationKey;
 
 /**
- * What a mail reads of the participant's money (mail.md, "Content"): the money table and the transfer block as
- * mail markup, and the words of one money movement, all through the same read as the page (`StatusRead`,
- * `MoneyRead`) at send time, so the mail and the page agree. Plain reads: nothing here writes, and no access
- * rule applies (the mail goes to the registration's own contact).
+ * What a mail reads of the money (mail.md, "Content"): the money tables — the participant's and each other payer's —
+ * and the transfer block as mail markup, and the words of one money movement, all through the same read as the
+ * page (`StatusRead`, `MoneyRead`) at send time, so the mail and the page agree. Plain reads: nothing here writes,
+ * and no access rule applies (the mail goes to the registration's own contact).
  */
 final class MailMoney
 {
@@ -25,15 +25,18 @@ final class MailMoney
     }
 
     /**
-     * The money table in mail markup; empty when the registration or its event does not exist, and wherever the
-     * page shows no money table (`RegistrationStatusView::showsMoney()`, the page's own rule: a waitlisted
-     * registration has none).
+     * The money tables in mail markup: the participant's, then each other payer's under its label, stacked (owner
+     * ruling 2026-11-30: a mail shows the congregation's table too, never side by side). Empty when the registration
+     * or its event does not exist, and wherever the page shows no money table
+     * (`RegistrationStatusView::showsMoney()`, the page's own rule: a waitlisted registration has none).
      */
     public function table(RegistrationKey $key): string
     {
         $view = $this->status->of($key);
 
-        return $view === null || !$view->showsMoney() ? '' : MailMarkup::money($view->money);
+        return $view === null || !$view->showsMoney()
+            ? ''
+            : MailMarkup::tables($view->money, $view->otherPayerMoney);
     }
 
     /** The transfer block in mail markup; empty exactly where the page's transfer block renders nothing (SB-4). */

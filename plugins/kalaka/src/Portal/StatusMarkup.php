@@ -142,8 +142,7 @@ final class StatusMarkup
             $state = '<p><strong>Fizetésre vár.</strong></p>';
         }
 
-        return $html . $state . self::moneySection($view) . self::payByCard($view) . self::withdraw($withdraw)
-            . '</section>';
+        return $html . $state . self::moneySection($view, true) . self::withdraw($withdraw) . '</section>';
     }
 
     /**
@@ -173,20 +172,38 @@ final class StatusMarkup
     /**
      * "Pénzügyek" with the money table and, while payment is open, the deadline, and the note under the table.
      * A withdrawn or removed registration always shows the table (owner topic 11) and has no deadline line.
+     *
+     * With other payers (the congregation share's), the participant's table and each other payer's stand in one
+     * `kalaka-money-pair`, side by side from 783 px and stacked below: the participant's column first, then one
+     * column per other payer in the read's order, each with its label as an `h4` above the same table. The card
+     * payment link, when `$card`, ends the participant's column only, and the note stays once under the pair; the
+     * reading order is the DOM's, with no CSS `order`: state, „Pénzügyek”, the participant's table, the deadline,
+     * the card payment link, the other payers' headings and tables, the note. The deadline line and the overdue
+     * box read the participant only.
      */
-    private static function moneySection(RegistrationStatusView $view): string
+    private static function moneySection(RegistrationStatusView $view, bool $card = false): string
     {
+        $button = $card ? self::payByCard($view) : '';
         if (!$view->showsMoney()) {
-            return '';
+            return $button;
         }
-        $money = $view->money;
-        $html = '<h3>Pénzügyek</h3>' . self::table($money);
+        $own = self::table($view->money);
         $day = $view->paymentDeadlineDay();
         if ($day !== null) {
-            $html .= '<p class="kalaka-deadline">Fizetési határidő: ' . esc_html(DateText::of($day)) . '</p>';
+            $own .= '<p class="kalaka-deadline">Fizetési határidő: ' . esc_html(DateText::of($day)) . '</p>';
+        }
+        $note = '<p>Az átutalásokat kézzel rögzítjük, ezért néhány napba is telhet, mire itt megjelennek.</p>';
+        if ($view->otherPayerMoney === []) {
+            return '<h3>Pénzügyek</h3>' . $own . $note . $button;
         }
 
-        return $html . '<p>Az átutalásokat kézzel rögzítjük, ezért néhány napba is telhet, mire itt megjelennek.</p>';
+        $columns = '<div class="kalaka-money-column kalaka-money-participant">' . $own . $button . '</div>';
+        foreach ($view->otherPayerMoney as $other) {
+            $columns .= '<div class="kalaka-money-column kalaka-money-other"><h4>' . esc_html($other->label)
+                . '</h4>' . self::table($other->money) . '</div>';
+        }
+
+        return '<h3>Pénzügyek</h3><div class="kalaka-money-pair">' . $columns . '</div>' . $note;
     }
 
     /**

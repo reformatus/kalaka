@@ -153,7 +153,10 @@ activated.**
   editor offers (or typed alone in a paragraph as `{{money_table}}` and
   `{{transfer_details}}`). They render through the status page's own read at
   send time, so the mail and the page agree, in a look of their own, and show
-  nothing for a waitlisted registration.
+  nothing for a waitlisted registration. The money table is one table per payer
+  with lines, the participant's and each other payer's, stacked one below the
+  other, each other payer's under its label; a mail has no columns, so unlike
+  the status page they are never side by side. [R531]
 - **The server renders the whole mail,** conditions included, at send time
   ([Sending](#sending)). **The template's title is the subject,** as plain
   text. Mail is sent as HTML only.

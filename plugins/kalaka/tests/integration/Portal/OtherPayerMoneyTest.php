@@ -14,13 +14,21 @@ use Kalaka\Portal\Api\OtherPayerMoney;
 use Kalaka\Portal\Api\StatusRead;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\RegistrationStatus;
+use Kalaka\Tests\Integration\Payments\FakeProvider;
 
 /** The other payers' money tables of the status read (`otherPayerMoney`), built like the participant's. [UNAPPROVED N692] */
 final class OtherPayerMoneyTest extends PortalTestCase
 {
-    /** Declares the kinds, in this order; the guard restores the contributions after the test. */
+    /** Whether this test has declared its payer kinds (a test may set up two registrations). */
+    private bool $kindsDeclared = false;
+
+    /** Declares the kinds, in this order, once per test; the guard restores the contributions after the test. */
     private function declare(string ...$kinds): void
     {
+        if ($this->kindsDeclared) {
+            return;
+        }
+        $this->kindsDeclared = true;
         $with = clone Contributions::current();
         foreach ($kinds as $id => $label) {
             $with->payerKindSource(new class ($id, $label) implements PayerKindSource {
@@ -166,5 +174,97 @@ final class OtherPayerMoneyTest extends PortalTestCase
         // participant's balance (the rule of what is payable now reads `balancesOf()`).
         self::assertSame(9, $counts[0]);
         self::assertSame($counts[0] + 1, $counts[1]);
+    }
+
+    public function testThePageStandsTheTwoTablesInOnePairAndTheNoteStaysOnceUnderBoth(): void
+    {
+        $key = $this->sharing('12A3');
+        $this->activate($key);
+
+        $html = $this->statusBlock();
+        self::assertSame(2, substr_count($html, '<table class="kalaka-money">'));
+        self::assertSame(1, substr_count($html, 'class="kalaka-money-pair"'));
+        self::assertSame(1, substr_count($html, '<h3>Pénzügyek</h3>'));
+        self::assertSame(1, substr_count($html, '<h4>Gyülekezet</h4>'));
+        // Reading order: the participant's column, then the congregation's, then the one note.
+        $own = strpos($html, 'kalaka-money-participant');
+        $other = strpos($html, 'kalaka-money-other');
+        $note = strpos($html, 'Az átutalásokat kézzel rögzítjük');
+        self::assertIsInt($own);
+        self::assertIsInt($other);
+        self::assertIsInt($note);
+        self::assertTrue($own < $other && $other < $note);
+        self::assertSame(1, substr_count($html, 'Az átutalásokat kézzel rögzítjük'));
+        // The deadline is the participant's, inside the participant's column.
+        self::assertSame(1, substr_count($html, 'Fizetési határidő'));
+        self::assertTrue(strpos($html, 'Fizetési határidő') < $other);
+        // The overall state shows once, above both tables.
+        self::assertTrue(strpos($html, 'Fizetésre vár') < $own);
+    }
+
+    public function testNoOtherPayerLinesLeavesTheOneTableAndItsMarkupAsItWas(): void
+    {
+        $key = $this->stored('12A3');
+        $this->charge($key, '40000');
+        $this->activate($key);
+
+        $html = $this->statusBlock();
+        self::assertStringNotContainsString('kalaka-money-pair', $html);
+        self::assertStringNotContainsString('kalaka-money-column', $html);
+        self::assertStringNotContainsString('<h4>', $html);
+        self::assertSame(1, substr_count($html, '<table class="kalaka-money">'));
+        // The one-table order is untouched: table, deadline, note.
+        $note = strpos($html, 'Az átutalásokat kézzel rögzítjük');
+        self::assertIsInt($note);
+        self::assertTrue(strpos($html, 'Fizetési határidő') < $note);
+    }
+
+    public function testAWithdrawnPageKeepsBothTablesAndAWaitlistedOneShowsNone(): void
+    {
+        $withdrawn = $this->sharing('12A3', RegistrationStatus::Withdrawn);
+        $this->activate($withdrawn);
+        $html = $this->statusBlock();
+        self::assertSame(2, substr_count($html, '<table class="kalaka-money">'));
+        self::assertStringNotContainsString('Fizetési határidő', $html);
+
+        $waitlisted = $this->sharing('00A0', RegistrationStatus::Waitlisted);
+        $this->activate($waitlisted);
+        $html = $this->statusBlock();
+        self::assertStringNotContainsString('<table', $html);
+        self::assertStringNotContainsString('kalaka-money-pair', $html);
+    }
+
+    public function testTheCardPaymentLinkEndsTheParticipantsColumnAndComesBeforeTheNoteOnlyWithAShare(): void
+    {
+        $this->declare(congregation: 'Gyülekezet');
+        $contributions = clone Contributions::current();
+        $contributions->paymentProvider(new FakeProvider());
+        Contributions::record($contributions);
+
+        $shared = $this->sharing('12A3');
+        $this->activate($shared);
+        $html = $this->statusBlock();
+        self::assertTrue((new StatusRead())->forActive()?->can->payCard);
+        self::assertSame(1, substr_count($html, 'kalaka-pay-card'));
+        $own = strpos($html, 'kalaka-money-participant');
+        $deadline = strpos($html, 'Fizetési határidő');
+        $button = strpos($html, 'kalaka-pay-card');
+        $other = strpos($html, 'kalaka-money-other');
+        $note = strpos($html, 'Az átutalásokat kézzel rögzítjük');
+        foreach ([$own, $deadline, $button, $other, $note] as $position) {
+            self::assertIsInt($position);
+        }
+        // N881: the button ends the participant's column, and the note follows the congregation's table.
+        self::assertTrue($own < $deadline && $deadline < $button && $button < $other && $other < $note);
+
+        // Without a share the order stays: table, deadline, note, then the button.
+        $alone = $this->stored('00A2');
+        $this->charge($alone, '40000');
+        $this->activate($alone);
+        $plain = $this->statusBlock();
+        self::assertSame(1, substr_count($plain, 'kalaka-pay-card'));
+        self::assertTrue(
+            strpos($plain, 'Az átutalásokat kézzel rögzítjük') < strpos($plain, 'kalaka-pay-card')
+        );
     }
 }

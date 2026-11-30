@@ -6,6 +6,7 @@ namespace Kalaka\Portal;
 
 use Kalaka\Foundation\Api\Money\MoneyText;
 use Kalaka\Portal\Api\MovementRow;
+use Kalaka\Portal\Api\OtherPayerMoney;
 use Kalaka\Portal\Api\ParticipantMoney;
 use Kalaka\Portal\Api\TransferDetails;
 
@@ -23,6 +24,28 @@ final class MailMarkup
     private const CELL = 'padding:6px 8px;border-top:1px solid #e5e5e5;vertical-align:top';
 
     private const RULE = 'padding:6px 8px;border-top:1px solid #888;vertical-align:top';
+
+    /** The label above a table in the mail: the page's `h4` level, as plain inline styles. */
+    private const LABEL = 'margin:16px 0 8px;font-size:16px;line-height:1.4;font-weight:bold';
+
+    /**
+     * The mail's money tables: the participant's, then one for each other payer (the congregation's, for example)
+     * under its label. A mail runs no media query and has no columns, so the tables stand one below the other,
+     * never side by side (owner ruling 2026-11-30); each is the same `money()`, so the rows and the words are the
+     * page's.
+     *
+     * @param list<OtherPayerMoney> $others the read's `otherPayerMoney`, in Ledger's payer order
+     */
+    public static function tables(ParticipantMoney $money, array $others): string
+    {
+        $html = self::money($money);
+        foreach ($others as $other) {
+            $html .= '<h4 style="' . self::LABEL . '">' . esc_html($other->label) . '</h4>'
+                . self::money($other->money);
+        }
+
+        return $html;
+    }
 
     /** The money table: owed rows, „Fizetendő összesen”, the movements, „Befizetve összesen”, the last row. */
     public static function money(ParticipantMoney $money): string
