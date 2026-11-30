@@ -49,6 +49,16 @@ export function consent(key) {
 	);
 }
 
+/**
+ * A choice field none of whose options the server offers: its wrapper stays, hidden and marked, with no
+ * control (rule 1, events-and-forms.md "Conditions").
+ */
+export function emptyChoice(key) {
+	return `<div class="kalaka-field wp-block-kalaka-choice-field" data-kalaka-field="${key}" hidden data-kalaka-no-options><fieldset><legend>${key}</legend></fieldset>${errorOf(
+		key
+	)}</div>`;
+}
+
 /** A hidden field as the server renders it: only the control that carries its value, no title, no error element. */
 export function hidden(key, value) {
 	return `<div class="kalaka-field" data-kalaka-field="${key}"><input type="hidden" name="${key}" value="${value}"></div>`;

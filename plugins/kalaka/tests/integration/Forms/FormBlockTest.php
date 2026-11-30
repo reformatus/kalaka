@@ -282,6 +282,38 @@ final class FormBlockTest extends FormsTestCase
         self::assertStringContainsString('value="extra"', $html);
     }
 
+    /**
+     * Rule 1 (events-and-forms.md, "Conditions"): a choice field none of whose options is offered renders
+     * nothing, but keeps its wrapper, hidden and marked, so a re-fetch can bring the options back into it.
+     */
+    public function testAChoiceFieldWithNoOfferedOptionKeepsAHiddenWrapperAndComesBackWithOne(): void
+    {
+        $never = $this->field('choice', 'tier', ['required' => true, 'options' => [
+            ['value' => 'pro_a', 'label' => 'PRO A', 'condition' => $this->compare('fee', 'extra')],
+        ]]);
+        $offered = $this->field('choice', 'tier', ['required' => true, 'options' => [
+            ['value' => 'pro_a', 'label' => 'PRO A', 'condition' => $this->compare('event.name', 'Nyári tábor')],
+        ]]);
+
+        $html = $this->render($this->formOf($this->sizes() . $never));
+        self::assertStringContainsString(
+            '<div class="kalaka-field wp-block-kalaka-choice-field" data-kalaka-field="tier"'
+            . ' hidden data-kalaka-no-options>',
+            $html
+        );
+        self::assertStringNotContainsString('value="pro_a"', $html);
+        // Its error element stays in the wrapper, so the script can show the required message in it.
+        self::assertStringContainsString(
+            '<span id="kalaka-field-tier-error" class="kalaka-field__error" hidden></span>',
+            $html
+        );
+
+        $shown = $this->render($this->formOf($this->sizes() . $offered));
+        self::assertStringContainsString('data-kalaka-field="tier">', $shown);
+        self::assertStringNotContainsString('data-kalaka-no-options', $shown);
+        self::assertStringContainsString('value="pro_a"', $shown);
+    }
+
     public function testTheContextCarriesTheVersionTheUrlsTheFailureTextAndTheTriggers(): void
     {
         $id = $this->formOf($this->sizes() . $this->branch('if', $this->compare('fee', 'extra'), ''));

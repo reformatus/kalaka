@@ -13,6 +13,7 @@ use Kalaka\Forms\Api\InvalidAnswers;
 use Kalaka\Forms\Api\Value;
 use Kalaka\Forms\Api\ValueContext;
 use Kalaka\Forms\Api\ValueType;
+use Kalaka\Forms\Engine\FormWalk;
 use Kalaka\Foundation\Api\Error\InvalidInput;
 use Kalaka\Foundation\Api\Error\SystemFailure;
 use Kalaka\Foundation\Api\Money\Currency;
@@ -249,6 +250,48 @@ final class FormAvailabilityTest extends FormsTestCase
         } catch (InvalidAnswers $e) {
             self::assertSame(['first' => 'Ezt a mezőt ki kell töltened.'], $e->fields);
         }
+    }
+
+    /**
+     * Rule 1 (events-and-forms.md, "Conditions"): a choice field none of whose options is offered renders
+     * nothing, but still counts as shown, so a required one is missing at submit and in a page's re-fetch.
+     */
+    public function testARequiredChoiceWithNoOfferedOptionIsMissingAtSubmitAndOnARefetch(): void
+    {
+        $definition = $this->tierForm();
+
+        try {
+            $this->forms->validate($definition, $this->slot());
+            self::fail('The answers were accepted.');
+        } catch (InvalidAnswers $e) {
+            self::assertSame(['tier' => FormWalk::REQUIRED], $e->fields);
+        }
+
+        $availability = $this->forms->availability($definition, $this->slot(), $this->eventFacts(), 0);
+        self::assertTrue($availability->shows('tier'));
+        self::assertSame([], $availability->offeredOptions('tier'));
+        self::assertSame(['tier' => FormWalk::REQUIRED], $availability->errors);
+    }
+
+    /**
+     * One page: the slot's fields, a track, and a tier every option of which is offered only for the PRO
+     * track, which is unanswered.
+     */
+    private function tierForm(): FormDefinition
+    {
+        $page = '<!-- wp:kalaka/form-page -->'
+            . $this->slotFields()
+            . $this->field('choice', 'track', ['options' => [
+                ['value' => 'pro', 'label' => 'PRO'],
+                ['value' => 'ifi', 'label' => 'Ifi'],
+            ]])
+            . $this->field('choice', 'tier', ['required' => true, 'options' => [
+                ['value' => 'pro_a', 'label' => 'PRO A', 'condition' => $this->when('track', 'equals', 'pro')],
+                ['value' => 'pro_b', 'label' => 'PRO B', 'condition' => $this->when('track', 'equals', 'pro')],
+            ]])
+            . '<!-- /wp:kalaka/form-page -->';
+
+        return $this->forms->definition($this->readForm($this->insertForm($page)));
     }
 
     public function testAnUndeclaredKeyIsRefusedForADraftToo(): void
