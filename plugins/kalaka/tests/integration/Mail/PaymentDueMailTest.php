@@ -83,7 +83,9 @@ final class PaymentDueMailTest extends MailBodyTestCase
             StatusMarkup::status($status->of($key), false)
         );
         self::assertNull($status->of($key)?->paymentDeadlineDay());
-        self::assertTrue($values->context($key, self::now())->get(MailValues::PAYMENT_DUE)->isEmpty());
+        self::assertTrue(
+            $values->context($key, self::now(), paymentDue: true)->get(MailValues::PAYMENT_DUE)->isEmpty()
+        );
 
         // Answered: the same page and the same key show the deadline again.
         $this->fieldValue($key, 'support_answer', 'approved');
@@ -93,7 +95,7 @@ final class PaymentDueMailTest extends MailBodyTestCase
         );
         self::assertSame(
             '2026. december 7.',
-            $values->context($key, self::now())->get(MailValues::PAYMENT_DUE)->text
+            $values->context($key, self::now(), paymentDue: true)->get(MailValues::PAYMENT_DUE)->text
         );
     }
 
@@ -126,6 +128,113 @@ final class PaymentDueMailTest extends MailBodyTestCase
 
         self::assertStringNotContainsString('Fizetési határidő', $this->page($key));
         self::assertSame('', $this->mailValue($key));
+    }
+
+    public function testTheOverdueDateIsStillTheDateThePageShows(): void
+    {
+        // Registered on 1 November, seven days due: the due day is 8 November, past at the mail's moment.
+        $key = $this->key('2026-11-01 08:00:00');
+        $this->charge($key);
+
+        $view = (new StatusRead())->of($key);
+        self::assertTrue($view?->payment?->overdue);
+        self::assertStringContainsString('Lejárt a fizetési határidő.', $this->page($key));
+        self::assertStringContainsString('Fizetési határidő: 2026. november 8.', $this->page($key));
+        self::assertSame('2026. november 8.', $this->mailValue($key));
+    }
+
+    public function testNoDeadlineForAWithdrawnRegistrationWithAFeeStillDue(): void
+    {
+        $key = $this->key(status: 'withdrawn');
+        $this->charge($key);
+
+        $view = (new StatusRead())->of($key);
+        self::assertTrue($view?->money->due?->isPositive());
+        self::assertStringContainsString('Még fizetendő', $this->page($key));
+        self::assertStringNotContainsString('Fizetési határidő', $this->page($key));
+        self::assertSame('', $this->mailValue($key));
+    }
+
+    public function testNoDeadlineForARemovedRegistrationWithAFeeStillDue(): void
+    {
+        $key = $this->key(status: 'removed');
+        $this->charge($key);
+
+        $view = (new StatusRead())->of($key);
+        self::assertTrue($view?->money->due?->isPositive());
+        self::assertStringContainsString('Még fizetendő', $this->page($key));
+        self::assertStringNotContainsString('Fizetési határidő', $this->page($key));
+        self::assertSame('', $this->mailValue($key));
+    }
+
+    public function testNoDeadlineWhenOverpaid(): void
+    {
+        $key = $this->key();
+        $this->charge($key);
+        $this->payment($key, '90000');
+
+        $view = (new StatusRead())->of($key);
+        self::assertTrue($view?->money->overpaid?->isPositive());
+        self::assertStringContainsString('Túlfizetés', $this->page($key));
+        self::assertStringNotContainsString('Fizetési határidő', $this->page($key));
+        self::assertSame('', $this->mailValue($key));
+    }
+
+    public function testNoDeadlineForAnArchivedEvent(): void
+    {
+        global $wpdb;
+        $key = $this->key();
+        $this->charge($key);
+        $wpdb->update($wpdb->prefix . 'kalaka_events', ['state' => 'archived'], ['id' => $this->event]);
+        ObjectCache::clear();
+
+        self::assertStringNotContainsString('Fizetési határidő', $this->page($key));
+        self::assertSame('', $this->mailValue($key));
+    }
+
+    /**
+     * The read is made only for a body that mentions the key: the page shows a deadline here, but a context built
+     * without the flag carries none, and the same context with the flag carries the page's date.
+     */
+    public function testABodyWithoutTheKeyRunsNoStatusRead(): void
+    {
+        $key = $this->key();
+        $this->charge($key);
+
+        self::assertStringContainsString('Fizetési határidő: 2026. december 7.', $this->page($key));
+        $values = new MailValues();
+        self::assertTrue($values->context($key, self::now())->get(MailValues::PAYMENT_DUE)->isEmpty());
+        self::assertSame(
+            '2026. december 7.',
+            $values->context($key, self::now(), paymentDue: true)->get(MailValues::PAYMENT_DUE)->text
+        );
+    }
+
+    /** A condition reads the key too, so the body mentioning it only in a condition still sees the date. */
+    public function testAConditionOnTheKeySeesTheDate(): void
+    {
+        $key = $this->key();
+        $this->charge($key);
+        $body = $this->document(
+            $this->event,
+            $this->branch(
+                'if',
+                $this->paragraph('A határidő december 7.'),
+                [
+                    'match' => 'all',
+                    'items' => [[
+                        'key' => MailValues::PAYMENT_DUE,
+                        'operator' => 'equals',
+                        'value' => '2026-12-07',
+                    ]],
+                ]
+            ) . "\n" . $this->branch('else', $this->paragraph('Nincs határidő.'))
+        );
+        $this->switchOn($this->event, 'registered', $body);
+
+        $html = (new MailRenderer())->render($this->event, 'registered', $key, self::now())->html;
+        self::assertStringContainsString('A határidő december 7.', self::text($html));
+        self::assertStringNotContainsString('Nincs határidő.', $html);
     }
 
     public function testTheDueDayIsTheSiteZonesDayNearMidnight(): void

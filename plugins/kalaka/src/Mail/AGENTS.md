@@ -91,9 +91,11 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   no plain-text twin.
 - The payment deadline is the mail value `registration.payment_due`: a date, the due day the status page shows
   (the end of `PaymentView::paymentDue` minus one day in the site time zone), or none wherever the page shows
-  no deadline line (no payment-due N, a request awaiting an answer, nothing due, a waitlisted registration or a
-  closed event). It is the page's one rule, `RegistrationStatusView::paymentDeadlineDay()`, read through
-  `Portal\Api\MailMoney` at send time, never re-derived in Mail. [UNAPPROVED N1800]
+  no deadline line (no payment-due N, a request awaiting an answer, nothing due, a withdrawn or removed
+  registration with a fee still due, a waitlisted registration or a closed event). It is the page's one rule,
+  `RegistrationStatusView::paymentDeadlineDay()`, read through `Portal\Api\MailMoney` at send time, never
+  re-derived in Mail, and read only for a body that mentions the key (an inline value or a condition), so a mail
+  that never reads it costs no status read. [UNAPPROVED N1800]
 - The same two blocks typed by hand: a paragraph or an HTML block that holds only `{{money_table}}` or
   `{{transfer_details}}` is the matching block (`Body\MailBlocks::expand()`, at any depth, in a condition's branch
   too). Both readers of a body, `Body\BodyCheck` and `Body\MailRenderer`, read the body through it; the stored body

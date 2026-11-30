@@ -53,8 +53,10 @@ use Kalaka\Registrations\Api\SecretLinks;
  *
  * The payment deadline, `registration.payment_due`: a date, the due day the status page shows (the end of
  * `PaymentView::paymentDue` minus one day in the site time zone), or none wherever the page shows no deadline
- * line: no payment-due N, a request awaiting an answer, nothing due, a waitlisted registration or a closed event.
- * It is the page's one rule, `RegistrationStatusView::paymentDeadlineDay()`, through `Portal\Api\MailMoney`.
+ * line: no payment-due N, a request awaiting an answer, nothing due, a withdrawn or removed registration with a
+ * fee still due, a waitlisted registration or a closed event. It is the page's one rule,
+ * `RegistrationStatusView::paymentDeadlineDay()`, through `Portal\Api\MailMoney`, and made only for a body that
+ * mentions the key (an inline value or a condition), so a mail that never reads it costs no status read.
  * [UNAPPROVED N1800]
  */
 final class MailValues
@@ -221,6 +223,8 @@ final class MailValues
      * @param bool $passwordLink whether the body reads `account.password_link`: only then is a link made
      * @param list<int> $pages the pages whose link the body places (`pageLinks()`): only those links are made
      * @param ?int $lineId the ledger line that caused a "payment recorded" mail: the `payment.*` keys read it
+     * @param bool $paymentDue whether the body mentions `registration.payment_due`: only then is the status page's
+     *        deadline read (one `StatusRead`), else the key is none and no read runs
      * @throws SystemFailure no such registration (`no_registration`) or event (`no_event`), a slot form that
      *         is not usable now, or a field of a type no longer contributed
      */
@@ -230,6 +234,7 @@ final class MailValues
         bool $passwordLink = false,
         array $pages = [],
         ?int $lineId = null,
+        bool $paymentDue = false,
     ): ValueContext {
         $record = $this->read($key);
         $link = $this->links->url($key, home_url('/'));
@@ -283,7 +288,7 @@ final class MailValues
             self::CODE => $facts->get(RegistrationFacts::CODE),
             self::STATUS => $facts->get(RegistrationFacts::STATUS),
             self::LINK => self::text($link),
-            self::PAYMENT_DUE => $this->paymentDue($key),
+            self::PAYMENT_DUE => $paymentDue ? $this->paymentDue($key) : Value::none(ValueType::Date),
             self::FROM_WAITLIST => Value::choice([$fromWaitlist ? 'yes' : 'no'], ''),
             self::AWAITS_ANSWER => $facts->get(RegistrationFacts::AWAITS_ANSWER),
             self::ACCOUNT_UNVERIFIED => $unverified === null
@@ -296,7 +301,8 @@ final class MailValues
 
     /**
      * The `registration.payment_due` value: the day the status page shows as the payment deadline, or none
-     * wherever it shows no deadline line (`Portal\Api\MailMoney::paymentDeadlineDay()`). [UNAPPROVED N1800]
+     * wherever it shows no deadline line (`Portal\Api\MailMoney::paymentDeadlineDay()`). Read only for a body that
+     * mentions the key. [UNAPPROVED N1800]
      */
     private function paymentDue(RegistrationKey $key): Value
     {

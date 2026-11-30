@@ -101,12 +101,15 @@ final class MailRenderer
             throw BodyUnusable::of($e);
         }
         // Only the "payment recorded" mail reads a line: the `payment.*` keys are none in every other mail.
+        // The deadline is read only for a body that mentions its key; a body's conditions count too, so this asks
+        // the content, not `Values::placedKeys()`.
         $context = $this->values->context(
             $registration,
             $now,
             MailValues::readsPasswordLink($body->content),
             MailValues::pageLinks($body->content),
-            $lineId
+            $lineId,
+            str_contains($body->content, MailValues::PAYMENT_DUE)
         );
         MailInProgress::push($registration);
         try {
