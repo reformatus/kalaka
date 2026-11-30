@@ -8,11 +8,15 @@ use Kalaka\Extras\Charges\SetExtraCharges;
 use Kalaka\Foundation\Api\Audit\Subject;
 use Kalaka\Foundation\Api\Money\Currency;
 use Kalaka\Foundation\Api\Money\Money;
+use Kalaka\Foundation\Api\Module\Contributions;
 use Kalaka\Foundation\Api\UseCase\Context;
 use Kalaka\Foundation\ObjectCache;
 use Kalaka\Ledger\Api\Ledger;
 use Kalaka\Ledger\Api\LineKind;
 use Kalaka\Ledger\Api\NewLine;
+use Kalaka\Ledger\Api\PayerKind;
+use Kalaka\Ledger\Api\PayerKindInput;
+use Kalaka\Ledger\Api\PayerKindSource;
 use Kalaka\Mail\Api\ActionMails;
 use Kalaka\Mail\Body\ActionMailComposer;
 use Kalaka\Mail\Body\BodyCheck;
@@ -71,6 +75,7 @@ final class MoneyMailTest extends MailBodyTestCase
         ?string $note = null,
         bool $correction = false,
         ?string $source = null,
+        string $payer = 'participant',
     ): int {
         global $wpdb;
         $registration = $this->key();
@@ -79,7 +84,7 @@ final class MoneyMailTest extends MailBodyTestCase
             'event_id' => $this->event,
             'code' => $registration->code,
             'kind' => $kind,
-            'payer' => 'participant',
+            'payer' => $payer,
             'amount' => $amount,
             'currency' => 'HUF',
             'source_type' => $kind === 'charge' ? 'fee_component' : 'wp_user',
@@ -444,6 +449,61 @@ final class MoneyMailTest extends MailBodyTestCase
 
         self::assertSame('', trim(self::text($html)));
         self::assertStringNotContainsString('<table', $html);
+    }
+
+    public function testTheMoneyTablesShowTheOtherPayersTableStackedUnderItsLabel(): void
+    {
+        $this->declareKind('congregation', 'Gyülekezet');
+        // The share pair and a payment by the congregation: the participant's table first, then the congregation's.
+        $this->line('charge', '-20000', source: 'share');
+        $this->line('charge', '20000', source: 'share', payer: 'congregation');
+        $this->line('manual_payment', '-5000', 'cash', '2026-11-29', payer: 'congregation');
+
+        $html = $this->render(self::alone('{{money_table}}'), 'confirmed');
+
+        // Two tables in the mail's own look, one below the other, the congregation's under its label.
+        self::assertSame(2, substr_count($html, '<table cellpadding="0" cellspacing="0"'));
+        $first = strpos($html, '<table cellpadding="0" cellspacing="0"');
+        $label = strpos($html, '>Gyülekezet</h4>');
+        $second = $first === false
+            ? false
+            : strpos($html, '<table cellpadding="0" cellspacing="0"', $first + 1);
+        self::assertIsInt($first);
+        self::assertIsInt($label);
+        self::assertIsInt($second);
+        self::assertTrue($first < $label && $label < $second, 'the participant\'s table, its label, then the other');
+        self::assertStringNotContainsString('kalaka-money-pair', $html);
+        self::assertStringNotContainsString('display:grid', $html);
+
+        $text = self::text($html);
+        self::assertSame(2, substr_count($text, 'Fizetendő összesen'));
+        // The participant's table stays its own (40 000 Ft still to pay, none of the congregation's payment),
+        // then the congregation's, with the label between them.
+        self::assertTrue(strpos($text, 'Még fizetendő 40 000 Ft') < strpos($text, 'Gyülekezet'));
+        self::assertTrue(strpos($text, 'Gyülekezet') < strpos($text, 'Még fizetendő 15 000 Ft'));
+        self::assertSame(1, substr_count($text, 'Befizetés'));
+    }
+
+    /** Declares one payer kind for this test only; the contributions guard restores them afterwards. */
+    private function declareKind(string $id, string $label): void
+    {
+        $with = clone Contributions::current();
+        $with->payerKindSource(new class ($id, $label) implements PayerKindSource {
+            public function __construct(private readonly string $id, private readonly string $label)
+            {
+            }
+
+            public function kind(): PayerKind
+            {
+                return new PayerKind($this->id, $this->label);
+            }
+
+            public function appliesTo(PayerKindInput $input): bool
+            {
+                return true;
+            }
+        });
+        Contributions::record($with);
     }
 
     public function testATypedKeyInsideAConditionsBranchRenders(): void
