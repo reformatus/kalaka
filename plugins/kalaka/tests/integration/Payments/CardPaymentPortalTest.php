@@ -282,7 +282,7 @@ final class CardPaymentPortalTest extends PortalTestCase
 
         self::assertTrue(rest_cookie_check_errors(null));
         self::assertSame($user, get_current_user_id(), 'the cookie check keeps the person signed in');
-        self::assertTrue(wp_verify_nonce($cardNonce, CardPaymentRoute::NONCE_ACTION));
+        self::assertNotFalse(wp_verify_nonce($cardNonce, CardPaymentRoute::NONCE_ACTION));
 
         // Without the `wp_rest` nonce a card nonce of the same person fails: the check signs the person out first.
         $cardNonce = wp_create_nonce(CardPaymentRoute::NONCE_ACTION);
