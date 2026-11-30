@@ -39,6 +39,10 @@ final class CardPaymentPortalTest extends PortalTestCase
     public function tear_down(): void
     {
         $GLOBALS['wp_rest_server'] = null;
+        $_POST = [];
+        $_REQUEST = [];
+        unset($GLOBALS['wp_rest_auth_cookie'], $_SERVER['HTTP_X_WP_NONCE']);
+        wp_set_current_user(0);
 
         parent::tear_down();
     }
@@ -142,6 +146,8 @@ final class CardPaymentPortalTest extends PortalTestCase
         $this->go_to(home_url('/'));
         $off = $this->statusBlock();
         self::assertStringContainsString('<form class="kalaka-pay-card" method="post" action="', $off);
+        self::assertStringContainsString('name="kalaka_card_nonce"', $off);
+        self::assertStringNotContainsString('name="_wpnonce"', $off);
         self::assertStringNotContainsString('name="return_url"', $off);
 
         $page = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish']);
@@ -167,7 +173,7 @@ final class CardPaymentPortalTest extends PortalTestCase
             parse_str($body, $params);
         }
         // Every ordinary post carries the page's nonce, as the rendered form and a script do.
-        $params['_wpnonce'] = wp_create_nonce(CardPaymentRoute::NONCE_ACTION);
+        $params[CardPaymentRoute::NONCE_FIELD] = wp_create_nonce(CardPaymentRoute::NONCE_ACTION);
         $request->set_body_params($params);
 
         return rest_do_request($request);
@@ -217,7 +223,7 @@ final class CardPaymentPortalTest extends PortalTestCase
         $this->owing();
         $request = new \WP_REST_Request('POST', '/kalaka-portal/v1/card-payment');
         $request->set_header('Content-Type', $contentType);
-        $request->set_body_params($bad ? ['_wpnonce' => 'kalaka_wrong'] : []);
+        $request->set_body_params($bad ? [CardPaymentRoute::NONCE_FIELD => 'kalaka_wrong'] : []);
 
         $response = rest_do_request($request);
 
@@ -232,6 +238,42 @@ final class CardPaymentPortalTest extends PortalTestCase
                 (string) $response->get_headers()['Set-Cookie']
             );
         }
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function loggedInStates(): array
+    {
+        return [
+            'logged out' => [false],
+            'logged in' => [true],
+        ];
+    }
+
+    /**
+     * WordPress's cookie check (`rest_cookie_check_errors` on `rest_authentication_errors`) reads
+     * `$_REQUEST['_wpnonce']` as a `wp_rest` nonce, before any route runs; `rest_do_request()` never runs it.
+     * The card start's own field must therefore not be named `_wpnonce`, on either side of a login.
+     *
+     * @dataProvider loggedInStates
+     */
+    public function testTheCardNonceFieldIsNotTakenAsAWordPressRestNonce(bool $loggedIn): void
+    {
+        if ($loggedIn) {
+            wp_set_current_user(self::factory()->user->create(['role' => 'subscriber']));
+            $GLOBALS['wp_rest_auth_cookie'] = true;
+        } else {
+            wp_set_current_user(0);
+            unset($GLOBALS['wp_rest_auth_cookie']);
+        }
+        unset($_SERVER['HTTP_X_WP_NONCE']);
+        // phpcs:disable WordPress.Security.NonceVerification -- a test of WordPress's own check
+        $_POST = [CardPaymentRoute::NONCE_FIELD => wp_create_nonce(CardPaymentRoute::NONCE_ACTION)];
+        $_REQUEST = $_POST;
+        // phpcs:enable WordPress.Security.NonceVerification
+
+        $result = apply_filters('rest_authentication_errors', null);
+
+        self::assertNotInstanceOf(\WP_Error::class, $result);
     }
 
     public function testAJsonPostGivesTheUrl(): void
