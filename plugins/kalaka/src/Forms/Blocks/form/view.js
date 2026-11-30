@@ -20,11 +20,11 @@
  * button moves between the pages it went through. A terminal page has neither Tovább nor Küldés; it has
  * Vissza unless the server sent the person there by refusing a submit.
  *
- * While a re-fetch, a page check or a send runs, the form is `aria-busy` (dimmed, its fields take no
- * pointer input, by `view.css`) and its buttons `aria-disabled`, though they still take clicks; after 2
- * seconds a spinner shows over it. A failed re-fetch
- * leaves the form out of date: it cannot move on or be sent, and a click on Tovább or Küldés re-runs the
- * re-fetch.
+ * While a re-fetch, a page check or a send runs, the form is `aria-busy` (dimmed, by `view.css`) and its
+ * buttons `aria-disabled`; its fields keep taking clicks and taps, so a change made then still lands, and
+ * the buttons' clicks are guarded here, never by the look; after 2 seconds a spinner shows over it. A failed
+ * re-fetch leaves the form out of date: it cannot move on or be sent, and a click on Tovább or Küldés
+ * re-runs the re-fetch.
  *
  * One request runs per form at a time (`refetch()`): changes made while a re-fetch runs are coalesced into
  * one follow-up with the latest answers, and only the answer to a request sent after the last change is

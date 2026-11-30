@@ -7,6 +7,7 @@ import {
 	form,
 	hidden,
 	load,
+	number,
 	radios,
 	respond,
 	sentBody,
@@ -597,5 +598,104 @@ describe('a field that stops showing after a re-fetch (N2)', () => {
 		await settle();
 		expect(control().disabled).toBe(false);
 		expect(slot().textContent).toBe('');
+	});
+});
+
+// The busy form keeps taking pointer input (owner ruling 6, 2026-11-30): an edit of a number field fires
+// `change` on the blur of a click elsewhere, and that click must land while the re-fetch it starts runs.
+describe('a click that lands while a re-fetch runs', () => {
+	const busyPage = form(
+		number('amount') +
+			radios('community', ['yes', 'no']) +
+			radios('fee', ['basic', 'extra_support']),
+		{ triggers: ['amount', 'fee'] }
+	);
+
+	const allShown = {
+		availability: {
+			fields: { amount: true, community: true, fee: true },
+			chains: [],
+			options: {},
+			triggers: ['amount', 'fee'],
+		},
+		parts: {},
+	};
+
+	test('a tick of a field that triggers nothing survives the applied answer', async () => {
+		const pending = deferred();
+		globalThis.fetch.mockReturnValueOnce(pending.promise);
+		await load(busyPage);
+
+		// The click that leaves the number field: its change starts the re-fetch.
+		type(root(), 'amount', '500');
+		await settle();
+		const before = root().querySelector('input[name="community"][value="yes"]');
+		choose(root(), 'community', 'yes');
+		await settle();
+
+		pending.resolve(
+			respond(200, {
+				...allShown,
+				parts: { community: radios('community', ['yes', 'no']) },
+			})
+		);
+		await settle();
+
+		expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+		const fresh = root().querySelector('input[name="community"][value="yes"]');
+		expect(fresh).not.toBe(before);
+		expect(fresh.checked).toBe(true);
+	});
+
+	test('a tick of a trigger survives and the one follow-up request carries it', async () => {
+		const pending = deferred();
+		globalThis.fetch.mockReturnValueOnce(pending.promise);
+		await load(busyPage);
+
+		type(root(), 'amount', '500');
+		await settle();
+		const before = root().querySelector('input[name="fee"][value="extra_support"]');
+		choose(root(), 'fee', 'extra_support');
+		await settle();
+		expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+
+		globalThis.fetch.mockResolvedValueOnce(
+			respond(200, {
+				...allShown,
+				parts: { fee: radios('fee', ['basic', 'extra_support']) },
+			})
+		);
+		pending.resolve(respond(200, allShown));
+		await settle();
+
+		expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+		expect(sentBody(1).answers).toEqual({
+			amount: '500',
+			fee: 'extra_support',
+		});
+		const fresh = root().querySelector('input[name="fee"][value="extra_support"]');
+		expect(fresh).not.toBe(before);
+		expect(fresh.checked).toBe(true);
+	});
+});
+
+// Every guard against a second request is the script's (the `sending` flag, the busy checks and the buttons'
+// `aria-disabled`); the loading look only dims the form.
+describe('the busy form\'s pointer input', () => {
+	test('does not block the form\'s fields with `pointer-events`', () => {
+		const css = require('fs')
+			.readFileSync(
+				require.resolve('../../src/Forms/Blocks/form/view.css'),
+				'utf8'
+			)
+			.replace(/\/\*[\s\S]*?\*\//g, '');
+		const busy = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((match) =>
+			match[1].includes('[aria-busy')
+		);
+
+		expect(busy.length).toBeGreaterThan(0);
+		for (const [, , body] of busy) {
+			expect(body).not.toMatch(/pointer-events/);
+		}
 	});
 });

@@ -14,6 +14,10 @@ export function text(key) {
 	return field(key, `<input type="text" name="${key}" required>`);
 }
 
+export function number(key) {
+	return field(key, `<input type="number" name="${key}">`);
+}
+
 export function area(key) {
 	return field(key, `<textarea name="${key}"></textarea>`);
 }
