@@ -176,13 +176,17 @@ values and conditions, prefill and form links
   them applies to. Forms names no other module's block.
 - A form may hold `core/columns` and `core/column` as it holds `core/group`: a
   field inside one is declared, walked, validated, conditioned and keyed like
-  any other. The price preview block (`Api\PricePreview::BLOCK`) shows what the
-  participant and the congregation would owe if the form were submitted now,
-  re-fetched with the form; one per page (a second is `price_preview_count`),
-  registration forms only (an additional form renders nothing). A selected offer
-  that awaits its request is composed as granted, and each amount it changes
-  reads `(elbírálástól függ)` in its label; a limited offer reads the form's
-  `seats_left` value, 0 while the event is full. While a form
+  any other. The price preview block (`Api\PricePreview::BLOCK`) shows, per
+  payer, each non-zero line and the total the payer would owe if the form were
+  submitted now, each payer's group named with its payer kind's label, the
+  participant's group always and the congregation's only when it has a line,
+  re-fetched with the form, and renders nothing (an empty hidden element) until
+  a tier is chosen. [UNAPPROVED R483] One per page (a second is
+  `price_preview_count`), registration forms only (an additional form renders
+  nothing). A selected offer that awaits its request is composed as granted,
+  and the line it moves reads `(elbírálástól függ)` in its label, the total
+  none; a limited offer reads the form's `seats_left` value, 0 while the event
+  is full. While a form
   holds it, its triggers take every field whose participant field is an
   extension's or money relevant, from `FormHost::moneyRelevantKeys()`, never a
   hand list.
@@ -303,6 +307,12 @@ values and conditions, prefill and form links
   unanswered required choice has its own required error, and the fields of
   any branch shown at that moment (an `else` among them) are checked like any
   shown field.
+- A choice field none of whose options is offered renders nothing: its wrapper
+  stays, hidden and marked `data-kalaka-no-options`, so a re-fetch brings its
+  options back into it, and it still counts as shown, so a required one refuses
+  Next and the submit. When that is the form's only error the page shows the
+  field with its message and focuses its `fieldset`, named by its legend and
+  described by the error element (`Blocks/form/view.js`).
 - True, false and unknown are separate. A comparison on a missing value (or
   against a missing date) is unknown, `not` leaves unknown unknown, only
   `empty` reads a missing value, and unknown counts as not matched. A shown

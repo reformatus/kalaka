@@ -1,6 +1,7 @@
 /**
  * The answer dialog (slice B): where focus goes (the first field on open, the field a failed check is about),
- * the checks, the double-submit guard, what it sends and what it hands to `onDone`. Like the record dialog's
+ * the checks, the double-submit guard, what it sends and what it hands to `onDone`. An aid request has no yes/no
+ * choice (owner 2026-11-30): its figures and amount box show at once and 0 is its „nem”. Like the record dialog's
  * test: the real AnswerDialog with small stand-ins for wp-components; `api.js` and `@wordpress/api-fetch` stay real.
  * Every string is unapproved until the owner ticks its box: [UNAPPROVED T7] to [UNAPPROVED T11], see `REQUESTS`.
  */
@@ -157,9 +158,48 @@ describe( 'focus', () => {
 		expect( apiFetch ).not.toHaveBeenCalled();
 	} );
 
-	test( 'goes to the amount when an aid "yes" has none', async () => {
+	test( 'an aid has no choice: the amount box is the only field and takes the focus', async () => {
 		await render( aid );
-		await choose( 'yes' );
+		expect( radio( 'yes' ) ).toBeNull();
+		expect( radio( 'no' ) ).toBeNull();
+		expect( document.activeElement ).toBe( amountField() );
+	} );
+
+	test( 'an aid selects the prefilled amount on open, so typing replaces it (N1861)', async () => {
+		const held = {
+			...aid,
+			aid: {
+				full_price: '30000.00000000',
+				can_pay: null,
+				asked: '12000.00000000',
+				max_award: '30000.00000000',
+			},
+		};
+		await render( held );
+		const field = amountField();
+		expect( document.activeElement ).toBe( field );
+		expect( field.value ).toBe( '12000' );
+		expect( field.selectionStart ).toBe( 0 );
+		expect( field.selectionEnd ).toBe( 5 );
+	} );
+
+	test( 'an answered aid opens with its current answer, not the asked amount (N1861)', async () => {
+		await render( {
+			...aid,
+			state: 'approved',
+			amount: '5000.00000000',
+			aid: {
+				full_price: '30000.00000000',
+				can_pay: null,
+				asked: '12000.00000000',
+				max_award: '30000.00000000',
+			},
+		} );
+		expect( amountField().value ).toBe( '5000' );
+	} );
+
+	test( 'goes to the amount when the aid has none', async () => {
+		await render( aid );
 		await submit();
 		expect( host.textContent ).toContain( REQUESTS.awardEmpty );
 		expect( document.activeElement ).toBe( amountField() );
@@ -168,42 +208,72 @@ describe( 'focus', () => {
 } );
 
 describe( 'the checks', () => {
-	test( 'an amount of zero is refused with the money dialog\'s text', async () => {
+	test( 'an amount that is not a number is refused with the money dialog\'s text', async () => {
 		await render( aid );
-		await choose( 'yes' );
-		await type( amountField(), '0' );
+		await type( amountField(), 'abc' );
 		await submit();
 		expect( host.textContent ).toContain( MONEY.amountBad );
 		expect( apiFetch ).not.toHaveBeenCalled();
 	} );
+
+	test( 'a negative amount is refused too', async () => {
+		await render( aid );
+		await type( amountField(), '-5' );
+		await submit();
+		expect( host.textContent ).toContain( MONEY.amountBad );
+		expect( apiFetch ).not.toHaveBeenCalled();
+	} );
+
+	test( 'an empty amount is an error, not a „nem” (owner 2026-11-30)', async () => {
+		await render( aid );
+		await submit();
+		expect( errorsIn( host ) ).toEqual( [ REQUESTS.awardEmpty ] );
+		expect( apiFetch ).not.toHaveBeenCalled();
+	} );
+
+	test( 'zero is the „nem”: it sends today\'s no input, with no amount', async () => {
+		await render( aid );
+		await type( amountField(), '0' );
+		await submit();
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		const input = apiFetch.mock.calls[ 0 ][ 0 ].data.input;
+		expect( input ).toStrictEqual( {
+			event_id: 7,
+			code: '92F7',
+			request: 'aid',
+			answer: 'no',
+		} );
+		// Exactly today's „Nem”: the refusal is in `answer` alone, never as a zero amount.
+		expect( 'amount' in input ).toBe( false );
+		expect( done ).toHaveBeenCalledWith( REQUESTS.saved );
+	} );
+} );
+
+describe( 'the hint under the amount', () => {
+	test( 'says that 0 refuses, in the lektor\'s wording, and stands with an error (T1460)', async () => {
+		expect( REQUESTS.zeroRefuses ).toBe( '0 Ft megadásával elutasítod a kérelmet.' );
+		await render( aid );
+		expect( amountField().closest( 'label' ).textContent ).toContain( REQUESTS.zeroRefuses );
+		await submit();
+		expect( amountField().closest( 'label' ).textContent ).toContain( REQUESTS.awardEmpty );
+		expect( amountField().closest( 'label' ).textContent ).toContain( REQUESTS.zeroRefuses );
+	} );
 } );
 
 describe( 'one message per field', () => {
-	test( 'after a failed save, choosing "yes" leaves the choice\'s message where it was and the amount untouched', async () => {
+	test( 'the amount\'s message stays until the next submit, which then sends', async () => {
 		await render( aid );
 		await submit();
-		expect( amountField() ).toBeNull();
-		await choose( 'yes' );
-		expect( amountField().getAttribute( 'aria-invalid' ) ).toBeNull();
-		expect( amountField().closest( 'label' ).textContent ).not.toContain( REQUESTS.answerEmpty );
-		expect( host.textContent ).not.toContain( REQUESTS.answerEmpty );
-	} );
-
-	test( 'a message of the amount does not come back after "no" then "yes"', async () => {
-		await render( aid );
-		await choose( 'yes' );
-		await type( amountField(), 'abc' );
+		expect( host.textContent ).toContain( REQUESTS.awardEmpty );
+		await type( amountField(), '5000' );
+		expect( errorsIn( host ) ).toEqual( [ REQUESTS.awardEmpty ] );
 		await submit();
-		expect( amountField().closest( 'label' ).textContent ).toContain( MONEY.amountBad );
-		await choose( 'no' );
-		await choose( 'yes' );
-		expect( amountField().closest( 'label' ).textContent ).not.toContain( MONEY.amountBad );
-		expect( amountField().getAttribute( 'aria-invalid' ) ).toBeNull();
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		expect( done ).toHaveBeenCalledWith( REQUESTS.saved );
 	} );
 
 	test( 'the amount message stays under the amount only', async () => {
 		await render( aid );
-		await choose( 'yes' );
 		await submit();
 		expect( errorsIn( host ) ).toEqual( [ REQUESTS.awardEmpty ] );
 		expect( amountField().closest( 'label' ).textContent ).toContain( REQUESTS.awardEmpty );
@@ -225,7 +295,6 @@ describe( 'the note', () => {
 
 	test( 'has no length limit of its own and the amount field refuses autofill', async () => {
 		await render( aid );
-		await choose( 'yes' );
 		expect( noteField().maxLength ).toBeLessThan( 0 );
 		expect( amountField().getAttribute( 'autocomplete' ) ).toBe( 'off' );
 	} );
@@ -252,14 +321,34 @@ describe( 'the note', () => {
 } );
 
 describe( 'the save', () => {
-	test( 'an aid "yes" sends the amount; the dialog hands the snackbar text on', async () => {
+	test( 'an aid above zero sends the amount; the dialog hands the snackbar text on', async () => {
 		await render( aid );
-		await choose( 'yes' );
 		await type( amountField(), '12000' );
 		await submit();
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
 		expect( JSON.stringify( apiFetch.mock.calls[ 0 ][ 0 ].data ) ).toContain( '"amount":"12000' );
 		expect( done ).toHaveBeenCalledWith( REQUESTS.saved );
+	} );
+
+	test( 'an aid with the asked amount prefilled sends it as it is, in one step', async () => {
+		const held = {
+			...aid,
+			aid: {
+				full_price: '30000.00000000',
+				can_pay: null,
+				asked: '12000.00000000',
+				max_award: '30000.00000000',
+			},
+		};
+		await render( held );
+		await submit();
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data.input ).toEqual( {
+			event_id: 7,
+			code: '92F7',
+			request: 'aid',
+			answer: 'yes',
+			amount: '12000',
+		} );
 	} );
 
 	test( 'an identical repeat hands on no text', async () => {
@@ -288,7 +377,6 @@ describe( 'the save', () => {
 	test( 'a failed save keeps the dialog, the general text and what was typed, and a retry sends again', async () => {
 		apiFetch.mockRejectedValueOnce( new Error( '422' ) );
 		await render( aid );
-		await choose( 'yes' );
 		await type( amountField(), '5000' );
 		await submit();
 		expect( host.textContent ).toContain( MONEY.saveFail );
@@ -297,6 +385,15 @@ describe( 'the save', () => {
 		await submit();
 		expect( apiFetch ).toHaveBeenCalledTimes( 2 );
 		expect( done ).toHaveBeenCalledWith( REQUESTS.saved );
+	} );
+} );
+
+describe( 'an offer keeps the choice and its warning', () => {
+	test( 'a full offer warns before a yes, above the buttons', async () => {
+		await render( { ...offer, state: 'refused', seat_full: true } );
+		expect( host.textContent ).not.toContain( REQUESTS.full );
+		await choose( 'yes' );
+		expect( host.textContent ).toContain( REQUESTS.full );
 	} );
 } );
 
@@ -311,10 +408,8 @@ describe( 'the aid context (walkthrough 6.8)', () => {
 		},
 	};
 
-	test( 'shows the figures the read carries and hints the asked amount', async () => {
+	test( 'shows the figures the read carries and hints the asked amount, at once', async () => {
 		await render( held );
-
-		await choose( 'yes' );
 
 		const figures = Array.from( host.querySelectorAll( '.kg-aid li' ), ( li ) => li.textContent );
 		expect( figures ).toEqual( [
@@ -327,7 +422,6 @@ describe( 'the aid context (walkthrough 6.8)', () => {
 
 	test( 'refuses an award above the full price with the act\'s sentence and sends nothing', async () => {
 		await render( held );
-		await choose( 'yes' );
 
 		await type( amountField(), '30001' );
 		await submit();
@@ -338,8 +432,6 @@ describe( 'the aid context (walkthrough 6.8)', () => {
 
 	test( 'without the figures the dialog shows none and hints nothing', async () => {
 		await render( aid );
-
-		await choose( 'yes' );
 
 		expect( host.querySelector( '.kg-aid' ) ).toBeNull();
 		expect( amountField().value ).toBe( '' );

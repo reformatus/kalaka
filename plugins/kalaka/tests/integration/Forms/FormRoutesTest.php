@@ -90,6 +90,17 @@ final class FormRoutesTest extends FormsTestCase
             ]]);
     }
 
+    /** A choice of tier whose every option shows only for the PRO track (`tracks()`). */
+    private function tiers(): string
+    {
+        $pro = $this->when('track', 'pro');
+
+        return $this->field('choice', 'tier', ['required' => true, 'options' => [
+            ['value' => 'pro_a', 'label' => 'PRO A', 'condition' => $pro],
+            ['value' => 'pro_b', 'label' => 'PRO B', 'condition' => $pro],
+        ]]);
+    }
+
     /** The after-submit section: a thank-you with the reference code, and a line for the waitlist. */
     private function afterSubmit(): string
     {
@@ -229,6 +240,32 @@ final class FormRoutesTest extends FormsTestCase
         $pro = $this->data($this->post($form, 'availability', $this->availabilityBody($form, ['track' => 'pro'])));
         self::assertSame(['ifi_a', 'pro_a'], $pro['availability']['options']['module']);
         self::assertStringContainsString('value="pro_a"', (string) ((array) $pro['parts'])['module']);
+    }
+
+    /**
+     * events-and-forms.md, "Conditions": a choice field none of whose options is offered "renders nothing";
+     * from the re-fetch it comes back as its hidden, marked wrapper, and shows its options once one is offered.
+     */
+    public function testAChoiceFieldPartWithNoOfferedOptionIsHiddenUntilOneIsOffered(): void
+    {
+        $form = $this->openForm($this->slotFields() . $this->tracks() . $this->tiers());
+
+        $none = $this->data($this->post($form, 'availability', $this->availabilityBody($form)));
+        self::assertSame([], $none['availability']['options']['tier']);
+        $hidden = (string) ((array) $none['parts'])['tier'];
+        self::assertStringStartsWith(
+            '<div class="kalaka-field wp-block-kalaka-choice-field" data-kalaka-field="tier"'
+            . ' hidden data-kalaka-no-options>',
+            trim($hidden)
+        );
+        self::assertStringNotContainsString('value="pro_a"', $hidden);
+
+        $pro = $this->data($this->post($form, 'availability', $this->availabilityBody($form, ['track' => 'pro'])));
+        self::assertSame(['pro_a', 'pro_b'], $pro['availability']['options']['tier']);
+        $offered = (string) ((array) $pro['parts'])['tier'];
+        self::assertStringContainsString('data-kalaka-field="tier">', $offered);
+        self::assertStringNotContainsString('data-kalaka-no-options', $offered);
+        self::assertStringContainsString('value="pro_a"', $offered);
     }
 
     public function testTheChoiceFieldPartIsTheFieldsBlockWithItsErrorElementAndABranchShowsForItsTrigger(): void
