@@ -513,7 +513,18 @@ final class EventFormHost implements FormHost
             throw $error;
         }
         if (!$actor instanceof GuestActor) {
-            $this->drafts->save($form->eventId, $form->id, $version, $answers, $page, $claims, $actor);
+            // The cookie's token goes with it too: while it names an unclaimed guest draft of the form, a save
+            // as the account is refused (`Drafts::save()`), as one from before a claim.
+            $this->drafts->save(
+                $form->eventId,
+                $form->id,
+                $version,
+                $answers,
+                $page,
+                $claims,
+                $actor,
+                DraftClaim::current()
+            );
 
             return;
         }

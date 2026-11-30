@@ -27,6 +27,11 @@ use Kalaka\Foundation\Api\UseCase\PublicUseCase;
  * change the count, so two tabs' saves still both go in, the last one winning. A first save, with no draft
  * yet, starts the draft at the count it carries. A guest's draft has a count too (N1106): a guest's choice on a
  * link's answers that changed it (`ResolveGuestHandoff`) raises it, and a save from the page before it is refused.
+ *
+ * A logged-in person's save also carries the browser's claim token when the cookie holds one, and is refused
+ * as a `VersionConflict` while that token names an unclaimed guest draft of the form (`DraftClaim::current()`
+ * through `Drafts::save()`): a claim waits for the person's choice, so the page was opened before it, and
+ * the count alone cannot tell (a claim that changed nothing keeps it).
  */
 final class SaveDraft implements PublicUseCase
 {
@@ -80,6 +85,18 @@ final class SaveDraft implements PublicUseCase
         $formId = (int) $input['form_id'];
         $claims = (int) $input['claims'];
         $now = $context->now();
+
+        $claimHash = $input['claim_hash'] ?? null;
+        if ($claimHash !== null) {
+            $guest = $this->drafts->ofClaim($claimHash);
+            if ($guest !== null && $guest->isGuestOf($formId)) {
+                // The browser's cookie names an unclaimed guest draft of this form: the page was opened before
+                // the person chose on it (`ClaimDraft`'s Conflict), or before they logged in on it. Its answers
+                // are never written over the draft that choice may bring, whatever counts the two carry.
+                $error = new VersionConflict();
+                throw $error;
+            }
+        }
 
         $draft = $this->drafts->ofUser($eventId, $formId, $actor->userId, $context);
         if ($draft === null) {

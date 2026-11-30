@@ -56,7 +56,8 @@ use Kalaka\Foundation\Api\UseCase\Runner;
  *   body is at most `DRAFT_LIMIT` bytes; only the form's own keys are kept, as sent, but a hidden field's
  *   value stays the draft's own (`withHidden()`, events-and-forms.md, "Fields"). `claims` is the
  *   draft's claim count the page opened with: after a claim changed the draft, the save is a
- *   `kalaka_version_conflict` (409).
+ *   `kalaka_version_conflict` (409), and so is a logged-in person's save while the request's draft cookie
+ *   still names an unclaimed guest draft of the form (a claim waits for their choice).
  * - `POST kalaka-portal/v1/forms/{id}/draft/claim` `{choice}` → `{resolved: true}` (S74): the person's
  *   choice between a link's answers and their own draft (`FormHost::resolveDraftClaim()`). The same choice
  *   again answers the same; a claim that cannot be applied is the host's own refusal (in an event form
@@ -320,7 +321,9 @@ final class FormRoutes
     /**
      * The autosave (S74): the form's own keys of the answers, as sent, kept as the logged-in person's draft
      * while the form can be used; a guest's go into the guest draft under their cookie, which the first save
-     * gives (owner ruling 2026-11-26). The account never refuses it, as it never refuses the page.
+     * gives (owner ruling 2026-11-26). The account never refuses the page; this refuses a save as the account
+     * while the request's draft cookie still names an unclaimed guest draft of the form (a claim waits), as
+     * it refuses one from before a claim (`VersionConflict`).
      *
      * A hidden field is never set from the request here: the draft's own value of it is kept
      * (`Engine\FormEngine::withHidden()`), so a draft cannot be forged through an autosave.
