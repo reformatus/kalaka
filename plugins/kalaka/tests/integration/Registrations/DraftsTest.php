@@ -64,9 +64,18 @@ final class DraftsTest extends FormsTestCase
     }
 
     /** @param array<string, mixed> $answers */
-    private function save(AccountActor $actor, array $answers, int $page = 0): void
+    private function save(AccountActor $actor, array $answers, int $page = 0, ?string $claimToken = null): void
     {
-        $this->drafts->save($this->event, $this->form, $this->version(), new AnswerSet($answers), $page, 0, $actor);
+        $this->drafts->save(
+            $this->event,
+            $this->form,
+            $this->version(),
+            new AnswerSet($answers),
+            $page,
+            0,
+            $actor,
+            $claimToken
+        );
     }
 
     /** A draft of another event's form. */
@@ -559,6 +568,52 @@ final class DraftsTest extends FormsTestCase
         self::assertSame(['note' => 'a kvízből'], $this->onlyAnswers());
         $this->drafts->save($this->event, $this->form, $this->version(), new AnswerSet(['note' => 'új']), 0, 1, $anna);
         self::assertSame(['note' => 'új'], $this->onlyAnswers());
+    }
+
+    /**
+     * N1910: the browser's cookie still names an unclaimed guest draft of the form, so a claim waits for the
+     * person's choice; a save as the account is refused, never written over either draft, and the choice can
+     * still be asked. Once the guest draft is gone, the page's next save goes in.
+     */
+    public function testASaveAsTheAccountIsRefusedWhileTheCookieNamesAnUnclaimedGuestDraft(): void
+    {
+        $anna = $this->person();
+        $this->save($anna, self::ANSWERS + ['note' => 'saját']);
+        $token = $this->typed(['name' => 'Vendég Gizi', 'note' => 'vendég']);
+        $before = $this->draftRows();
+
+        try {
+            $this->save($anna, ['name' => 'Vendég Gizi', 'note' => 'a vendég lapja'], 0, $token);
+            self::fail('A save as the account went in over a claim that waits.');
+        } catch (VersionConflict) {
+            // Refused.
+        }
+
+        self::assertSame($before, $this->draftRows());
+        self::assertSame(DraftClaimOutcome::Conflict, $this->drafts->claim($this->form, $token, $anna));
+        self::assertSame($before, $this->draftRows());
+
+        // The person keeps their draft: the guest draft is gone, so the page's next save goes in.
+        $this->drafts->resolve($this->event, $this->form, $token, DraftClaimChoice::KeepDraft, $anna);
+        $this->save($anna, ['note' => 'új']);
+        self::assertSame(['note' => 'új'], $this->onlyAnswers());
+    }
+
+    /** The refusal is for a guest draft of this form only: another form's guest draft leaves a save alone. */
+    public function testASaveAsTheAccountIsNotRefusedForAnotherFormsGuestDraft(): void
+    {
+        $anna = $this->person();
+        $other = $this->insertForm($this->slotFields(), ['kalaka_event_id' => $this->event]);
+        $elsewhere = $this->typed(['name' => 'Vendég Gizi'], 0, $other);
+
+        $this->save($anna, ['note' => 'saját'], 0, $elsewhere);
+
+        $own = array_values(array_filter(
+            $this->draftRows(),
+            static fn (array $row): bool => $row['user_id'] !== null
+        ));
+        self::assertCount(1, $own);
+        self::assertSame(['note' => 'saját'], AnswerSet::fromJson((string) $own[0]['answers'])->answers);
     }
 
     /** A conflict of Anna's own draft and a link's answer; returns the claim token. */

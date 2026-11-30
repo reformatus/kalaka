@@ -87,11 +87,13 @@ and presets, or not at all.
   ([Forms implementation](events-and-forms.md#forms-implementation)) that opens
   WordPress's own login page, linked to its registration page, in a window of
   its own. Logging in or signing up returns to the form in place, keeping what
-  was typed; logging in after setting the password from the registration mail
-  lands as any other login does ([Access](#access)), with the form's page only
-  as its fallback. Any WordPress user counts. Mandatory: no send without an
-  account. Optional: sending logged out lands a guest registration. Off: no
-  accounts. Additional forms never ask anyone to sign up.
+  was typed, except that a page holding a guest draft reloads once, so the
+  claim of the answers typed before the login can be asked; logging in after
+  setting the password from the registration mail lands as any other login does
+  ([Access](#access)), with the form's page only as its fallback. Any WordPress
+  user counts. Mandatory: no send without an account. Optional: sending logged
+  out lands a guest registration. Off: no accounts. Additional forms never ask
+  anyone to sign up.
 - In optional mode the block says signing up is for people aged 16 or over
   (Hungary's age of digital consent), and younger people continue without one.
   Nobody's age is checked.

@@ -176,11 +176,17 @@ final class Drafts
      * found again only by the token's hash, which is never stored: a guest with no draft of this form under
      * their token gets a new token (the cookie's other-form draft, if any, is deleted: one browser holds one).
      *
+     * A logged-in person's save is refused as a `VersionConflict` while the cookie's token names an
+     * unclaimed guest draft of the form (`SaveDraft`): the page was opened before the person chose on that
+     * guest draft (`ClaimDraft`'s Conflict), and its answers are never written over the draft the choice
+     * may bring (S74).
+     *
      * @param int $claims the draft's claim count the page opened with (`FormDraft::$claims`)
      * @param ?string $claimToken the token of the request's cookie
      * @return ?string the claim token for the cookie when the actor is a guest; null for a logged-in person
      * @throws PermissionDenied for any other actor
-     * @throws \Kalaka\Foundation\Api\Error\VersionConflict when a claim changed the draft since the page opened
+     * @throws \Kalaka\Foundation\Api\Error\VersionConflict when a claim changed the draft since the page opened,
+     *                                                      or waits for the person's choice on it
      * @throws \Kalaka\Foundation\Api\Error\KalakaException
      */
     public function save(
@@ -214,6 +220,11 @@ final class Drafts
         if (!$actor instanceof AccountActor) {
             $error = new PermissionDenied();
             throw $error;
+        }
+        if ($claimToken !== null) {
+            // The browser's cookie: `SaveDraft` refuses the save while it names an unclaimed guest draft of the
+            // form (a claim waits for the person's choice), as it refuses one from before a claim.
+            $input['claim_hash'] = DraftClaim::hash($claimToken);
         }
         $this->runner()->run(new SaveDraft($answers), $input, $actor);
 

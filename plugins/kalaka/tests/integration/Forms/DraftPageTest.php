@@ -710,6 +710,39 @@ final class DraftPageTest extends FormsTestCase
         self::assertSame(self::REFUSED, $response->get_data()['message']);
     }
 
+    /**
+     * N1910: the autosave route refuses a save as the account while the request's draft cookie names an
+     * unclaimed guest draft of the form, and neither draft changes. Once the person's choice drops the guest
+     * draft, the same page's next save goes in.
+     */
+    public function testTheAutosaveRouteRefusesTheAccountWhileAGuestDraftWaitsToBeClaimed(): void
+    {
+        $this->logIn();
+        $this->autosave(['name' => 'Teszt Anna', 'note' => 'saját']);
+        $token = (new Drafts($this->runner))->save(
+            $this->event,
+            $this->form,
+            $this->version(),
+            new AnswerSet(['name' => 'Vendég Gizi', 'note' => 'vendég']),
+            0,
+            0,
+            new GuestActor()
+        );
+        self::assertNotNull($token);
+        $_COOKIE[DraftClaim::COOKIE] = $token;
+        $rows = $this->draftRows();
+
+        $response = $this->autosave(['name' => 'Vendég Gizi', 'note' => 'gépelt']);
+
+        self::assertSame(409, $response->get_status());
+        self::assertSame('kalaka_version_conflict', $response->get_data()['code']);
+        self::assertSame($rows, $this->draftRows());
+
+        self::assertSame(200, $this->post('draft/claim', ['choice' => 'keep_draft'])->get_status());
+        self::assertSame(200, $this->autosave(['name' => 'Teszt Anna', 'note' => 'új'])->get_status());
+        self::assertSame(['name' => 'Teszt Anna', 'note' => 'új'], $this->storedAnswers());
+    }
+
     public function testTheAutosaveRouteKeepsTheFormsOwnKeysForALoggedInPerson(): void
     {
         $user = $this->logIn();

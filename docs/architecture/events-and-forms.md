@@ -226,8 +226,10 @@ built yet.
 - **Accounts:** in an event with accounts, every registration form holds the
   account block. Logged out, it says what an account gives and opens
   WordPress's login page in a window of its own; afterwards the form shows the
-  account in place, keeping what was typed. In mandatory mode the send is
-  refused without an account
+  account in place, keeping what was typed, except that a page holding a guest
+  draft reloads once, so the claim of the answers typed before the login can be
+  asked ([Submissions and values](registrations-and-identity.md#submissions-and-values)).
+  In mandatory mode the send is refused without an account
   ([Registrations](registrations-and-identity.md#accounts-on-the-registration-form)).
   **Changing an event's account mode** to one with accounts is refused while a
   published registration form lacks the block, or while the "registered" mail

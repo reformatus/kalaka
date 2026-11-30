@@ -42,9 +42,12 @@
  * return page, which tells this page (`postMessage`, same origin only) and closes itself. The form then reads
  * its new REST nonce from WordPress (`admin-ajax.php?action=rest-nonce`, which answers only someone logged in)
  * and re-fetches with the block re-rendered: the block shows who is logged in, and an empty contact email
- * gets the account's address. Nothing typed is lost or overwritten. If no message comes (the window's opener
- * was gone), the form checks again whenever it regains focus or becomes visible while it waits for a login; a
- * login window seen closed (`window.closed`) ends the wait after one last check.
+ * gets the account's address. Nothing typed is lost or overwritten. A page opened as a guest that holds a
+ * guest draft is the exception: its waiting save goes out first, as the guest, and the page reloads once, so
+ * the claim the next load runs asks the person when the account's own draft differs (`DraftHandoff`, S74); a
+ * reload is also the answer to a save refused as from before a claim (N1910, N1911). If no message comes
+ * (the window's opener was gone), the form checks again whenever it regains focus or becomes visible while
+ * it waits for a login; a login window seen closed (`window.closed`) ends the wait after one last check.
  * A send waits for that check, so nobody logged in sends as a guest. When the session ends, the login window
  * opens (or its link, where the browser blocks it) and the refused request is retried after the login. In
  * `mandatory` mode the block's error shows under it when „Tovább” or „Küldés” is refused for the account.
@@ -59,6 +62,7 @@ import {
 	guardNumberWheel,
 	measureNumberAffixes,
 } from './number';
+import { reloadPage } from './page';
 
 // A focused number field never changes on the mouse wheel (topic 7), and its affixes get the room they
 // need (A3).
@@ -733,7 +737,8 @@ async function readNonce(url) {
  * After a login in the block's window: the new nonce, then a re-fetch that re-renders the block for the
  * account. One at a time per form.
  *
- * @return {Promise<string>} `in` when the form is now logged in, `out` when nobody is, `failed` otherwise.
+ * @return {Promise<string>} `in` when the form is now logged in, `out` when nobody is, `reload` when the
+ *     page was reloaded instead (a guest's draft waits for its claim), `failed` otherwise.
  */
 function refresh(form) {
 	const started = forms.get(form);
@@ -760,6 +765,18 @@ async function refreshNow(form) {
 		}
 
 		return 'out';
+	}
+	if (holdsGuestDraft(form)) {
+		// The page opened as a guest and holds a guest draft: its answers wait for the claim the next load
+		// runs (`DraftHandoff`), which asks the person when the account's own draft differs. The guest's last
+		// save goes out first, before the account's nonce is used, so the claim finds what was typed here.
+		await flushDraft(form);
+		if (!started.draftStopped) {
+			// A save refused as from before a claim has already reloaded (it stops the autosave).
+			reloadPage();
+		}
+
+		return 'reload';
 	}
 	started.nonce = nonce;
 	started.awaiting = false;
@@ -842,6 +859,8 @@ function draftChanged(form) {
 	clearTimeout(started.draftTimer);
 	if (started.draftStart) {
 		started.draftStart = false;
+		// The first answer gives the guest their draft (and its cookie): a login from now on reloads.
+		started.draftHeld = true;
 		started.draftIssuing = true;
 		saveDraft(form, false, true);
 
@@ -859,6 +878,49 @@ function stopDraft(form) {
 	started.draftDirty = false;
 	clearTimeout(started.draftTimer);
 	started.draftTimer = null;
+}
+
+/**
+ * Whether this page opened as a guest and holds a guest draft: it opened with one (`draftStart` is set only
+ * while there is none), or has saved one since. A login then reloads the page instead of refreshing it in
+ * place, so the claim that load runs can ask the person when the account's own draft differs (N1911).
+ *
+ * @param {HTMLFormElement} form
+ * @return {boolean}
+ */
+function holdsGuestDraft(form) {
+	const started = forms.get(form);
+
+	return started?.draftHeld === true;
+}
+
+/**
+ * Sends the guest save that waits, as the guest (the account's nonce is not set yet), and settles once
+ * nothing is left to send: the reload after an in-page login waits for it, so the claim the next load runs
+ * finds what was typed here. A save that fails is given up: the claim then finds the draft as last saved.
+ *
+ * @param {HTMLFormElement} form
+ * @return {Promise<void>}
+ */
+async function flushDraft(form) {
+	const started = forms.get(form);
+	if (started === undefined) {
+		return;
+	}
+	if (started.draftSaving !== null) {
+		await started.draftSaving;
+	}
+	if (
+		started.draftDirty &&
+		!started.draftStopped &&
+		!started.sending &&
+		!started.done
+	) {
+		saveDraft(form);
+		if (started.draftSaving !== null) {
+			await started.draftSaving;
+		}
+	}
 }
 
 function saveDraft(form, keepalive = false, issuing = false) {
@@ -907,6 +969,11 @@ function saveDraft(form, keepalive = false, issuing = false) {
 				}
 				if (body?.code === VERSION_CONFLICT) {
 					stopDraft(form);
+					// The page's answers are older than the draft (a claim changed it, or waits for the choice):
+					// the next load shows the draft as it is now, and asks the person when a claim waits.
+					if (!keepalive) {
+						reloadPage();
+					}
 				} else {
 					started.draftDirty = true;
 				}
@@ -914,6 +981,13 @@ function saveDraft(form, keepalive = false, issuing = false) {
 			.catch(() => {
 				started.draftDirty = true;
 			});
+		// What `flushDraft()` waits for: the reload after a login lets the guest's last save go first.
+		started.draftSaving = sent;
+		sent.finally(() => {
+			if (started.draftSaving === sent) {
+				started.draftSaving = null;
+			}
+		});
 		if (issuing) {
 			sent.finally(() => draftSettled(form));
 		}
@@ -1548,6 +1622,10 @@ async function send(form) {
 		started.waiting = true;
 		const state = await refresh(form);
 		started.waiting = false;
+		if (state === 'reload') {
+			// The page reloads (a guest draft's claim asks on the next load): nothing more to do here.
+			return;
+		}
 		if (state === 'failed') {
 			alertOf(form).textContent = started.failure;
 			focusOn(alertOf(form));
@@ -1622,7 +1700,11 @@ async function send(form) {
 	if (started.account && (result.refusals ?? []).includes('account_required')) {
 		// Logged in meanwhile in another tab: send again once as the account; else the block's error.
 		const before = started.nonce;
-		if ((await refresh(form)) === 'in' && started.nonce !== before) {
+		const state = await refresh(form);
+		if (state === 'reload') {
+			return;
+		}
+		if (state === 'in' && started.nonce !== before) {
 			await send(form);
 			return;
 		}
@@ -1755,8 +1837,9 @@ store('kalaka/form', {
 	callbacks: {
 		start() {
 			const form = getElement().ref;
+			const context = plain(getContext());
 			const started = {
-				...plain(getContext()),
+				...context,
 				token:
 					form
 						.querySelector('[data-kalaka-token]')
@@ -1782,7 +1865,13 @@ store('kalaka/form', {
 				retry: null,
 				draftDirty: false,
 				draftTimer: null,
+				draftSaving: null,
 				draftStopped: false,
+				// A guest's page with a guest draft (the cookie names one): a login reloads it (N1911).
+				draftHeld:
+					!!context.draftUrl &&
+					context.account?.loggedIn === false &&
+					context.draftStart !== true,
 			};
 			forms.set(form, started);
 			if (started.account) {

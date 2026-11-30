@@ -2,13 +2,21 @@
  * S15, the account block (owner ruling 2026-11-18): the login window, the in-place refresh after a login
  * (the return page's message, or focus while waiting), the send that never goes out as a guest after a
  * login, the block's error in `mandatory` mode, and the ended session's retry.
+ *
+ * S74/N1910/N1911: a login on a page that opened as a guest with a guest draft never refreshes in place; its
+ * waiting save goes out as the guest, then the page reloads, so the claim the next load runs can ask the
+ * person. A save refused as from before a claim reloads the same way.
  */
-import { field, form, load, page, settle, submit, text, type } from './helpers';
+import { field, form, load, page, respond, settle, submit, text, type } from './helpers';
+import { reloadPage } from '../../src/Forms/Blocks/form/page';
+
+jest.mock('../../src/Forms/Blocks/form/page', () => ({ reloadPage: jest.fn() }));
 
 const NONCE_URL = 'http://example.test/wp-admin/admin-ajax.php?action=rest-nonce';
 const LOGIN_URL = 'http://example.test/wp-login.php?kalaka_form=12';
 const POPUP_URL = LOGIN_URL + '&popup=1';
 const PAGE_URL = 'http://example.test/jelentkezes/';
+const DRAFT_URL = 'http://example.test/wp-json/kalaka-portal/v1/forms/12/draft';
 const ERROR = 'Előbb készíts fiókot, vagy jelentkezz be.';
 const NONCE = 'abcdef0123';
 
@@ -58,6 +66,7 @@ const message = (origin = window.location.origin, data = { kalaka: 'account' }) 
 
 beforeEach(() => {
 	window.open = jest.fn(() => ({ closed: false }));
+	reloadPage.mockClear();
 });
 
 describe('the login window', () => {
@@ -202,6 +211,80 @@ describe('the login window', () => {
 		expect(nonces()).toBe(1);
 		const sent = calls.find((call) => call.url.endsWith('/submit'));
 		expect(sent.options.headers['X-WP-Nonce']).toBeUndefined();
+	});
+});
+
+describe('a draft saved before the login', () => {
+	// The page's context as a guest that holds a guest draft: `draftStart` is set only while there is none.
+	const guestDraft = { account, draftUrl: DRAFT_URL, draftClaims: 0 };
+
+	test('the waiting guest save goes out first, then the page reloads for the claim', async () => {
+		const calls = server();
+		let draftsAtReload = null;
+		reloadPage.mockImplementation(() => {
+			draftsAtReload = calls.filter((call) => call.url === DRAFT_URL).length;
+		});
+		await load(form(block() + text('name'), guestDraft));
+		type(root(), 'name', 'Teszt Anna');
+
+		message();
+		await settle();
+		await settle();
+		await settle();
+
+		expect(reloadPage).toHaveBeenCalledTimes(1);
+		// The save was in before the reload, as the guest: no account nonce yet.
+		expect(draftsAtReload).toBe(1);
+		const draft = calls.find((call) => call.url === DRAFT_URL);
+		expect(draft.options.headers['X-WP-Nonce']).toBeUndefined();
+		expect(JSON.parse(draft.options.body).answers).toEqual({
+			name: 'Teszt Anna',
+		});
+		// No in-place refresh: the block stays as the guest saw it.
+		expect(calls.some((call) => call.url.endsWith('/availability'))).toBe(
+			false
+		);
+		expect(accountBlock().getAttribute('data-kalaka-account')).toBe('out');
+	});
+
+	test('with no guest draft the form refreshes in place, as before', async () => {
+		const calls = server();
+		await load(
+			form(block() + text('name'), { ...guestDraft, draftStart: true })
+		);
+
+		message();
+		await settle();
+		await settle();
+
+		expect(reloadPage).not.toHaveBeenCalled();
+		expect(accountBlock().getAttribute('data-kalaka-account')).toBe('in');
+		expect(calls.some((call) => call.url.endsWith('/availability'))).toBe(
+			true
+		);
+	});
+
+	test('a save refused as from before a claim reloads the page', async () => {
+		globalThis.fetch = jest.fn(async (url) =>
+			url === DRAFT_URL
+				? respond(409, { code: 'kalaka_version_conflict', message: 'x' })
+				: respond(200, {
+						availability: {
+							fields: {},
+							chains: [],
+							errors: {},
+							pages: [],
+						},
+						parts: {},
+					})
+		);
+		await load(form(text('name'), { draftUrl: DRAFT_URL, draftClaims: 1 }));
+
+		type(root(), 'name', 'Teszt Anna');
+		await new Promise((resolve) => setTimeout(resolve, 3100));
+		await settle();
+
+		expect(reloadPage).toHaveBeenCalledTimes(1);
 	});
 });
 
