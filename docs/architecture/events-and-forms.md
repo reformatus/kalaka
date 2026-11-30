@@ -440,7 +440,10 @@ them fail loudly, not render blank.
   Mid-form availability is advisory; places are taken only under the lock.
 - **An unanswered field reads as empty; no chain waits:** the "empty" branch
   (often `else`) shows until an answer comes. A required field that shows and is
-  blank refuses the submit.
+  blank refuses the submit. A choice field none of whose options is offered
+  renders nothing; it still counts as shown, so a required one still refuses Next
+  and the submit, and when that is the only error the field appears with its
+  message.
 
 **The condition format:**
 

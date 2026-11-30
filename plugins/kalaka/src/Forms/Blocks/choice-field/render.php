@@ -6,6 +6,11 @@
  * `legend`, the field's description under it, then one `label` per option, holding the control, the option's
  * label text and its description (when the form gives one).
  *
+ * A choice field none of whose options is offered (each option's condition is on an unanswered field, say)
+ * renders nothing, but keeps its wrapper, hidden and marked `data-kalaka-no-options`: the page's script counts
+ * it as shown, shows it with its message when that is the form's only error, and a re-fetch brings its
+ * options back into the same wrapper (events-and-forms.md, "Conditions").
+ *
  * @var array<string, mixed> $attributes
  */
 
@@ -20,9 +25,13 @@ $kalakaKey = FieldMarkup::text($attributes, 'key');
 $kalakaRequired = FieldMarkup::flag($attributes, 'required');
 $kalakaMultiple = FieldMarkup::flag($attributes, 'multiple');
 $kalakaOptions = is_array($attributes['options'] ?? null) ? $attributes['options'] : [];
+$kalakaNoOptions = $kalakaOptions === [];
 // phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- FieldMarkup escapes what it builds
 ?>
-<div <?php echo FieldMarkup::wrapperAttributes($kalakaKey, true); ?>>
+<div <?php
+    echo FieldMarkup::wrapperAttributes($kalakaKey, true),
+        $kalakaNoOptions ? ' hidden data-kalaka-no-options' : '';
+?>>
     <fieldset<?php echo FieldMarkup::classAttribute(ElementRole::ChoiceGroup); ?>>
         <legend<?php echo FieldMarkup::classAttribute(ElementRole::Label); ?>><?php
             echo FieldMarkup::title(FieldMarkup::text($attributes, 'label')),
