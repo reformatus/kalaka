@@ -4,6 +4,7 @@
  * [UNAPPROVED T11], see `REQUESTS`.
  */
 import {
+	aidAnswer,
 	aidFigures,
 	asksAmount,
 	buildAnswer,
@@ -47,10 +48,9 @@ describe( 'the state line', () => {
 } );
 
 describe( 'the dialog', () => {
-	test( 'asks for an amount only for an aid yes', () => {
-		expect( asksAmount( aid, 'yes' ) ).toBe( true );
-		expect( asksAmount( aid, 'no' ) ).toBe( false );
-		expect( asksAmount( offer, 'yes' ) ).toBe( false );
+	test( 'asks for an amount for every aid request, and never for an offer (owner 2026-11-30)', () => {
+		expect( asksAmount( aid ) ).toBe( true );
+		expect( asksAmount( offer ) ).toBe( false );
 	} );
 
 	test( 'warns before a yes to a refused offer whose pool is full, and at no other time', () => {
@@ -60,13 +60,23 @@ describe( 'the dialog', () => {
 		expect( warnsFull( { ...offer, seat_full: false }, 'yes' ) ).toBe( false );
 	} );
 
-	test( 'needs an amount above zero for an aid yes, and nothing else', () => {
-		expect( validateAnswer( aid, 'yes', '' ) ).toBe( REQUESTS.awardEmpty );
-		expect( validateAnswer( aid, 'yes', '0' ) ).toBe( MONEY.amountBad );
-		expect( validateAnswer( aid, 'yes', 'abc' ) ).toBe( MONEY.amountBad );
-		expect( validateAnswer( aid, 'yes', '12 000' ) ).toBe( '' );
-		expect( validateAnswer( aid, 'no', '' ) ).toBe( '' );
-		expect( validateAnswer( offer, 'yes', '' ) ).toBe( '' );
+	test( 'needs an amount for an aid, and only a number: 0 is no error, it is the „nem”', () => {
+		expect( validateAnswer( aid, '' ) ).toBe( REQUESTS.awardEmpty );
+		expect( validateAnswer( aid, '  ' ) ).toBe( REQUESTS.awardEmpty );
+		expect( validateAnswer( aid, 'abc' ) ).toBe( MONEY.amountBad );
+		expect( validateAnswer( aid, '-5' ) ).toBe( MONEY.amountBad );
+		expect( validateAnswer( aid, '0' ) ).toBe( '' );
+		expect( validateAnswer( aid, '12 000' ) ).toBe( '' );
+		expect( validateAnswer( offer, '' ) ).toBe( '' );
+	} );
+
+	test( 'turns the aid amount into its answer: 0 is „no”, above it „yes”', () => {
+		expect( aidAnswer( '0' ) ).toBe( 'no' );
+		expect( aidAnswer( '0,00' ) ).toBe( 'no' );
+		expect( aidAnswer( ' 0 ' ) ).toBe( 'no' );
+		expect( aidAnswer( '0.00' ) ).toBe( 'no' );
+		expect( aidAnswer( '5000' ) ).toBe( 'yes' );
+		expect( aidAnswer( '0,01' ) ).toBe( 'yes' );
 	} );
 
 	test( 'never requires the note, whichever way the answer goes (N1183)', () => {
@@ -74,11 +84,11 @@ describe( 'the dialog', () => {
 		expect( validateNote( offer, 'yes', '   ' ) ).toBe( '' );
 		expect( validateNote( offer, 'yes', 'Telefonon megerősítve' ) ).toBe( '' );
 		expect( validateNote( offer, 'no', '' ) ).toBe( '' );
-		expect( validateNote( aid, 'yes', '' ) ).toBe( '' );
+		expect( validateNote( aid, '', '' ) ).toBe( '' );
 	} );
 
 	test( 'builds the ability input: the amount for an aid yes, the note only with text', () => {
-		expect( buildAnswer( 5, '00A0', aid, 'yes', '12 000', ' Teszt ' ) ).toEqual( {
+		expect( buildAnswer( 5, '00A0', aid, '', '12 000', ' Teszt ' ) ).toEqual( {
 			event_id: 5,
 			code: '00A0',
 			request: 'aid',
@@ -86,11 +96,40 @@ describe( 'the dialog', () => {
 			amount: '12000',
 			note: 'Teszt',
 		} );
+		expect( buildAnswer( 5, '00A0', aid, '', '5000', '' ) ).toEqual( {
+			event_id: 5,
+			code: '00A0',
+			request: 'aid',
+			answer: 'yes',
+			amount: '5000',
+		} );
 		expect( buildAnswer( 5, '00A0', offer, 'no', '', '  ' ) ).toEqual( {
 			event_id: 5,
 			code: '00A0',
 			request: 'offer:church',
 			answer: 'no',
+		} );
+		expect( buildAnswer( 5, '00A0', offer, 'yes', '5000', '' ) ).toEqual( {
+			event_id: 5,
+			code: '00A0',
+			request: 'offer:church',
+			answer: 'yes',
+		} );
+	} );
+
+	test( 'sends 0 as today\'s „Nem”: the same input, with no amount key', () => {
+		const refused = { event_id: 5, code: '00A0', request: 'aid', answer: 'no' };
+		[ '0', '0,00', ' 0 ', '0.00' ].forEach( ( typed ) => {
+			const input = buildAnswer( 5, '00A0', aid, '', typed, '' );
+			expect( input ).toEqual( refused );
+			expect( 'amount' in input ).toBe( false );
+		} );
+		expect( buildAnswer( 5, '00A0', aid, '', '0', ' Telefonon ' ) ).toEqual( {
+			event_id: 5,
+			code: '00A0',
+			request: 'aid',
+			answer: 'no',
+			note: 'Telefonon',
 		} );
 	} );
 } );
@@ -121,14 +160,15 @@ describe( 'the aid context (walkthrough 6.8)', () => {
 		expect( hintedAmount( { ...aid, aid: { ...figures, asked: null } } ) ).toBe( '' );
 	} );
 
-	test( 'refuses a yes above the full price with the act\'s own sentence, and only then', () => {
+	test( 'refuses an award above the full price with the act\'s own sentence, and only then', () => {
 		const held = { ...aid, aid: figures };
-		expect( validateAnswer( held, 'yes', '12000' ) ).toBe( '' );
-		expect( validateAnswer( held, 'yes', '30000' ) ).toBe( '' );
-		expect( validateAnswer( held, 'yes', '30000.5' ) ).toBe( REQUESTS.aidAbovePrice );
+		expect( validateAnswer( held, '0' ) ).toBe( '' );
+		expect( validateAnswer( held, '12000' ) ).toBe( '' );
+		expect( validateAnswer( held, '30000' ) ).toBe( '' );
+		expect( validateAnswer( held, '30000.5' ) ).toBe( REQUESTS.aidAbovePrice );
 		expect( REQUESTS.aidAbovePrice ).toBe( 'A támogatás nem lehet több a fizetendő összegnél.' );
 		// Without the figures the amount checks stay and the act still refuses.
-		expect( validateAnswer( aid, 'yes', '999999' ) ).toBe( '' );
+		expect( validateAnswer( aid, '999999' ) ).toBe( '' );
 	} );
 } );
 
