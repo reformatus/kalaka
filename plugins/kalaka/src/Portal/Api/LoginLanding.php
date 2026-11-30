@@ -19,7 +19,8 @@ use Kalaka\Registrations\Api\SecretLinks;
  * `registered` or `waitlisted` registration's secret link on the status page, so the link handler makes it the
  * active registration. An account with none goes to the redirect target page of the one event open for
  * registration that has one. Staff keep WordPress's landing, as does an explicit `redirect_to` or a form's
- * return marker (OP1); with no target, or several, the landing it had stays.
+ * return marker (OP1); the reset screens' "Log in" link is no explicit return, its form's page being only the
+ * fallback (owner's 2026-11-30 login-landing ruling). With no target, or several, the landing it had stays.
  *
  * WordPress's own screen is hooked through core's `login_redirect`; a login through the form of WooCommerce's My
  * Account page arrives through `participantLanding()` (the WooCommerce extension calls it, core never knows
@@ -145,11 +146,15 @@ final class LoginLanding
     /**
      * Whether the request asks for a destination of its own. wp-login.php always posts a hidden `redirect_to`,
      * defaulting to `admin_url()`, and treats `''`, `wp-admin/` and `admin_url()` as its default (its own check):
-     * those are not explicit. `$requested` is what wp-login.php passes as the filter's second argument; when it
-     * carries nothing, the raw request is read.
+     * those are not explicit. So is the reset screens' "Log in" link, which keeps the form's page as `redirect_to`
+     * only as a fallback (`SignUp::RESET_LOGIN`, owner's 2026-11-30 login-landing ruling). `$requested` is what
+     * wp-login.php passes as the filter's second argument; when it carries nothing, the raw request is read.
      */
     private static function explicit(mixed $requested): bool
     {
+        if (self::resetLogin()) {
+            return false;
+        }
         $value = is_string($requested) && $requested !== '' ? $requested : null;
         if ($value === null) {
             // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- deciding a landing, not acting on a form
@@ -158,6 +163,13 @@ final class LoginLanding
         }
 
         return $value !== null && !self::wpLoginsDefault($value);
+    }
+
+    /** Whether the login came from the reset screens' "Log in" link, whose form's page is only a fallback. */
+    private static function resetLogin(): bool
+    {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- deciding a landing, not acting on a form
+        return SignUp::isResetLogin($_REQUEST[SignUp::RESET_LOGIN] ?? null);
     }
 
     /**
