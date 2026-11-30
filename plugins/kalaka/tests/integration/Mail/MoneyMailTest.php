@@ -317,7 +317,7 @@ final class MoneyMailTest extends MailBodyTestCase
     {
         $due = $this->render('<!-- wp:kalaka/mail-transfer /-->', 'confirmed');
         self::assertSame(
-            'Az átutaláshoz ezeket az adatokat add meg: Kedvezményezett Példa Egyesület'
+            'Az átutaláshoz szükséges adatok: Kedvezményezett Példa Egyesület'
             . ' Számlaszám 11111111-22222222-33333333 Összeg 60 000 Ft Közlemény TAB27 12A3',
             self::text($due)
         );

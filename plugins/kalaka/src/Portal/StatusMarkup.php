@@ -217,11 +217,16 @@ final class StatusMarkup
             return '';
         }
 
-        return '<section class="kalaka-transfer"><p>Az átutaláshoz ezeket az adatokat add meg:</p>'
+        $amounts = '';
+        foreach (MoneyWords::transferAmounts($transfer) as [$label, $amount]) {
+            $amounts .= self::transferRow($label, MoneyText::of($amount));
+        }
+
+        return '<section class="kalaka-transfer"><p>' . esc_html(MoneyWords::TRANSFER_INTRO) . '</p>'
             . '<table class="kalaka-transfer-details"><tbody>'
             . self::transferRow('Kedvezményezett', $transfer->beneficiary)
             . self::transferRow('Számlaszám', $transfer->accountNumber)
-            . self::transferRow('Összeg', MoneyText::of($transfer->amount))
+            . $amounts
             . self::transferRow('Közlemény', $transfer->reference)
             . '</tbody></table></section>';
     }

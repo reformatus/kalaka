@@ -9,9 +9,9 @@ use Kalaka\Foundation\Api\Money\Money;
 /**
  * The one rule of what a registered registration can be paid now (SB-4, money.md, "Payments"): its event is
  * published, no request awaits an answer, and the participant's balance is above zero after rounding up to the
- * payable unit. The transfer block, the status read's card payment and the start of a card payment all ask it;
- * the transfer's bank details and a provider's availability stay with their callers. Clock-free: a pure
- * function of what the caller read.
+ * payable unit. The status read's card payment and the start of a card payment ask it; a provider's availability
+ * stays with its callers. The transfer block shows while any payer owes, by `StatusRead`'s own condition.
+ * Clock-free: a pure function of what the caller read.
  */
 final class PayableNow
 {

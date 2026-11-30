@@ -14,6 +14,7 @@ use Kalaka\Foundation\Api\Money\Currency;
 use Kalaka\Foundation\Api\LoadState;
 use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Foundation\Api\UseCase\Runner;
+use Kalaka\Ledger\Api\Balances;
 use Kalaka\Ledger\Api\Ledger;
 use Kalaka\Ledger\Api\Payer;
 use Kalaka\Ledger\Api\PayerKinds;
@@ -109,6 +110,7 @@ final class StatusRead
         $can = new RegistrationCan();
         $card = null;
         $amounts = null;
+        $others = $registration->status->showsDetails() ? $this->otherPayerMoney($key, $event->currency) : [];
         if ($registration->status->isLive()) {
             $now = Runner::current()->clock()->now();
             $decisions = $this->decisions->currentOf($key);
@@ -121,8 +123,9 @@ final class StatusRead
             $awaits = $facts !== null && $facts->awaitsAnswer === true;
             $payment = $this->payment($registration, $event, $confirmed, $awaits, $now, $facts?->paymentDue());
             // One balance read per status read: the rule's input is the balance, never the display summary.
-            $balance = $this->ledger->balancesOf($key)->of(Payer::PARTICIPANT, $event->currency);
-            $transfer = $this->transfer($key, $event, $availability, $payment, $balance);
+            $balances = $this->ledger->balancesOf($key);
+            $balance = $balances->of(Payer::PARTICIPANT, $event->currency);
+            $transfer = $this->transfer($key, $event, $availability, $payment, $balances, $others);
             [$can, $card, $amounts] = $this->card($key, $event, $availability, $payment, $balance);
         }
         $can = $this->withdrawCan($registration->status, $event, $can);
@@ -137,7 +140,7 @@ final class StatusRead
             $payment,
             $transfer,
             $this->money->of($key, $event->currency),
-            $registration->status->showsDetails() ? $this->otherPayerMoney($key, $event->currency) : [],
+            $others,
             $can,
             $card,
             $cardRefusal,
@@ -193,8 +196,8 @@ final class StatusRead
     }
 
     /**
-     * What the registration can be paid now, by the one rule of the transfer block (`PayableNow`): null unless it
-     * is registered. The same reads as `of()` makes for the transfer, and no more.
+     * What the participant can pay now, by the one rule of what is payable (`PayableNow`): null unless the
+     * registration is registered. The participant's balance only: another payer's debt never counts here.
      */
     public function payableNow(RegistrationKey $key): ?Money
     {
@@ -295,18 +298,38 @@ final class StatusRead
         return new PaymentView($participant, $others, $awaits, $due, $overdue);
     }
 
-    /** SB-4: registered, the event open, not awaiting an answer, a balance above zero after rounding, and bank details set. */
+    /**
+     * SB-4: registered, the event open, not awaiting an answer, bank details set, and some payer's balance above
+     * zero after rounding up. Each payer is rounded on its own, so one payer's overpayment never lowers what another
+     * owes. Wider than `PayableNow`, which stays the participant's: online payment covers its lines only.
+     *
+     * @param list<OtherPayerMoney> $others
+     */
     private function transfer(
         RegistrationKey $key,
         Event $event,
         Availability $availability,
         PaymentView $payment,
-        Money $balance,
+        Balances $balances,
+        array $others,
     ): ?TransferDetails {
-        $amount = PayableNow::amount($availability, $payment->awaitsAnswer, $balance);
         $beneficiary = trim((string) $event->transferBeneficiary);
         $account = trim((string) $event->transferAccount);
-        if ($amount === null || $beneficiary === '' || $account === '') {
+        if ($availability !== Availability::Open || $payment->awaitsAnswer || $beneficiary === '' || $account === '') {
+            return null;
+        }
+        $payers = [[Payer::PARTICIPANT, null]];
+        foreach ($others as $other) {
+            $payers[] = [$other->payer, $other->label];
+        }
+        $amounts = [];
+        foreach ($payers as [$payer, $label]) {
+            $amount = $balances->of($payer, $event->currency)->roundedUpToPayableUnit();
+            if ($amount->isPositive()) {
+                $amounts[] = new TransferAmount($label, $amount);
+            }
+        }
+        if ($amounts === []) {
             return null;
         }
         $prefix = trim((string) $event->transferReferencePrefix);
@@ -314,7 +337,7 @@ final class StatusRead
         return new TransferDetails(
             $beneficiary,
             $account,
-            $amount,
+            $amounts,
             $prefix === '' ? $key->code : $prefix . ' ' . $key->code
         );
     }

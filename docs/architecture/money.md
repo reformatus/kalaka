@@ -408,10 +408,12 @@ flowchart LR
 - **Online payment covers the participant's lines only.**
 - **A card payment** is started by the registrant from the status block for the
   amount they enter, at most what is payable now and at least a minimum.
-  **Payable now** is one rule, shared with the bank-transfer block: `registered`,
-  the event published, no request awaiting, and a balance above zero. A start is
-  refused while an earlier request is in flight or paid and not yet recorded.
-  [UNAPPROVED R396]
+  **Payable now:** `registered`, the event published, no request awaiting, and
+  the participant's balance above zero. A start is refused while an earlier
+  request is in flight or paid and not yet recorded. [UNAPPROVED R396]
+- **The bank-transfer block** shows under the same first three conditions while
+  any payer's balance is above zero, the participant's or another's such as the
+  congregation's, with one amount for each payer that owes.
 - **Recording is idempotent and never gated:** each provider item writes one
   line exactly once, whatever the status, the event's state or the balance (a
   surplus is an overpayment). Each recorded payment or refund of the participant

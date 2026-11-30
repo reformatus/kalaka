@@ -39,8 +39,9 @@ page, and the account area
   783 px and stacked below, the participant's first, the overall state once
   above them, the deadline line and the overdue box reading the participant
   only, and the card payment link under the participant's table only; a mail
-  stacks them, each other payer's under its label. The transfer amount stays
-  the participant's. A balance below zero shows as an
+  stacks them, each other payer's under its label. The transfer details carry
+  one amount for each payer that owes, each other payer's under its label.
+  A balance below zero shows as an
   overpayment, never as a negative amount to pay. Only the last row is bold:
   „Még fizetendő”, or „Túlfizetés” when overpaid, whether or not anything is payable now. [R530]
 - The money table is built from `ParticipantMoney` alone (`StatusMarkup`; the mail look is `MailMarkup`, reached
@@ -54,11 +55,13 @@ page, and the account area
   `RegistrationStatusView::paymentDeadlineDay()`, read by the page and by the mail's `registration.payment_due`
   key, so the deadline line and the mail cannot diverge. [UNAPPROVED N1800]
 - The transfer block renders nothing unless the registration is `registered`,
-  its event is published, no request awaits an answer, the participant's balance is
+  its event is published, no request awaits an answer, some payer's balance is
   above zero after rounding up to the payable unit, and the event's bank
-  details are set. The first four are one rule, `Api\PayableNow`, which starting a
-  card payment (Payments) reads too, through `StatusRead::payableNow()`: from the
-  participant's balance in `Ledger::balancesOf()`, never from the display summary.
+  details are set. Each payer is rounded on its own, from its balance in
+  `Ledger::balancesOf()`, never from the display summary, and one payer's
+  overpayment never lowers another's amount. Card payment keeps the narrower
+  rule, `Api\PayableNow` on the participant's balance alone, which starting a
+  card payment (Payments) reads through `StatusRead::payableNow()`.
 - What the registrant can do is decided on the server and carried by the status read: `can.payCard` is `PayableNow`
   and a payment provider that accepts the event's currency, and no request in flight or paid and not yet
   recorded; `cardPayment` is the provider's latest request

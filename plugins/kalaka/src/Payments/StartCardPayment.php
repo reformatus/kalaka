@@ -24,7 +24,7 @@ use Kalaka\Registrations\Api\Registrations;
 
 /**
  * Starts a card payment for the active registration (money.md, "Payments"): under the registration's lock it
- * checks again that something is payable, by the one rule of the transfer block (`StatusRead::payableNow()`), and
+ * checks again that something is payable, by the one payable rule (`StatusRead::payableNow()`), and
  * builds the one-line request for the amount the registrant asked for: the participant's due, rounded up (`full`),
  * when the input names none, else the input's `amount`, between the limits of `CardAmountLimits`. It writes
  * nothing and calls no provider: a provider is an outside point, so `Api\CardPayments` asks it (whether it accepts
