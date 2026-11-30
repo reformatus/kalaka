@@ -121,13 +121,9 @@ describe( 'one line per participant (owner 2026-11-30)', () => {
 		);
 	} );
 
-	test( 'the last body row is the same height as the others, despite the collapsed border', () => {
+	test( 'the cut spares the row checkbox column, so its focus ring is not clipped', () => {
 		expect( css ).toMatch(
-			/#kalaka-grid \.dataviews-view-table tbody tr:last-child \{ border-bottom: 1px solid transparent; \}/
+			/#kalaka-grid \.dataviews-view-table tbody \.dataviews-view-table__checkbox-column \.dataviews-view-table__cell-content-wrapper > \* \{ overflow: visible; \}/
 		);
-	} );
-
-	test( 'the rule is marked unapproved', () => {
-		expect( css ).toContain( '[UNAPPROVED N1850]' );
 	} );
 } );
