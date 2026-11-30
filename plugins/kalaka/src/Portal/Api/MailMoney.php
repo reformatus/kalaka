@@ -45,6 +45,16 @@ final class MailMoney
     }
 
     /**
+     * The payment deadline as the page shows it, the due day `YYYY-MM-DD`, or null where the page shows no deadline
+     * line: the one rule `RegistrationStatusView::paymentDeadlineDay()`, read through the page's own read at send
+     * time, for the mail key `registration.payment_due`. [UNAPPROVED N1800]
+     */
+    public function paymentDeadlineDay(RegistrationKey $key): ?string
+    {
+        return $this->status->of($key)?->paymentDeadlineDay();
+    }
+
+    /**
      * The movement a payment or a refund line of the participant is, as the table lists it, with its method's ID;
      * null for any other line, a correction or another payer's line included (a correction sends no "payment
      * recorded" mail, so it reads as none).

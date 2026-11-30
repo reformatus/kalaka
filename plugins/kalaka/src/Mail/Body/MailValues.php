@@ -50,6 +50,12 @@ use Kalaka\Registrations\Api\SecretLinks;
  * in alone sets none: SB-12). The page is part of the key, so a key is declared only for a page the body places
  * and that is published now; any other is an undeclared key, `BodyUnusable` at send time (a page unpublished or
  * deleted after the mail was queued fails that delivery without pausing). Made only for a body that places it.
+ *
+ * The payment deadline, `registration.payment_due`: a date, the due day the status page shows (the end of
+ * `PaymentView::paymentDue` minus one day in the site time zone), or none wherever the page shows no deadline
+ * line: no payment-due N, a request awaiting an answer, nothing due, a waitlisted registration or a closed event.
+ * It is the page's one rule, `RegistrationStatusView::paymentDeadlineDay()`, through `Portal\Api\MailMoney`.
+ * [UNAPPROVED N1800]
  */
 final class MailValues
 {
@@ -58,6 +64,9 @@ final class MailValues
     public const CODE = 'registration.code';
     public const STATUS = 'registration.status';
     public const LINK = 'registration.link';
+
+    /** [UNAPPROVED N1800] the status page's shown payment deadline, a date, or none where it shows no deadline. */
+    public const PAYMENT_DUE = 'registration.payment_due';
     public const ACCOUNT_UNVERIFIED = 'account.unverified';
     public const ACCOUNT_PASSWORD_LINK = 'account.password_link';
 
@@ -150,6 +159,7 @@ final class MailValues
             self::CODE => ValueType::Text,
             self::STATUS => ValueType::Choice,
             self::LINK => ValueType::Text,
+            self::PAYMENT_DUE => ValueType::Date,
             self::FROM_WAITLIST => ValueType::Choice,
             self::AWAITS_ANSWER => ValueType::Choice,
             self::ACCOUNT_UNVERIFIED => ValueType::Choice,
@@ -273,6 +283,7 @@ final class MailValues
             self::CODE => $facts->get(RegistrationFacts::CODE),
             self::STATUS => $facts->get(RegistrationFacts::STATUS),
             self::LINK => self::text($link),
+            self::PAYMENT_DUE => $this->paymentDue($key),
             self::FROM_WAITLIST => Value::choice([$fromWaitlist ? 'yes' : 'no'], ''),
             self::AWAITS_ANSWER => $facts->get(RegistrationFacts::AWAITS_ANSWER),
             self::ACCOUNT_UNVERIFIED => $unverified === null
@@ -281,6 +292,17 @@ final class MailValues
             self::ACCOUNT_PASSWORD_LINK => self::text($setPassword ?? ''),
             ...$this->payment($key, $lineId),
         ]);
+    }
+
+    /**
+     * The `registration.payment_due` value: the day the status page shows as the payment deadline, or none
+     * wherever it shows no deadline line (`Portal\Api\MailMoney::paymentDeadlineDay()`). [UNAPPROVED N1800]
+     */
+    private function paymentDue(RegistrationKey $key): Value
+    {
+        $day = $this->money->paymentDeadlineDay($key);
+
+        return $day === null ? Value::none(ValueType::Date) : Value::date($day, DateText::of($day));
     }
 
     /**
