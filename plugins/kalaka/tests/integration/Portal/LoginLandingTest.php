@@ -18,7 +18,8 @@ use Kalaka\Registrations\Api\SecretLinks;
  * `registered` or `waitlisted` registration's secret link on the status page; an account with none goes to the
  * redirect target page of the one open event that has one; staff, an explicit return and a form's return keep
  * their landing, and with no target or several the landing stays WordPress's. WordPress's default
- * `redirect_to` (`admin_url()`, `wp-admin/`) is not an explicit return.
+ * `redirect_to` (`admin_url()`, `wp-admin/`) is not an explicit return, nor is the reset screens' "Log in"
+ * link, whose form's page is only the fallback (owner's 2026-11-30 login-landing ruling).
  */
 final class LoginLandingTest extends PortalTestCase
 {
@@ -112,6 +113,36 @@ final class LoginLandingTest extends PortalTestCase
         $_REQUEST = [SignUp::MARKER => '1'];
 
         self::assertSame($admin, apply_filters('login_redirect', $admin, '', get_userdata($user)));
+    }
+
+    /**
+     * Owner's 2026-11-30 login-landing ruling: the reset screens' "Log in" link keeps the form's page as its
+     * `redirect_to`, but that is a fallback only, so the login lands on the account's registration.
+     */
+    public function testALoginFromTheResetScreensLandsOnTheRegistration(): void
+    {
+        $user = $this->user();
+        $registration = $this->owned($user, '12A3', RegistrationStatus::Registered, '2026-11-30 08:00:00');
+        $page = $this->statusPage();
+        $form = home_url('/jelentkezes/');
+
+        $_REQUEST = ['redirect_to' => $form, SignUp::RESET_LOGIN => '1'];
+
+        self::assertSame(
+            (new SecretLinks())->url($registration, $page),
+            apply_filters('login_redirect', $form, $form, get_userdata($user))
+        );
+    }
+
+    /** Without such a registration the reset login's own fallback, the form's page, stays. */
+    public function testALoginFromTheResetScreensWithoutARegistrationKeepsTheFormPage(): void
+    {
+        $user = $this->user();
+        $form = home_url('/jelentkezes/');
+
+        $_REQUEST = ['redirect_to' => $form, SignUp::RESET_LOGIN => '1'];
+
+        self::assertSame($form, apply_filters('login_redirect', $form, $form, get_userdata($user)));
     }
 
     public function testStaffKeepWordPressesLanding(): void

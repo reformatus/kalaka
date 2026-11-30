@@ -521,12 +521,32 @@ final class SignUpPageTest extends AccountsTestCase
             $url = wp_login_url();
             self::assertStringContainsString('redirect_to=' . rawurlencode($back), $url, $action);
             self::assertStringNotContainsString(SignUp::MARKER, $url, $action);
+            // Owner's 2026-11-30 ruling: that form's page is a fallback only, not a return of its own.
+            self::assertStringContainsString(SignUp::RESET_LOGIN . '=1', $url, $action);
             self::assertStringContainsString(
                 'name="' . SignUp::MARKER . '" value="' . $form . '"',
                 $this->captured($page->markerField(...))
             );
             self::assertSame('', $page->message(''));
         }
+    }
+
+    /** The reset screens' login marker is kept across the login form's POST as a hidden field, and only `1`. */
+    public function testTheResetLoginMarkerIsPostedBackByTheLoginForm(): void
+    {
+        $page = new SignUpPage();
+        $field = '<input type="hidden" name="' . SignUp::RESET_LOGIN . '" value="1">';
+
+        $_REQUEST = ['action' => 'login', SignUp::RESET_LOGIN => '1'];
+        self::assertSame($field, $this->captured($page->resetLoginField(...)));
+
+        foreach (['0', 'yes', '', ' 1', '11', ['1']] as $value) {
+            $_REQUEST = ['action' => 'login', SignUp::RESET_LOGIN => $value];
+            self::assertSame('', $this->captured($page->resetLoginField(...)));
+        }
+
+        $_REQUEST = ['action' => 'login'];
+        self::assertSame('', $this->captured($page->resetLoginField(...)));
     }
 
     public function testThePasswordResetClearsTheMarkWordPressAndWooCommerceAlike(): void

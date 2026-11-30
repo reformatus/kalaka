@@ -42,8 +42,9 @@ use Kalaka\Registrations\Api\SecretLinks;
  * `account.password_link`, that account's set-password link, made when the mail is rendered
  * (`Registrations\Api\Accounts::passwordLink()`; the newest link wins), and only for a body that reads it; it is
  * none wherever `account.unverified` is not `yes`, so a link to set someone's password never goes to another
- * address. The link carries the slot form's marker, so the login after the password is set returns to the form
- * (OP1, owner 2026-11-17).
+ * address. The link carries the slot form's marker, so the login after the password is set lands on the
+ * account's registration as any other login does, the form being only its fallback (OP1, owner 2026-11-17 and
+ * the 2026-11-30 login-landing ruling).
  *
  * The page link (the 2026-11-10 decision, "link to page X"): the key `page_<ID>.link` is the registrant's own
  * secret link on the published page with that ID, so following it makes the registration active there (signing

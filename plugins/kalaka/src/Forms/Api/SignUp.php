@@ -55,6 +55,15 @@ final class SignUp
      */
     public const POPUP = 'popup';
 
+    /**
+     * The marker on the reset screens' "Log in" link (`Account\SignUpPage::loginUrl()`): the link keeps the form's
+     * page as its `redirect_to`, which is only the fallback, and `Portal\Api\LoginLanding` reads that return as no
+     * request of its own, so the account lands on its registration as after any other login (owner's 2026-11-30
+     * login-landing ruling). Exactly `1`; any other value counts as absent (`isResetLogin()`). The reset screens'
+     * login form posts it back as a hidden field (`SignUpPage::resetLoginField()`).
+     */
+    public const RESET_LOGIN = 'kalaka_reset_login';
+
     /** The return page's `action` on `wp-login.php` (`returnUrl()`). */
     public const RETURN_ACTION = 'kalaka_account';
 
@@ -95,6 +104,12 @@ final class SignUp
 
     /** Whether a request value is the popup marker: exactly the string `1`, nothing else. */
     public static function isPopup(mixed $value): bool
+    {
+        return $value === '1';
+    }
+
+    /** Whether a request value is the reset screens' login marker (`RESET_LOGIN`): exactly `1`, nothing else. */
+    public static function isResetLogin(mixed $value): bool
     {
         return $value === '1';
     }
