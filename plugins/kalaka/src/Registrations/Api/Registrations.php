@@ -50,6 +50,15 @@ final class Registrations
     }
 
     /**
+     * The newest registration the account owns that is `registered` or `waitlisted`, by creation time; null when
+     * it owns none. A plain read.
+     */
+    public function newestOwned(int $userId): ?RegistrationKey
+    {
+        return $this->list->newestOwned($userId);
+    }
+
+    /**
      * The form and the form version of the registration's first submission (the registration slot's form, as
      * it was submitted); null when it has none. A plain read.
      *

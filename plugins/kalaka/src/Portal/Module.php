@@ -65,6 +65,10 @@ SQL;
         add_action('template_redirect', [$this, 'readCardRefusal'], 11);
         add_action('template_redirect', [$this, 'readWithdrawRefusal'], 11);
         add_action('template_redirect', [$this, 'preventCaching']);
+        // After `Account\SignUpPage`'s form return (OP1) on the same filter: a participant's login lands on
+        // their registration, staff and an explicit return keep WordPress's landing (registrations-and-identity.md,
+        // "Access").
+        add_filter('login_redirect', [new Api\LoginLanding(), 'loginRedirect'], 20, 3);
         add_shortcode(ParticipantBlocks::STATUS_SHORTCODE, [ParticipantBlocks::class, 'status']);
         add_shortcode(ParticipantBlocks::TRANSFER_SHORTCODE, [ParticipantBlocks::class, 'transfer']);
         add_shortcode(ParticipantBlocks::LEAVE_SHORTCODE, [ParticipantBlocks::class, 'leave']);

@@ -47,6 +47,40 @@ final class ParticipantBlocksTest extends PortalTestCase
         self::assertFalse(ParticipantBlocks::placedIn('<!-- wp:paragraph --><p>x</p><!-- /wp:paragraph -->'));
     }
 
+    public function testTheStatusPageIsThePublishedPageHoldingTheStatusBlockOrShortcode(): void
+    {
+        self::assertNull(ParticipantBlocks::statusPage());
+
+        $without = self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_content' => '<!-- wp:kalaka/transfer /-->',
+        ]);
+        self::assertNull(ParticipantBlocks::statusPage());
+
+        $shortcode = self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_content' => '[kalaka_status]',
+        ]);
+        $block = self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_content' => '<!-- wp:kalaka/status /-->',
+        ]);
+        $draft = self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'draft',
+            'post_content' => '<!-- wp:kalaka/status /-->',
+        ]);
+
+        $page = ParticipantBlocks::statusPage();
+        self::assertNotNull($page);
+        self::assertContains($page, [(string) get_permalink($shortcode), (string) get_permalink($block)]);
+        self::assertNotSame((string) get_permalink($without), $page);
+        self::assertNotSame((string) get_permalink($draft), $page);
+    }
+
     public function testWhileTheSiteIsClosedTheStatusBlockSaysSoAndTheTransferBlockIsEmpty(): void
     {
         $key = $this->stored('12A3');

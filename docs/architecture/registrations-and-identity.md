@@ -252,7 +252,10 @@ and check-in barcode.
     and history. A link that does not match clears the cookie.
   - **An account** picks the active registration among those it owns; when it
     owns the one a cookie names, the account wins. Until the picker is built,
-    being logged in sets nothing.
+    logging in (outside a form's return) sends the account to its newest
+    `registered` or `waitlisted` registration's secret link on the status page,
+    which makes it active as any secret link does; staff and an explicit return
+    keep their landing.
   - It **expires** 24 hours after the link was followed; a new secret revokes
     every earlier cookie. The **„kijelentkezés”** block clears it and logs a
     logged-in account out.

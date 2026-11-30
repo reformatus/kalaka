@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Kalaka\Tests\Integration\WooCommerce;
 
+use Kalaka\Registrations\Api\RegistrationKey;
+use Kalaka\Registrations\Api\SecretLinks;
 use Kalaka\WooCommerce\LoginRedirects;
 use WP_UnitTestCase;
 
@@ -43,6 +45,39 @@ final class LoginRedirectsTest extends WP_UnitTestCase
     {
         self::assertInstanceOf(LoginRedirects::class, $this->hooked());
         self::assertFalse(has_filter('lostpassword_url', 'wc_lostpassword_url'));
+    }
+
+    public function testTheMyAccountLoginLandsOnTheParticipantsRegistration(): void
+    {
+        $user = self::factory()->user->create(['role' => 'customer']);
+        $page = self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_content' => '<!-- wp:kalaka/status /-->',
+        ]);
+        global $wpdb;
+        $wpdb->insert($wpdb->prefix . 'kalaka_registrations', [
+            'event_id' => 5,
+            'code' => '12A3',
+            'version' => 1,
+            'status' => 'registered',
+            'secret' => str_repeat('a', 22),
+            'created_at' => '2026-11-30 08:00:00.000000',
+            'registered_at' => '2026-11-30 08:00:00.000000',
+            'owner_user_id' => $user,
+        ]);
+        $expected = (new SecretLinks())->url(new RegistrationKey(5, '12A3'), (string) get_permalink($page));
+        self::assertNotNull($expected);
+        self::assertNotFalse(has_filter('woocommerce_login_redirect'));
+
+        self::assertSame(
+            $expected,
+            apply_filters(
+                'woocommerce_login_redirect',
+                wc_get_page_permalink('myaccount'),
+                get_userdata($user)
+            )
+        );
     }
 
     public function testALoggedOutVisitorOnMyAccountGoesToTheLoginAndBack(): void
