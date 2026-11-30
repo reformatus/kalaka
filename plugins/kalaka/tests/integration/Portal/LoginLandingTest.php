@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace Kalaka\Tests\Integration\Portal;
 
+use Kalaka\Admin\Api\Access;
 use Kalaka\Forms\Api\SignUp;
+use Kalaka\Foundation\Api\LoadFailure;
+use Kalaka\Foundation\Api\LoadState;
 use Kalaka\Portal\Api\LoginLanding;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\RegistrationStatus;
 use Kalaka\Registrations\Api\SecretLinks;
 
 /**
- * registrations-and-identity.md, "Access": a login lands on the newest owned `registered` or `waitlisted`
- * registration's secret link on the status page; an account with none goes to the redirect target page of the
- * one open event that has one; staff, an explicit return and a form's return keep their landing, and with no
- * target or several the landing stays WordPress's.
+ * registrations-and-identity.md, "Access": a login at WordPress's own screen lands on the newest owned
+ * `registered` or `waitlisted` registration's secret link on the status page; an account with none goes to the
+ * redirect target page of the one open event that has one; staff, an explicit return and a form's return keep
+ * their landing, and with no target or several the landing stays WordPress's. WordPress's default
+ * `redirect_to` (`admin_url()`, `wp-admin/`) is not an explicit return.
  */
 final class LoginLandingTest extends PortalTestCase
 {
@@ -63,6 +67,41 @@ final class LoginLandingTest extends PortalTestCase
         );
     }
 
+    public function testWordPressesDefaultRedirectToIsNotExplicit(): void
+    {
+        $user = $this->user();
+        $registration = $this->owned($user, '12A3', RegistrationStatus::Registered, '2026-11-30 08:00:00');
+        $page = $this->statusPage();
+        $expected = (new SecretLinks())->url($registration, $page);
+        $admin = admin_url();
+
+        // wp-login.php always posts a hidden redirect_to, defaulting to admin_url(), and treats these as its own.
+        $defaults = [$admin, rtrim($admin, '/'), 'wp-admin/', 'wp-admin', ''];
+        foreach ($defaults as $default) {
+            $_REQUEST = ['redirect_to' => $default];
+            self::assertSame(
+                $expected,
+                apply_filters('login_redirect', $admin, $default, get_userdata($user)),
+                $default
+            );
+        }
+
+        unset($_REQUEST['redirect_to']);
+        self::assertSame($expected, apply_filters('login_redirect', $admin, '', get_userdata($user)));
+    }
+
+    public function testARealRedirectToKeepsItsLanding(): void
+    {
+        $user = $this->user();
+        $this->owned($user, '12A3', RegistrationStatus::Registered, '2026-11-30 08:00:00');
+        $this->statusPage();
+        $explicit = home_url('/explicit/');
+
+        $_REQUEST = ['redirect_to' => $explicit];
+
+        self::assertSame($explicit, apply_filters('login_redirect', $explicit, $explicit, get_userdata($user)));
+    }
+
     public function testAFormReturnMarkerWins(): void
     {
         $user = $this->user();
@@ -87,6 +126,32 @@ final class LoginLandingTest extends PortalTestCase
 
         self::assertSame($admin, $this->login($full));
         self::assertSame($admin, $this->login($granted));
+    }
+
+    public function testWordPressAdministratorsAndEditorsWithoutKalakaAccessKeepWordPressesLanding(): void
+    {
+        $administrator = self::factory()->user->create(['role' => 'administrator']);
+        $editor = self::factory()->user->create(['role' => 'editor']);
+        self::assertFalse(Access::mayReachAdmin($administrator));
+        self::assertFalse(Access::mayReachAdmin($editor));
+        $this->owned($administrator, '12A3', RegistrationStatus::Registered, '2026-11-30 08:00:00');
+        $this->owned($editor, '00A0', RegistrationStatus::Registered, '2026-11-30 09:00:00');
+        $this->statusPage();
+        $admin = admin_url();
+
+        // A secret link would end in wp-login.php's admin-email confirmation screen, not on the registration.
+        self::assertSame($admin, $this->login($administrator));
+        self::assertSame($admin, $this->login($editor));
+    }
+
+    public function testAWpErrorUserKeepsTheLanding(): void
+    {
+        $this->owned($this->user(), '12A3', RegistrationStatus::Registered, '2026-11-30 08:00:00');
+        $this->statusPage();
+        $admin = admin_url();
+
+        self::assertSame($admin, apply_filters('login_redirect', $admin, '', new \WP_Error()));
+        self::assertSame($admin, apply_filters('login_redirect', $admin, ''));
     }
 
     public function testAnAccountWithoutARegisteredOrWaitlistedRegistrationKeepsTheLanding(): void
@@ -150,6 +215,35 @@ final class LoginLandingTest extends PortalTestCase
         $this->openEvent($this->publishedPage(), $columns);
 
         self::assertSame(admin_url(), $this->login($user));
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function unopenedEvents(): iterable
+    {
+        yield 'not yet open' => [['registration_opens_at' => '2026-12-31 00:00:00.000000']];
+        yield 'draft' => [['state' => 'draft']];
+    }
+
+    /** @dataProvider unopenedEvents */
+    public function testATargetOnAnEventNotOpenForRegistrationIsNotUsed(array $columns): void
+    {
+        $user = $this->user();
+        $this->openEvent($this->publishedPage(), $columns);
+
+        self::assertSame(admin_url(), $this->login($user));
+    }
+
+    public function testWhileTheSiteIsClosedTheTargetIsNotUsed(): void
+    {
+        $user = $this->user();
+        $this->openEvent($this->publishedPage());
+
+        try {
+            LoadState::record([new LoadFailure('x', 'y')]);
+            self::assertSame(admin_url(), $this->login($user));
+        } finally {
+            LoadState::record([]);
+        }
     }
 
     public function testARegistrationWinsOverAnOpenEventsTarget(): void

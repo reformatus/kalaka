@@ -6,7 +6,6 @@ namespace Kalaka\WooCommerce;
 
 use Kalaka\Foundation\Api\Module\AbstractModule;
 use Kalaka\Foundation\Api\Module\Contributions;
-use Kalaka\Portal\Api\LoginLanding;
 use Kalaka\WooCommerce\Cli\CardBillingCommand;
 use Kalaka\WooCommerce\Cli\CardSurchargeCommand;
 
@@ -21,7 +20,6 @@ final class Module extends AbstractModule
         private readonly ReturnAddress $returnAddress = new ReturnAddress(),
         private readonly HiddenProduct $product = new HiddenProduct(),
         private readonly LoginRedirects $login = new LoginRedirects(),
-        private readonly LoginLanding $landing = new LoginLanding(),
     ) {
     }
 
@@ -54,10 +52,6 @@ final class Module extends AbstractModule
     {
         add_filter('woocommerce_prevent_admin_access', [$this->gate, 'prevent']);
         add_filter('woocommerce_disable_admin_bar', [$this->gate, 'keepAdminBar']);
-        // After WooCommerce's own answer (priority 10): a participant's My Account login lands on their
-        // registration; staff and an explicit return keep WooCommerce's landing (registrations-and-identity.md,
-        // "Access").
-        add_filter('woocommerce_login_redirect', [$this->landing, 'wooCommerceRedirect'], 20, 2);
 
         // A paid order is recorded by one function whichever of the three hooks announces it first.
         add_action('woocommerce_payment_complete', [$this, 'paid'], 10, 1);

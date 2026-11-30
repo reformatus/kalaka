@@ -28,8 +28,9 @@ use Kalaka\Foundation\Api\UseCase\Context;
  * given replaces its setting, and `null` or an empty text clears it (the mode has no null: `off`). The texts
  * are kept as entered, trimmed. The login landing's target (`login_redirect_page_id`) is an optional key too:
  * null clears it, and otherwise it must be the ID of a published page, read before the run
- * (`Api\Events::update()`), like the forms (a use case reads no post). Changing the account mode to one with
- * accounts is refused while a published registration form of the event lacks the account block
+ * (`Api\Events::update()`), like the forms (a use case reads no post); a target that stays as it is is not
+ * checked again, so a page trashed meanwhile does not block an unrelated edit. Changing the account mode to
+ * one with accounts is refused while a published registration form of the event lacks the account block
  * (events-and-forms.md, "Forms implementation"); the forms are read before the run and passed in, as a use
  * case reads no post.
  *
@@ -52,7 +53,7 @@ final class UpdateEvent implements AdminUseCase
      *     caller that did not read them, which only matters when the mode changes to one with accounts
      * @param string|null $accountMailProblem why the event's "registered" mail cannot back a mode with accounts
      *     (`Api\Events::update()` reads it); null is no problem, or a caller that did not read it
-     * @param bool|null $loginRedirectPagePublished whether the given `login_redirect_page_id` is a published
+     * @param bool|null $loginRedirectPagePublished whether a new `login_redirect_page_id` is a published
      *     page (`Api\Events::update()` reads it); null is a caller that did not read it
      */
     public function __construct(
@@ -207,7 +208,10 @@ final class UpdateEvent implements AdminUseCase
         $settings = [];
         if (array_key_exists('login_redirect_page_id', $input)) {
             $page = $input['login_redirect_page_id'] === null ? null : (int) $input['login_redirect_page_id'];
-            if ($page !== null && $this->loginRedirectPagePublished !== true) {
+            // An unchanged target is not checked again: a page trashed meanwhile must not block an
+            // unrelated edit. Clearing it with null is always allowed.
+            $changed = $page !== $record->loginRedirectPageId;
+            if ($page !== null && $changed && $this->loginRedirectPagePublished !== true) {
                 throw new InvalidInput();
             }
             $settings['loginRedirectPageId'] = $page;

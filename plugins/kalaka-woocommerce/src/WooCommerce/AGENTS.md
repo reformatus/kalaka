@@ -28,11 +28,7 @@ WooCommerce is the WooCommerce integration: one extension plugin,
 - WooCommerce's `woocommerce_disable_admin_bar` filter (which switches
   `wc_disable_admin_bar()`, hiding the front-end admin bar) is answered the
   same way, so that user keeps the admin bar on the front end. The login
-  redirect to My Account is WooCommerce's own, except that
-  `woocommerce_login_redirect` sends a participant to their registration's
-  secret link, or an account with none to the one open event's target page,
-  through core's `Portal\Api\LoginLanding`; staff and an explicit return keep
-  WooCommerce's landing.
+  redirect to My Account is left alone.
 - The filters are guarded for failure isolation: core's `Access` missing, or a
   throw inside, returns the incoming value, so WooCommerce's own decision
   stands and the admin stays up. A throw is logged through

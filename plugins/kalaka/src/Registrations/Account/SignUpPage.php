@@ -544,7 +544,8 @@ final class SignUpPage
 
     /**
      * `login_redirect`: a successful login with a valid marker returns to the form through the return page
-     * (OP5, owner 2026-11-18); any other login lands as WordPress (or WooCommerce) sends it.
+     * (OP5, owner 2026-11-18); any other login is left to `Portal\Api\LoginLanding`, which may send a
+     * participant to their registration and keeps WordPress's landing for staff.
      *
      * @internal
      */

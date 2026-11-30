@@ -58,6 +58,12 @@ final class ParticipantBlocksTest extends PortalTestCase
         ]);
         self::assertNull(ParticipantBlocks::statusPage());
 
+        $locked = self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_password' => 'titok',
+            'post_content' => '<!-- wp:kalaka/status /-->',
+        ]);
         $shortcode = self::factory()->post->create([
             'post_type' => 'page',
             'post_status' => 'publish',
@@ -74,11 +80,11 @@ final class ParticipantBlocksTest extends PortalTestCase
             'post_content' => '<!-- wp:kalaka/status /-->',
         ]);
 
-        $page = ParticipantBlocks::statusPage();
-        self::assertNotNull($page);
-        self::assertContains($page, [(string) get_permalink($shortcode), (string) get_permalink($block)]);
-        self::assertNotSame((string) get_permalink($without), $page);
-        self::assertNotSame((string) get_permalink($draft), $page);
+        self::assertSame((string) get_permalink($shortcode), ParticipantBlocks::statusPage());
+        self::assertNotSame((string) get_permalink($block), ParticipantBlocks::statusPage());
+        self::assertNotSame((string) get_permalink($without), ParticipantBlocks::statusPage());
+        self::assertNotSame((string) get_permalink($draft), ParticipantBlocks::statusPage());
+        self::assertNotSame((string) get_permalink($locked), ParticipantBlocks::statusPage());
     }
 
     public function testWhileTheSiteIsClosedTheStatusBlockSaysSoAndTheTransferBlockIsEmpty(): void

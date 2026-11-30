@@ -116,12 +116,12 @@ final class ParticipantBlocks
 
     /**
      * The published, publicly viewable page that holds the status block (`kalaka/status` or
-     * `[kalaka_status]`), as its permalink, for a login to land on; the lowest post ID when several do. Null when
-     * no such page exists (a theme's or a builder's template, or the block is not placed yet).
+     * `[kalaka_status]`), as its permalink, for a login to land on; the lowest post ID when several do. A
+     * password-protected page is skipped: a login must not land behind a password prompt. Null when no such
+     * page exists (a theme's or a builder's template, or the block is not placed yet).
      */
     public static function statusPage(): ?string
     {
-        $pages = [];
         // Every post whose content mentions Kaláka, in batches until one comes back short: none is missed.
         for ($batch = 1;; $batch++) {
             $posts = get_posts([
@@ -136,6 +136,9 @@ final class ParticipantBlocks
                 'no_found_rows' => true,
             ]);
             foreach ($posts as $post) {
+                if ($post->post_password !== '') {
+                    continue;
+                }
                 $content = $post->post_content;
                 $placed = has_block(self::STATUS_BLOCK, $content)
                     || str_contains($content, '[' . self::STATUS_SHORTCODE);
@@ -144,7 +147,7 @@ final class ParticipantBlocks
                 }
                 $link = get_permalink($post);
                 if ($link !== '') {
-                    $pages[] = $link;
+                    return $link;
                 }
             }
             if (count($posts) < self::PAGE_BATCH) {
@@ -152,7 +155,7 @@ final class ParticipantBlocks
             }
         }
 
-        return $pages[0] ?? null;
+        return null;
     }
 
     /**

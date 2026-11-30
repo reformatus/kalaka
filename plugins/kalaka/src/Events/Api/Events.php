@@ -62,8 +62,9 @@ final class Events
      * Replaces the editable record of an event (`kalaka/update-event`; the input is passed on as given). When
      * the input gives an account mode with accounts, the event's published registration forms are read first
      * and passed in, so the use case refuses a mode that would leave one without its account block; then the
-     * "registered" mail is read too, which must be on with the set-password link. A given login landing target
-     * is checked to be a published page here too, before the run, so the use case refuses anything else. After
+     * "registered" mail is read too, which must be on with the set-password link. A login landing target that
+     * changes must be a published page, read here too before the run, so the use case refuses anything else;
+     * one that stays as it is is not checked again. After
      * the run the broken-form list is refreshed when the mode was given, as it reads the mode. With `preview: true`
      * the run checks everything and saves nothing, and the list is left as it is.
      *

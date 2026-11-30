@@ -48,7 +48,8 @@ Events is events, their states, timeline points, date types, capacity and the
   "Access"): the ID of a published WordPress page, null for none, never a URL. Only
   `kalaka/update-event` writes it, as an optional key; `Api\Events::update()` reads the
   page before the run, so the use case refuses anything but a published page as
-  `InvalidInput`.
+  `InvalidInput`. A target that stays as it is is not checked again, and `null` clears
+  it, so a page trashed meanwhile does not block an unrelated edit.
 - A change of the account mode to one with accounts is refused while a published
   registration form of the event lacks the account block, or while the event's
   "registered" mail is off or its body lacks the set-password link
