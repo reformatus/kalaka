@@ -38,6 +38,7 @@ final class EventRecord
         public ?string $transferReferencePrefix = null,
         public ?int $paymentDueDays = null,
         public AccountMode $accountMode = AccountMode::Off,
+        public ?int $loginRedirectPageId = null,
     ) {
     }
 
@@ -67,6 +68,7 @@ final class EventRecord
             $row['transfer_reference_prefix'] ?? null,
             isset($row['payment_due_days']) ? (int) $row['payment_due_days'] : null,
             AccountMode::from((string) ($row['account_mode'] ?? AccountMode::Off->value)),
+            isset($row['login_redirect_page_id']) ? (int) $row['login_redirect_page_id'] : null,
         );
     }
 
@@ -95,6 +97,7 @@ final class EventRecord
             $this->transferReferencePrefix,
             $this->paymentDueDays,
             $this->accountMode,
+            $this->loginRedirectPageId,
         );
     }
 

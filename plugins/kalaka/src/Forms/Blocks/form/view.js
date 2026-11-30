@@ -208,6 +208,45 @@ function shows(wrapper) {
 	);
 }
 
+/**
+ * Whether the field sits in a branch that holds and on a page the server says shows: where un-hiding it would
+ * show it.
+ */
+function placed(wrapper) {
+	if (wrapper.closest('[data-kalaka-chain][hidden]') !== null) {
+		return false;
+	}
+	const form = wrapper.closest('form');
+	const page = pageOf(wrapper);
+	if (form === null || page === null) {
+		return true;
+	}
+	const started = forms.get(form);
+
+	return started !== undefined && started.pages?.[page] === true;
+}
+
+/**
+ * Whether the wrapper is a choice field none of whose options is offered: the server renders it hidden and
+ * marked (`data-kalaka-no-options`), and counts it as shown, so a required one refuses Next and the submit.
+ */
+function noOptions(wrapper) {
+	return wrapper.hasAttribute('data-kalaka-no-options');
+}
+
+/** A no-options field in a place that shows: the field a refusal may put back on the page with its message. */
+function silent(wrapper) {
+	return noOptions(wrapper) && placed(wrapper);
+}
+
+/**
+ * What takes the focus of a no-options field, which has no control: its `fieldset`, named by its legend. Null
+ * for any other field.
+ */
+function noOptionsTarget(wrapper) {
+	return noOptions(wrapper) ? wrapper.querySelector('fieldset') : null;
+}
+
 /** Moves the focus to an element that is not focusable by itself, such as the message area. */
 function focusOn(element, options = {}) {
 	if (element === null || element === undefined) {
@@ -446,7 +485,9 @@ function apply(form, { availability, parts }) {
 		started.pages = availability.pages;
 		showButtons(form);
 	}
-	// A field that no longer shows loses its message, so a stale one never comes back with it.
+	// A field that no longer shows loses its message, so a stale one never comes back with it; clearing a
+	// no-options field's message also puts it back to the hidden wrapper the server rendered
+	// (events-and-forms.md, "Conditions": a choice field none of whose options is offered renders nothing).
 	for (const wrapper of form.querySelectorAll('[data-kalaka-field]')) {
 		if (!shows(wrapper)) {
 			clearFieldMessage(wrapper);
@@ -1192,7 +1233,10 @@ function messageIdOf(key) {
 	return `kalaka-field-${key}-error`;
 }
 
-/** Empties one field's error element and stops its controls being invalid or described by it. */
+/**
+ * Empties one field's error element and stops its controls being invalid or described by it. A no-options
+ * field that an error un-hid goes back to the hidden wrapper the server rendered, leaving nothing focusable.
+ */
 function clearFieldMessage(wrapper) {
 	const slot = slotOf(wrapper);
 	if (slot !== null) {
@@ -1210,6 +1254,12 @@ function clearFieldMessage(wrapper) {
 			control.removeAttribute('aria-describedby');
 		}
 	}
+	const target = noOptionsTarget(wrapper);
+	if (target !== null) {
+		wrapper.hidden = true;
+		target.removeAttribute('tabindex');
+		target.removeAttribute('aria-describedby');
+	}
 }
 
 function clearMessages(form) {
@@ -1225,41 +1275,79 @@ function clearMessages(form) {
 }
 
 /**
+ * Writes one field's message into its error element and marks its controls invalid and described by it.
+ */
+function writeFieldMessage(wrapper, key, message) {
+	const slot = slotOf(wrapper);
+	if (slot !== null) {
+		slot.id = slot.id || messageIdOf(key);
+		slot.textContent = message;
+		slot.hidden = false;
+	}
+	for (const control of controlsOf(wrapper)) {
+		control.setAttribute('aria-invalid', 'true');
+		if (slot !== null) {
+			const ids = (control.getAttribute('aria-describedby') ?? '')
+				.split(/\s+/)
+				.filter((id) => id !== '' && id !== slot.id);
+			control.setAttribute('aria-describedby', [...ids, slot.id].join(' '));
+		}
+	}
+}
+
+/**
  * Puts each field's message in its error element (`.kalaka-field__error`, after its controls), and marks its
  * controls invalid and described by it; a field that does not show gets nothing.
  *
- * @return {Element|null} The first control of the first field with a message, in document order.
+ * A choice field none of whose options is offered renders nothing but counts as shown: when no visible field
+ * and no account block has a message, it appears with its message and takes the focus on its `fieldset`, which
+ * its legend names and its error element describes, since it has no control.
+ *
+ * @return {Element|null} The first control of the first field with a message, in document order, or the
+ *     `fieldset` of a no-options field that took its place.
  */
 function showFieldMessages(form, messages) {
 	let first = null;
+	const silentFields = [];
 	for (const wrapper of form.querySelectorAll('[data-kalaka-field]')) {
 		const key = wrapper.getAttribute('data-kalaka-field');
 		const message = messages[key];
-		if (typeof message !== 'string' || !shows(wrapper)) {
+		if (typeof message !== 'string') {
 			continue;
 		}
-		const slot = slotOf(wrapper);
-		if (slot !== null) {
-			slot.id = slot.id || messageIdOf(key);
-			slot.textContent = message;
-			slot.hidden = false;
-		}
-		for (const control of controlsOf(wrapper)) {
-			control.setAttribute('aria-invalid', 'true');
-			if (slot !== null) {
-				const ids = (control.getAttribute('aria-describedby') ?? '')
-					.split(/\s+/)
-					.filter((id) => id !== '' && id !== slot.id);
-				control.setAttribute(
-					'aria-describedby',
-					[...ids, slot.id].join(' ')
-				);
+		if (!shows(wrapper)) {
+			if (silent(wrapper)) {
+				silentFields.push([wrapper, key, message]);
 			}
+			continue;
 		}
+		writeFieldMessage(wrapper, key, message);
 		first ??= controlsOf(wrapper).find((control) => !control.disabled);
 	}
 
-	return showAccountMessage(form, messages[ACCOUNT_KEY], first ?? null);
+	const account = typeof messages[ACCOUNT_KEY] === 'string';
+	const target = showAccountMessage(form, messages[ACCOUNT_KEY], first);
+	if (target !== null || account) {
+		return target;
+	}
+	// Nothing visible carried the message: the form stopped at a field that shows nothing. It appears with its
+	// message, so the person sees where; the next re-fetch hides it again (`apply`, `clearFieldMessage`).
+	let shown = null;
+	for (const [wrapper, key, message] of silentFields) {
+		wrapper.hidden = false;
+		writeFieldMessage(wrapper, key, message);
+		const fieldset = noOptionsTarget(wrapper);
+		if (fieldset !== null) {
+			fieldset.setAttribute('tabindex', '-1');
+			const slot = slotOf(wrapper);
+			if (slot !== null) {
+				fieldset.setAttribute('aria-describedby', slot.id);
+			}
+		}
+		shown ??= fieldset ?? wrapper;
+	}
+
+	return shown;
 }
 
 /**
@@ -1640,10 +1728,17 @@ async function send(form) {
 	alertOf(form).textContent = result.message;
 	const fields = result.fields ?? {};
 	if (hasPages(started)) {
-		// Jump to the earliest page with an error.
-		const pages = Object.keys(fields)
+		// Jump to the earliest page with an error, following a field that shows; a no-options field that
+		// stands in for its own message counts only when no field shows (`showFieldMessages`).
+		const wrappers = Object.keys(fields)
 			.map((key) => wrapperOf(form, key))
-			.filter((wrapper) => wrapper !== null && shows(wrapper))
+			.filter((wrapper) => wrapper !== null);
+		const visible = wrappers.filter((wrapper) => shows(wrapper));
+		const pages = (
+			visible.length > 0
+				? visible
+				: wrappers.filter((wrapper) => silent(wrapper))
+		)
 			.map((wrapper) => pageOf(wrapper))
 			.filter((page) => page !== null);
 		if (pages.length > 0) {

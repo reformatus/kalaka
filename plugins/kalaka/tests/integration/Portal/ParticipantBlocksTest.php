@@ -47,6 +47,46 @@ final class ParticipantBlocksTest extends PortalTestCase
         self::assertFalse(ParticipantBlocks::placedIn('<!-- wp:paragraph --><p>x</p><!-- /wp:paragraph -->'));
     }
 
+    public function testTheStatusPageIsThePublishedPageHoldingTheStatusBlockOrShortcode(): void
+    {
+        self::assertNull(ParticipantBlocks::statusPage());
+
+        $without = self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_content' => '<!-- wp:kalaka/transfer /-->',
+        ]);
+        self::assertNull(ParticipantBlocks::statusPage());
+
+        $locked = self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_password' => 'titok',
+            'post_content' => '<!-- wp:kalaka/status /-->',
+        ]);
+        $shortcode = self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_content' => '[kalaka_status]',
+        ]);
+        $block = self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_content' => '<!-- wp:kalaka/status /-->',
+        ]);
+        $draft = self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'draft',
+            'post_content' => '<!-- wp:kalaka/status /-->',
+        ]);
+
+        self::assertSame((string) get_permalink($shortcode), ParticipantBlocks::statusPage());
+        self::assertNotSame((string) get_permalink($block), ParticipantBlocks::statusPage());
+        self::assertNotSame((string) get_permalink($without), ParticipantBlocks::statusPage());
+        self::assertNotSame((string) get_permalink($draft), ParticipantBlocks::statusPage());
+        self::assertNotSame((string) get_permalink($locked), ParticipantBlocks::statusPage());
+    }
+
     public function testWhileTheSiteIsClosedTheStatusBlockSaysSoAndTheTransferBlockIsEmpty(): void
     {
         $key = $this->stored('12A3');

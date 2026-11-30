@@ -20,7 +20,8 @@ final class Module extends AbstractModule
      * code, and the payment-due N in days; each null until set. The account mode (S15, `Api\AccountMode`):
      * `mandatory`, `optional` or `off`, `off` until set. The status page (the parked PWA scope): one WordPress
      * post ID, null while the event has none; a plain ID, so nothing here checks that the post exists, and
-     * nothing reads or writes it yet.
+     * nothing reads or writes it yet. The login landing's target: the ID of a published page, null for none;
+     * Portal reads it for an account with no registration (registrations-and-identity.md, "Access").
      */
     private const EVENTS = <<<'SQL'
 CREATE TABLE {prefix}kalaka_events (
@@ -44,6 +45,7 @@ CREATE TABLE {prefix}kalaka_events (
   payment_due_days smallint(5) unsigned DEFAULT NULL,
   account_mode varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_hungarian_ci NOT NULL DEFAULT 'off',
   status_page_post_id bigint(20) unsigned DEFAULT NULL,
+  login_redirect_page_id bigint(20) unsigned DEFAULT NULL,
   PRIMARY KEY  (id),
   KEY state (state)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_hungarian_ci
@@ -61,7 +63,7 @@ SQL;
 
     public function schema(): Schema
     {
-        return new Schema(5, [self::EVENTS]);
+        return new Schema(6, [self::EVENTS]);
     }
 
     public function contribute(Contributions $to): void

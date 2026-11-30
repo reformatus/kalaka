@@ -28,8 +28,10 @@ final class Accounts
      * renders a mail outside one). Null when there is no such user or WordPress refuses a key.
      *
      * With `$formId` (the registration's slot form), the link carries the form's marker (`SignUp::MARKER`):
-     * WordPress keeps it through its reset screens, and the login after the password is set returns to the
-     * form's page, resolved on the server (`SignUp::page()`; OP1, owner 2026-11-17). On a WooCommerce site the
+     * WordPress keeps it through its reset screens, and the login after the password is set lands on the
+     * account's newest registration's secret link, as any other login does (registrations-and-identity.md,
+     * "Access"); the form's page, resolved on the server (`SignUp::page()`), is only the fallback of that
+     * login link (OP1, owner 2026-11-17 and the 2026-11-30 login-landing ruling). On a WooCommerce site the
      * marker holds once https://github.com/reformatus/kalaka/pull/260 (N825) removes WooCommerce's
      * `lostpassword_url` override (code comment, not UI).
      */

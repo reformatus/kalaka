@@ -20,7 +20,9 @@ page, and the account area
   a secret link and remembered only in the signed cookie that
   `Registrations\Api\SecretLinks` issues and verifies; Portal never reads or
   stores a secret. Being logged in without the cookie gives no active
-  registration.
+  registration; a login (at WordPress's own screen, or through My Account's own
+  form) may redirect through a registration's secret link, which sets the
+  cookie as any followed link does.
 - A secret link is handled at `init`, before any output, and always answered
   with a 302 to the same URL without the token, never cached. A link that
   does not match clears the cookie and sets the one-shot bad-link flag.
@@ -44,7 +46,9 @@ page, and the account area
   too), else the status page's word „Részvételi díj”, which core's fixed price keeps;
   every other row reads its component's name or „Díj”. [UNAPPROVED R486] The page's movement details (type, method, day, the whole note) are the native `title` tooltip of the info
   mark and of a shortened note, never a popover. Whether a money table shows is one rule, `RegistrationStatusView::showsMoney()`, read by the page
-  and by the mail's money block: none for a waitlisted registration.
+  and by the mail's money block: none for a waitlisted registration. The deadline line is one rule too,
+  `RegistrationStatusView::paymentDeadlineDay()`, read by the page and by the mail's `registration.payment_due`
+  key, so the deadline line and the mail cannot diverge. [UNAPPROVED N1800]
 - The transfer block renders nothing unless the registration is `registered`,
   its event is published, no request awaits an answer, the participant's balance is
   above zero after rounding up to the payable unit, and the event's bank
@@ -59,9 +63,11 @@ page, and the account area
   (a bare form, no look; the button is the owner's to approve).
 - `POST kalaka-portal/v1/card-payment` (`Rest\CardPaymentRoute`) starts a card payment for the active registration
   through `Payments\Api\CardPayments::start()` and nothing else. It needs a WordPress nonce, `kalaka_card_payment`
-  (the server-rendered form's hidden `_wpnonce`, or the `X-WP-Nonce` header or `_wpnonce` field of a script), checked
-  before anything else: a missing or stale one is `CardNonceInvalid` (`kalaka_card_nonce_invalid`, the generic text)
-  through the same refusal cookie, so a cached page or a forged cross-site post starts nothing. JSON gets `{url}`, a
+  (the server-rendered form's hidden `kalaka_card_nonce`, or the `X-WP-Nonce` header or `kalaka_card_nonce` field of
+  a script), checked before anything else: a missing or stale one is `CardNonceInvalid` (`kalaka_card_nonce_invalid`,
+  the generic text) through the same refusal cookie, so a cached page or a forged cross-site post starts nothing. The
+  form also posts a `wp_rest` nonce as `_wpnonce`, which keeps a signed-in person signed in through WordPress's own
+  cookie check; the route never reads it. JSON gets `{url}`, a
   plain form post a 303 to it; a refused plain form post gets a 303 back to the same-site
   return address (else the referrer, else home), clean of any query, with the refusal's code in the flash cookie
   `kalaka_card_refusal` (`CardRefusalCookie`: the code only, a known one or the generic; 120 seconds, `HttpOnly`,

@@ -307,6 +307,12 @@ values and conditions, prefill and form links
   unanswered required choice has its own required error, and the fields of
   any branch shown at that moment (an `else` among them) are checked like any
   shown field.
+- A choice field none of whose options is offered renders nothing: its wrapper
+  stays, hidden and marked `data-kalaka-no-options`, so a re-fetch brings its
+  options back into it, and it still counts as shown, so a required one refuses
+  Next and the submit. When that is the form's only error the page shows the
+  field with its message and focuses its `fieldset`, named by its legend and
+  described by the error element (`Blocks/form/view.js`).
 - True, false and unknown are separate. A comparison on a missing value (or
   against a missing date) is unknown, `not` leaves unknown unknown, only
   `empty` reads a missing value, and unknown counts as not matched. A shown
@@ -492,11 +498,9 @@ values and conditions, prefill and form links
   runs asks the person when the account's own draft differs (S74), and a save
   refused as from before a claim reloads the same way. Without a message it
   checks on focus or visibility while it waits, and a send waits for that
-  check. The page and the re-fetch never refuse for the account; in
-  `mandatory` mode the submit
-  does (`account_required`, the last of the form's refusals, so a form
-  refused for another reason says that first), and the re-fetch gives the
-  block's error for a page check while the block shows on that page. Every
+  check. The page and the re-fetch never refuse for the account; in `mandatory` mode the submit does
+  (`account_required`, the last of the form's refusals, so a form refused for another reason says that
+  first), and the re-fetch gives the block's error for a page check while the block shows on that page. Every
   way back to the form built from a marker is the form's page found on the
   server (`SignUp::page()`), never an address from the request. Logged in,
   the contact email starts with the account's address, and the block names

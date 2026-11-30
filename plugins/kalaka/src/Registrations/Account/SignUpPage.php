@@ -34,7 +34,9 @@ use Kalaka\Forms\Api\SignUp;
  *   form's window opener and closes itself (in the window the form block opened, marked `popup=1`, which
  *   every one of these keeps, it never goes to the form's page: if the window stays open it offers a close
  *   button), and the "Log in" link after a password is set through the
- *   registration mail's link, which carries the marker (OP1), straight to the form's page. The way back is
+ *   registration mail's link, which carries the form's page as that login's fallback only (OP1,
+ *   `SignUp::RESET_LOGIN`): the login lands on the account's registration as any other one does
+ *   (`Portal\Api\LoginLanding`, owner's 2026-11-30 login-landing ruling). The way back is
  *   always the form's page resolved on the server (`SignUp::page()`), never an address from the request.
  *
  * `kalaka_unverified` stays until the password is set through a reset link (WordPress's or WooCommerce's
@@ -137,6 +139,7 @@ final class SignUpPage
         add_filter('login_redirect', [$this, 'loginRedirect'], 10, 3);
         add_filter('login_message', [$this, 'message']);
         add_action('login_form', [$this, 'markerField']);
+        add_action('login_form', [$this, 'resetLoginField']);
         add_action('login_form_' . SignUp::RETURN_ACTION, [$this, 'returnPage']);
         add_action('resetpass_form', [$this, 'markerField']);
         add_action('password_reset', [self::class, 'firstPassword'], 1);
@@ -358,6 +361,21 @@ final class SignUpPage
     }
 
     /**
+     * `login_form`: the reset screens' "Log in" link's marker kept as a hidden field (`SignUp::RESET_LOGIN`),
+     * since the login form posts to an address without the query string. Core's login form carries no nonce;
+     * this adds no input of its own.
+     *
+     * @internal
+     */
+    public function resetLoginField(): void
+    {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- compared to '1'
+        if (SignUp::isResetLogin($_REQUEST[SignUp::RESET_LOGIN] ?? null)) {
+            printf('<input type="hidden" name="%s" value="1">', esc_attr(SignUp::RESET_LOGIN));
+        }
+    }
+
+    /**
      * `login_message`: with a valid marker, the login page and the registration page name the event and link
      * to each other, keeping the marker (OP5, owner 2026-11-17). No other screen gets a line.
      *
@@ -470,9 +488,11 @@ final class SignUpPage
 
     /**
      * `login_url`: with a valid marker, WordPress's "Log in" links (the "already registered" one among them)
-     * keep the marker and return to the form through the return page. On the reset screens (OP1) the link
-     * only returns to the form's page, without the marker, so the login page shows no event line to someone
-     * who has already sent the form. A caller's own redirect is kept.
+     * keep the marker and return to the form through the return page. On the reset screens (OP1) the link only
+     * carries the form's page as the return, without the marker, so the login page shows no event line to someone
+     * who has already sent the form; marked `SignUp::RESET_LOGIN`, that page is only the fallback, and
+     * `LoginLanding` lands the account on its registration (owner's 2026-11-30 login-landing ruling). A caller's
+     * own redirect is kept.
      *
      * @internal
      */
@@ -489,6 +509,9 @@ final class SignUpPage
         if ($return !== null) {
             $back = $reset && !$popup ? $return : SignUp::returnUrl($marked[0], $return, $popup);
             $url = add_query_arg('redirect_to', rawurlencode($back), $url);
+            if ($reset && !$popup) {
+                $url = add_query_arg(SignUp::RESET_LOGIN, '1', $url);
+            }
         }
         if ($popup) {
             $url = add_query_arg(SignUp::POPUP, '1', $url);
@@ -544,7 +567,8 @@ final class SignUpPage
 
     /**
      * `login_redirect`: a successful login with a valid marker returns to the form through the return page
-     * (OP5, owner 2026-11-18); any other login lands as WordPress (or WooCommerce) sends it.
+     * (OP5, owner 2026-11-18); any other login is left to `Portal\Api\LoginLanding`, which may send a
+     * participant to their registration and keeps WordPress's landing for staff.
      *
      * @internal
      */

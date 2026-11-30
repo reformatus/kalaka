@@ -70,6 +70,8 @@ final class Module extends AbstractModule
         // One login and one password screen: WordPress's own. After WooCommerce's handlers (priority 10).
         $this->login->removeLostPasswordOverride();
         add_action('template_redirect', [$this->login, 'redirect'], 20);
+        // My Account's own login form lands like WordPress's own screen, through core's login landing.
+        add_filter('woocommerce_login_redirect', [$this->login, 'accountLogin'], 20, 2);
     }
 
     /**

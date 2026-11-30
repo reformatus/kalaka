@@ -88,10 +88,11 @@ and presets, or not at all.
   WordPress's own login page, linked to its registration page, in a window of
   its own. Logging in or signing up returns to the form in place, keeping what
   was typed, except that a page holding a guest draft reloads once, so the
-  claim of the answers typed before the login can be asked; so does logging in
-  after setting the password from the registration mail. Any WordPress user
-  counts. Mandatory: no send without an account. Optional: sending logged out
-  lands a guest registration. Off: no accounts. Additional forms never ask
+  claim of the answers typed before the login can be asked; logging in after
+  setting the password from the registration mail lands as any other login does
+  ([Access](#access)), with the form's page only as its fallback. Any WordPress
+  user counts. Mandatory: no send without an account. Optional: sending logged
+  out lands a guest registration. Off: no accounts. Additional forms never ask
   anyone to sign up.
 - In optional mode the block says signing up is for people aged 16 or over
   (Hungary's age of digital consent), and younger people continue without one.
@@ -254,7 +255,16 @@ and check-in barcode.
     and history. A link that does not match clears the cookie.
   - **An account** picks the active registration among those it owns; when it
     owns the one a cookie names, the account wins. Until the picker is built,
-    being logged in sets nothing.
+    logging in at WordPress's own screen or through My Account's own login form
+    (outside a form's return and an explicit `redirect_to`; being sent to the My
+    Account page itself is no return) sends the account to its newest
+    `registered` or `waitlisted` registration's secret link on the status page,
+    which makes it active as any secret link does; a login at checkout or on an
+    order page keeps WooCommerce's landing, and staff (full access, any grant,
+    or the `edit_posts`, `manage_options` or `manage_woocommerce` capability)
+    keep WordPress's. An account with no such registration goes to the redirect
+    target page of the one event open for registration that has one; with no
+    such event, or several, its landing stays.
   - It **expires** 24 hours after the link was followed; a new secret revokes
     every earlier cookie. The **„kijelentkezés”** block clears it and logs a
     logged-in account out.

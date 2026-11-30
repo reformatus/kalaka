@@ -63,6 +63,13 @@ form[data-wp-interactive="kalaka/form"] :is([data-kalaka-back], [data-kalaka-nex
 	display: none !important;
 }
 
+/* A choice field none of whose options is offered renders nothing: it keeps its wrapper, hidden, so the
+   re-fetch can bring its options back, and the script un-hides it with its message when that is the form's only
+   error. A theme sets `.kalaka-field { display: block }`, so the attribute alone is not enough. */
+form[data-wp-interactive="kalaka/form"] [data-kalaka-field][hidden] {
+	display: none !important;
+}
+
 form[data-wp-interactive="kalaka/form"][aria-busy="true"] {
 	pointer-events: none;
 }

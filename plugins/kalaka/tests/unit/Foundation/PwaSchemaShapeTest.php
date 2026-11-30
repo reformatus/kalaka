@@ -15,7 +15,7 @@ final class PwaSchemaShapeTest extends TestCase
     {
         $schema = (new EventsModule())->schema();
 
-        self::assertSame(5, $schema->version);
+        self::assertSame(6, $schema->version);
         self::assertCount(1, $schema->tables);
         self::assertSame(1, preg_match_all('/^\s+status_page_post_id\s/m', $schema->tables[0]));
         self::assertStringContainsString(

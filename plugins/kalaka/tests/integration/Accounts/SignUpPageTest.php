@@ -480,6 +480,36 @@ final class SignUpPageTest extends AccountsTestCase
         self::assertSame($admin, apply_filters('login_redirect', $admin, '', new \WP_Error()));
     }
 
+    public function testALoginWithAValidMarkerWinsOverTheRegistrationLanding(): void
+    {
+        $form = $this->openForm('mandatory');
+        $back = $this->placed($form);
+        $user = $this->verifiedUser();
+        $event = (int) get_post_meta($form, 'kalaka_event_id', true);
+        global $wpdb;
+        $wpdb->insert($wpdb->prefix . 'kalaka_registrations', [
+            'event_id' => $event,
+            'code' => '12A3',
+            'version' => 1,
+            'status' => 'registered',
+            'secret' => str_repeat('a', 22),
+            'created_at' => '2026-11-30 08:00:00.000000',
+            'registered_at' => '2026-11-30 08:00:00.000000',
+            'owner_user_id' => $user,
+        ]);
+        self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_content' => '<!-- wp:kalaka/status /-->',
+        ]);
+
+        $_REQUEST = [SignUp::MARKER => (string) $form];
+        $landing = apply_filters('login_redirect', admin_url(), '', get_userdata($user));
+
+        self::assertSame(SignUp::returnUrl($form, $back), $landing);
+        self::assertStringNotContainsString('kalaka_link', $landing);
+    }
+
     public function testAfterTheResetTheLoginLinkReturnsToTheFormWithoutTheEventLine(): void
     {
         $form = $this->openForm('mandatory');
@@ -491,12 +521,32 @@ final class SignUpPageTest extends AccountsTestCase
             $url = wp_login_url();
             self::assertStringContainsString('redirect_to=' . rawurlencode($back), $url, $action);
             self::assertStringNotContainsString(SignUp::MARKER, $url, $action);
+            // Owner's 2026-11-30 ruling: that form's page is a fallback only, not a return of its own.
+            self::assertStringContainsString(SignUp::RESET_LOGIN . '=1', $url, $action);
             self::assertStringContainsString(
                 'name="' . SignUp::MARKER . '" value="' . $form . '"',
                 $this->captured($page->markerField(...))
             );
             self::assertSame('', $page->message(''));
         }
+    }
+
+    /** The reset screens' login marker is kept across the login form's POST as a hidden field, and only `1`. */
+    public function testTheResetLoginMarkerIsPostedBackByTheLoginForm(): void
+    {
+        $page = new SignUpPage();
+        $field = '<input type="hidden" name="' . SignUp::RESET_LOGIN . '" value="1">';
+
+        $_REQUEST = ['action' => 'login', SignUp::RESET_LOGIN => '1'];
+        self::assertSame($field, $this->captured($page->resetLoginField(...)));
+
+        foreach (['0', 'yes', '', ' 1', '11', ['1']] as $value) {
+            $_REQUEST = ['action' => 'login', SignUp::RESET_LOGIN => $value];
+            self::assertSame('', $this->captured($page->resetLoginField(...)));
+        }
+
+        $_REQUEST = ['action' => 'login'];
+        self::assertSame('', $this->captured($page->resetLoginField(...)));
     }
 
     public function testThePasswordResetClearsTheMarkWordPressAndWooCommerceAlike(): void

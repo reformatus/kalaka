@@ -156,9 +156,14 @@ final class StatusMarkup
             return '';
         }
         $back = is_singular() ? get_permalink() : false;
+        // WordPress's own cookie check reads `_wpnonce` as a `wp_rest` nonce: with a valid one it keeps a signed-in
+        // person, with none it signs the request out, and the card nonce, which is bound to the person, then fails.
+        // So the form posts both; the route reads only its own field.
+        $restNonce = wp_create_nonce('wp_rest');
 
         return '<form class="kalaka-pay-card" method="post" action="' . esc_url(CardPaymentRoute::url()) . '">'
-            . '<input type="hidden" name="_wpnonce" value="'
+            . '<input type="hidden" name="_wpnonce" value="' . esc_attr($restNonce) . '">'
+            . '<input type="hidden" name="' . esc_attr(CardPaymentRoute::NONCE_FIELD) . '" value="'
             . esc_attr(wp_create_nonce(CardPaymentRoute::NONCE_ACTION)) . '">'
             . ($back === false ? '' : '<input type="hidden" name="return_url" value="' . esc_attr($back) . '">')
             . '<button type="submit" class="' . esc_attr(ThemeStyle::buttonClass()) . '">'
@@ -176,12 +181,8 @@ final class StatusMarkup
         }
         $money = $view->money;
         $html = '<h3>Pénzügyek</h3>' . self::table($money);
-        $payment = $view->payment;
-        if (
-            $payment !== null && $money->due !== null && $money->due->isPositive() && !$payment->awaitsAnswer
-            && $payment->paymentDue !== null
-        ) {
-            $day = $payment->paymentDue->setTimezone(wp_timezone())->modify('-1 day')->format('Y-m-d');
+        $day = $view->paymentDeadlineDay();
+        if ($day !== null) {
             $html .= '<p class="kalaka-deadline">Fizetési határidő: ' . esc_html(DateText::of($day)) . '</p>';
         }
 
