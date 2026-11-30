@@ -11,6 +11,12 @@
 @media (max-width:680px){.kalaka-status table.kalaka-money td.kalaka-method{visibility:hidden;width:0;max-width:0;padding:0;border:0;overflow:hidden;font-size:0;line-height:0}}
 .kalaka-status table.kalaka-money td.kalaka-method{overflow-wrap:break-word}
 .kalaka-status table.kalaka-money tr.kalaka-owed>th{overflow-wrap:anywhere}
+/* Two money tables (owner 2026-11-26): the participant's and each other payer's side by side from 783 px (WordPress's own split), stacked below with no gap between them, each column first in the DOM's order, each table its own auto width. Structure only: a plain grid, and each column is a size container so the table's two hiding steps follow the column's own width as well as the viewport's. [UNAPPROVED N870, N871, N875, N879] */
+.kalaka-status .kalaka-money-pair{display:grid;grid-template-columns:minmax(0,1fr);gap:0 1.5em;align-items:start}
+.kalaka-status .kalaka-money-column{min-width:0;container-type:inline-size}
+@media (min-width:783px){.kalaka-status .kalaka-money-pair{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:40em){.kalaka-status table.kalaka-money td.kalaka-date{display:none}.kalaka-status tr.kalaka-move .kalaka-info-button{display:inline-block}}
+@container (max-width:28em){.kalaka-status table.kalaka-money td.kalaka-method{visibility:hidden;width:0;max-width:0;padding:0;border:0;overflow:hidden;font-size:0;line-height:0}}
 /* The withdrawal dialog (R370) is core's Modal as WordPress draws it, with no look of ours. A theme's rules reach a Modal on the page (it is a child of `body`), so these rules put back only what the theme changes, each to the value core and wp-admin draw, and only inside this Modal: the font of wp-admin's body (core's own tokens, the same values as fallbacks), the title's bottom padding (core: none; Divi's `h1` adds 10px) and the paragraph's margin and padding (core's `Text`: none). Buttons, title size, padding and the footer are core's own and are not set here. */
 .kalaka-withdraw-modal{font-family:var(--wpds-typography-font-family-body,-apple-system,system-ui,"Segoe UI",Roboto,"Oxygen-Sans",Ubuntu,Cantarell,"Helvetica Neue",sans-serif);font-size:var(--wpds-typography-font-size-md,13px);font-weight:var(--wpds-typography-font-weight-default,400);line-height:1.4}
 .kalaka-withdraw-modal .components-modal__header h1{padding:0}
