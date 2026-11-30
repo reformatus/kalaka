@@ -287,7 +287,8 @@ and check-in barcode.
 
 **What follows:** a secret link is a password for one registration that
 travels in every mail, so what a registrant can do from the page stays within
-that registration and never shows another payer's money.
+that registration; the money it shows is that registration's own, the
+participant's and each other payer's on it, never another registration's. [R532]
 
 ## Attribution and erasure
 

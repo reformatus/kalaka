@@ -32,13 +32,17 @@ page, and the account area
   places a participant block, are never cached.
 - Showing a registration writes nothing and evaluates nothing: `StatusRead`
   reads the module Apis and the clock only.
-- The participant blocks show only the participant payer's side: totals,
-  owed lines, money movements with their notes, and the transfer amount; the
-  money table is read for every status. The read also carries one table per
-  other payer with lines, built by the same code, in Ledger's payer order,
-  for every status but waitlisted; the blocks do not show them yet. A balance below zero shows as an
+- The participant blocks show one money table per payer with lines: the
+  participant's, then one for each other payer, built by the same code, in
+  Ledger's payer order, for every status but waitlisted; the read carries them
+  and the blocks render them. The status block stands them side by side from
+  783 px and stacked below, the participant's first, the overall state once
+  above them, the deadline line and the overdue box reading the participant
+  only, and the card payment link under the participant's table only; a mail
+  stacks them, each other payer's under its label. The transfer amount stays
+  the participant's. A balance below zero shows as an
   overpayment, never as a negative amount to pay. Only the last row is bold:
-  „Még fizetendő”, or „Túlfizetés” when overpaid, whether or not anything is payable now.
+  „Még fizetendő”, or „Túlfizetés” when overpaid, whether or not anything is payable now. [R530]
 - The money table is built from `ParticipantMoney` alone (`StatusMarkup`; the mail look is `MailMarkup`, reached
   through `Api\MailMoney`), with the owner's words in `MoneyWords`; the owed lines are the read's, signed, the base
   price included. The base row reads the fee component's own label when it names one (`LineLabels::owedLabelOf()`:
