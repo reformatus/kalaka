@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Kalaka\Tests\Integration\Mail;
 
+use Kalaka\Extras\Charges\SetExtraCharges;
 use Kalaka\Foundation\Api\Audit\Subject;
 use Kalaka\Foundation\Api\Money\Currency;
 use Kalaka\Foundation\Api\Money\Money;
@@ -69,6 +70,7 @@ final class MoneyMailTest extends MailBodyTestCase
         ?string $day = null,
         ?string $note = null,
         bool $correction = false,
+        ?string $source = null,
     ): int {
         global $wpdb;
         $registration = $this->key();
@@ -82,7 +84,7 @@ final class MoneyMailTest extends MailBodyTestCase
             'currency' => 'HUF',
             'source_type' => $kind === 'charge' ? 'fee_component' : 'wp_user',
             'source_event_id' => null,
-            'source_key' => $kind === 'charge' ? 'fixed_price' : '1',
+            'source_key' => $kind === 'charge' ? ($source ?? 'fixed_price') : '1',
             'idempotency_key' => 'l' . ++$this->seq,
             'value_date' => $online || $day === null ? null : $this->midnightInBudapest($day),
             'paid_at' => $online ? '2026-11-29 10:00:00' : null,
@@ -274,6 +276,27 @@ final class MoneyMailTest extends MailBodyTestCase
         $last = substr($html, (int) strrpos($html, '<tr>'));
         self::assertSame(3, substr_count($html, 'font-weight:bold'), 'only the last row is bold');
         self::assertSame(3, substr_count($last, 'font-weight:bold'));
+    }
+
+    public function testTheMoneyTableOfAMailNamesAnExtraChargeByItsLabel(): void
+    {
+        $this->exec(new SetExtraCharges(), [
+            'event_id' => $this->event,
+            'currency' => 'HUF',
+            'charges' => [
+                ['key' => 'emp', 'label' => 'Éves Mentorprogram', 'amount' => '20000', 'shareable' => false],
+            ],
+        ]);
+        $this->line('charge', '20000', source: 'extras:emp');
+
+        $html = $this->render('<!-- wp:kalaka/mail-money /-->', 'confirmed');
+
+        // The mail's table names the charge as the page's does; nothing reads „Díj” for it.
+        self::assertSame(
+            'Részvételi díj + 60 000 Ft Éves Mentorprogram + 20 000 Ft Fizetendő összesen 80 000 Ft'
+            . ' Befizetve összesen 0 Ft Még fizetendő 80 000 Ft',
+            self::text($html)
+        );
     }
 
     public function testTheTableOfAPaidAndOverpaidMailEndsInTheRightLastRow(): void

@@ -214,6 +214,45 @@ final class StaffTierPlacementTest extends PriceLadderTestCase
         self::assertSame(0, $this->seats->left($this->pool()));
     }
 
+    /**
+     * The admin's „Tételek” names a tier line with the tier's own current label, never the unnamed „Díj”: the
+     * name is read from the registration's answer, so a changed tier choice relabels the line already written
+     * too (both the old amount's line and the new one).
+     */
+    public function testTheAdminNamesATierLineWithTheRegistrationsCurrentTier(): void
+    {
+        $anna = $this->choosing('00A2', 'alap');
+        self::assertSame(
+            [['component', 'Alap ár']],
+            $this->owedLines($anna)
+        );
+
+        $this->edit($anna, 'teljes');
+
+        self::assertNotSame([], $this->owedLines($anna));
+        foreach ($this->owedLines($anna) as [$type, $label]) {
+            self::assertSame(['component', 'Teljes ár'], [$type, $label]);
+        }
+    }
+
+    /**
+     * The owed lines of the registration's admin read, each as its type and its „Típus” label.
+     *
+     * @return list<array{0: string, 1: string}>
+     */
+    private function owedLines(RegistrationKey $key): array
+    {
+        $read = (new RegistrationDetail())->of($this->staff, $key->eventId, $key->code);
+        $lines = [];
+        foreach ($read['money']['lines'] as $line) {
+            if ($line['side'] === 'owed') {
+                $lines[] = [$line['type'], $line['kind_label']];
+            }
+        }
+
+        return $lines;
+    }
+
     public function testTheDetailReadsEachTiersFullFlagForThisRegistrationOnlyWhenItIsRegistered(): void
     {
         $holder = $this->choosing('00A0', 'tamogatott', seat: true);

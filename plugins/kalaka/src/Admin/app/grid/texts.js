@@ -196,8 +196,8 @@ export const CONFIRM = {
  * The block of requests (slice B, "answer a request"): the heading, the state of each request, the buttons and the
  * answer dialog. The words are the owner's topic-12 words (kérelem, válasz, megválaszol). What is still open:
  * [UNAPPROVED T7] the buttons, [UNAPPROVED T8] the dialog's title, fields, the aid figures and the cap's line,
- * [UNAPPROVED T10] the full-offer warning and [UNAPPROVED T11] the missing award. The amount field says Ft
- * whatever the currency (T8).
+ * [UNAPPROVED T10] the full-offer warning, [UNAPPROVED T11] the missing award and [UNAPPROVED T1460] the line under
+ * the aid amount box. The amount field says Ft whatever the currency (T8).
  */
 /** The spoken text next to a „–” (not applicable), so a screen reader tells it from „Nem”. */
 export const NOT_APPLICABLE_SPOKEN = 'Nem értelmezhető';
@@ -228,6 +228,9 @@ export const REQUESTS = {
 	},
 	// The cap's line, the same sentence the act refuses with (T1131), shown under the amount.
 	aidAbovePrice: 'A támogatás nem lehet több a fizetendő összegnél.',
+	// The hint under the aid amount box, with any error: 0 is the „nem” of an aid request (owner 2026-11-30).
+	// [UNAPPROVED T1460]
+	zeroRefuses: '0 Ft megadásával elutasítod a kérelmet.',
 	noteField: 'Megjegyzés',
 	saved: 'Válasz rögzítve.',
 	// [UNAPPROVED T8] the full offer's warning, in the lektor's words.

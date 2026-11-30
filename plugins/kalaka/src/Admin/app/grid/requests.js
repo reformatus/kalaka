@@ -1,6 +1,7 @@
 /**
  * The pure logic of the requests block (slice B): what a request's state says, whether the dialog asks for an
- * amount, the one check of the dialog, and the ability's input. No WordPress imports, so Jest runs it as it is.
+ * amount, the one check of the dialog, and the ability's input. An aid request takes no yes/no choice (owner
+ * 2026-11-30): the amount box shows at once and 0 is its „nem”. No WordPress imports, so Jest runs it as it is.
  *
  */
 import { amountString, formatMoney, parseAmount, toMinor } from './money';
@@ -32,8 +33,19 @@ export function stateText( item, currency ) {
 	return REQUESTS.refused;
 }
 
-/** An aid "yes" is an award: the dialog asks for its amount. An offer, or a "no", takes none. */
-export const asksAmount = ( item, answer ) => item.kind === 'aid' && answer === 'yes';
+/**
+ * An aid is an award, so its dialog asks for the amount at once, with no yes/no choice (owner 2026-11-30). An offer
+ * has a fixed amount and no box, so it keeps the choice instead. [UNAPPROVED N1860]
+ */
+export const asksAmount = ( item ) => item.kind === 'aid';
+
+/**
+ * The answer an aid sends for what the box holds (owner 2026-11-30): 0 is today's „Nem” input, anything above it a
+ * „yes” with the amount. The check has already refused a text that is not a number. [UNAPPROVED N1862]
+ */
+export function aidAnswer( amount ) {
+	return parseAmount( amount ) === 0 ? 'no' : 'yes';
+}
 
 /**
  * The warning before a "yes" that would go over the limit: a refused offer whose pool is full now. The server
@@ -62,19 +74,40 @@ export function hintedAmount( item ) {
 }
 
 /**
- * The dialog's check: an aid "yes" needs an amount above zero and no more than the read's `max_award`, the full
- * price the act refuses above (`AidAbovePrice`, the same sentence); a message, or an empty string when it may be
- * sent. A holder without the aid figures gets the amount checks only, and the act still refuses. [UNAPPROVED T8]
+ * What the aid's amount box opens with (owner 2026-11-30): the amount the participant asked for while the request
+ * awaits, and once it is answered the current answer, the award or 0 after a refusal (the „nem” the record keeps).
+ * Empty when the read carries no amount (a holder whose view/grant gives no money fields). [UNAPPROVED N1861]
  */
-export function validateAnswer( item, answer, amount ) {
-	if ( ! asksAmount( item, answer ) ) {
+export function prefillAmount( item ) {
+	if ( ! item ) {
+		return '';
+	}
+	if ( item.state === 'awaiting' ) {
+		return hintedAmount( item );
+	}
+	const carries = item.amount !== null && item.amount !== undefined;
+	if ( item.state === 'approved' ) {
+		const minor = carries ? toMinor( item.amount ) : null;
+		return minor === null ? '' : amountString( minor );
+	}
+	return item.state === 'refused' && carries ? '0' : '';
+}
+
+/**
+ * The dialog's check of the amount box: an aid needs an amount (empty is not „nem”, owner 2026-11-30), a number, and
+ * no more than the read's `max_award`, the full price the act refuses above (`AidAbovePrice`, the same sentence). 0
+ * passes: it is the „nem”. A message, or an empty string when it may be sent. A holder without the aid figures gets
+ * the amount checks only, and the act still refuses. [UNAPPROVED T8]
+ */
+export function validateAnswer( item, amount ) {
+	if ( ! asksAmount( item ) ) {
 		return '';
 	}
 	if ( String( amount ).trim() === '' ) {
 		return REQUESTS.awardEmpty;
 	}
 	const minor = parseAmount( amount );
-	if ( minor === null || minor <= 0 ) {
+	if ( minor === null ) {
 		return MONEY.amountBad;
 	}
 	const max = item.aid && item.aid.max_award ? toMinor( item.aid.max_award ) : null;
@@ -90,10 +123,15 @@ export function validateNote( item, answer, note ) {
 	return Array.from( text ).length > NOTE_MAX ? REQUESTS.noteTooLong : '';
 }
 
-/** The input of `kalaka/answer-request`: the note only when it has text, the amount only for an aid "yes". */
+/**
+ * The input of `kalaka/answer-request`: the note only when it has text. An aid sends the answer its amount means (0 is
+ * „no”, exactly today's „Nem” input, with no amount key), and the amount only for a „yes”; an offer sends the chosen
+ * answer.
+ */
 export function buildAnswer( event, code, item, answer, amount, note ) {
-	const input = { event_id: event, code, request: item.id, answer };
-	if ( asksAmount( item, answer ) ) {
+	const given = asksAmount( item ) ? aidAnswer( amount ) : answer;
+	const input = { event_id: event, code, request: item.id, answer: given };
+	if ( given === 'yes' && asksAmount( item ) ) {
 		input.amount = amountString( parseAmount( amount ) );
 	}
 	if ( String( note ).trim() !== '' ) {

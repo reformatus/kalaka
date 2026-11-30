@@ -176,12 +176,8 @@ final class StatusMarkup
         }
         $money = $view->money;
         $html = '<h3>Pénzügyek</h3>' . self::table($money);
-        $payment = $view->payment;
-        if (
-            $payment !== null && $money->due !== null && $money->due->isPositive() && !$payment->awaitsAnswer
-            && $payment->paymentDue !== null
-        ) {
-            $day = $payment->paymentDue->setTimezone(wp_timezone())->modify('-1 day')->format('Y-m-d');
+        $day = $view->paymentDeadlineDay();
+        if ($day !== null) {
             $html .= '<p class="kalaka-deadline">Fizetési határidő: ' . esc_html(DateText::of($day)) . '</p>';
         }
 

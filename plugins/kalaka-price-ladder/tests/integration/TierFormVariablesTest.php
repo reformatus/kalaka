@@ -15,9 +15,17 @@ use Kalaka\Forms\EventFormHost;
 use Kalaka\Forms\Module as FormsModule;
 use Kalaka\Foundation\Api\Actor\CliActor;
 use Kalaka\Foundation\Api\Actor\GuestActor;
+use Kalaka\Foundation\Api\Audit\Subject;
 use Kalaka\Foundation\Api\Module\Contributions;
-use Kalaka\PriceLadder\SetPriceLadder;
 use Kalaka\Portal\ActiveRegistrationState;
+use Kalaka\Portal\Api\OwedKind;
+use Kalaka\Portal\LineLabels;
+use Kalaka\PriceLadder\PriceLadderComponent;
+use Kalaka\PriceLadder\SetPriceLadder;
+use Kalaka\Pricing\Api\FeeStage;
+use Kalaka\Pricing\Api\LineName;
+use Kalaka\Pricing\Api\LineNames;
+use Kalaka\Pricing\Api\Materializer;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\Registrations;
 use Kalaka\Registrations\Api\RegistrationSubmit;
@@ -138,6 +146,31 @@ final class TierFormVariablesTest extends FormsTestCase
 
         return '<!-- wp:kalaka/if ' . wp_json_encode(['condition' => ['match' => 'all', 'items' => [$item]]])
             . ' -->' . $inner . '<!-- /wp:kalaka/if -->';
+    }
+
+    public function testTheMoneyTableNamesTheTierTheRegistrationChose(): void
+    {
+        $key = $this->register('tamogatott');
+        $source = new Subject(Materializer::SOURCE, null, PriceLadderComponent::ID);
+
+        $name = (new LineNames())->of($key, [$source])[PriceLadderComponent::ID];
+        self::assertSame('Támogatott ár', $name->label);
+        self::assertSame(OwedKind::Base, OwedKind::of($name));
+        self::assertSame('Támogatott ár', (new LineLabels())->owedLabelOf($name));
+
+        // A line stores no label: renaming the tier renames the row of a registration made before it.
+        $this->saveLadder([
+            ['key' => 'alap', 'label' => 'Alap ár', 'amount' => '49500'],
+            ['key' => 'tamogatott', 'label' => 'Támogatott ár 2027', 'amount' => '20000', 'limit' => 2],
+        ]);
+        $renamed = (new LineNames())->of($key, [$source])[PriceLadderComponent::ID];
+        self::assertSame('Támogatott ár 2027', $renamed->label);
+
+        // Core's fixed price names nothing, so its base row keeps the status page's word.
+        self::assertSame(
+            'Részvételi díj',
+            (new LineLabels())->owedLabelOf(new LineName(LineName::FEE, 'Díj', stage: FeeStage::Tier))
+        );
     }
 
     public function testALimitedTiersPlacesAreDeclaredAndCountDownAsRegistrationsTakeIt(): void

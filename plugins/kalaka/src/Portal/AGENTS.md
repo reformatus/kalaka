@@ -39,9 +39,14 @@ page, and the account area
   „Még fizetendő”, or „Túlfizetés” when overpaid, whether or not anything is payable now.
 - The money table is built from `ParticipantMoney` alone (`StatusMarkup`; the mail look is `MailMarkup`, reached
   through `Api\MailMoney`), with the owner's words in `MoneyWords`; the owed lines are the read's, signed, the base
-  price included. The page's movement details (type, method, day, the whole note) are the native `title` tooltip of the info
+  price included. The base row reads the fee component's own label when it names one (`LineLabels::owedLabelOf()`:
+  the price ladder's chosen tier, from the registration's current answer, so a changed choice relabels the row
+  too), else the status page's word „Részvételi díj”, which core's fixed price keeps;
+  every other row reads its component's name or „Díj”. [UNAPPROVED R486] The page's movement details (type, method, day, the whole note) are the native `title` tooltip of the info
   mark and of a shortened note, never a popover. Whether a money table shows is one rule, `RegistrationStatusView::showsMoney()`, read by the page
-  and by the mail's money block: none for a waitlisted registration.
+  and by the mail's money block: none for a waitlisted registration. The deadline line is one rule too,
+  `RegistrationStatusView::paymentDeadlineDay()`, read by the page and by the mail's `registration.payment_due`
+  key, so the deadline line and the mail cannot diverge. [UNAPPROVED N1800]
 - The transfer block renders nothing unless the registration is `registered`,
   its event is published, no request awaits an answer, the participant's balance is
   above zero after rounding up to the payable unit, and the event's bank

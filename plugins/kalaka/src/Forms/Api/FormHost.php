@@ -181,10 +181,11 @@ interface FormHost
     public function moneyRelevantKeys(Form $form): array;
 
     /**
-     * The price preview block's markup for the answers as they stand (S75): what the participant and the
-     * congregation would owe if the form were submitted now, computed read-only over the walk's stored
-     * values; null for a form without the block, an additional form, or a form whose host is gone. A refused
-     * or failed composition gives the block's one fixed text, never a failed answer.
+     * The price preview block's markup for the answers as they stand (S75): per payer, each line and the total it
+     * would owe if the form were submitted now, computed read-only over the walk's stored values; null for a form
+     * without the block, an additional form, or a form whose host is gone. A refused or failed composition gives
+     * the block's one fixed text, except no tier chosen yet, which gives the empty element — never a failed
+     * answer.
      *
      * @param array<array-key, mixed> $answers field key → the answer as sent
      */

@@ -18,7 +18,11 @@ final readonly class ComposedFee
      * @param array<string, array<string, Money>> $byComponent line source key (a component's ID, or `<ID>:<item>`)
      *                                                         → payer → amount owed
      * @param list<string> $dependsOnAnswer the payers whose target a selected request nobody answered yet moves (a
-     *     draft's read only; S75): the price preview notes those amounts, the composition itself is as granted
+     *     draft's read only; S75); nothing shows it now: the preview notes the lines (`$linesDependOnAnswer`), and
+     *     the composition itself is as granted
+     * @param list<string> $linesDependOnAnswer the sources (`byComponent`'s keys) whose amount for any payer a
+     *     selected request nobody answered yet moves (a draft's read only; S75): the price preview notes those
+     *     lines, and the composition itself is as granted. [UNAPPROVED N1757]
      */
     public function __construct(
         public RegistrationFacts $facts,
@@ -27,6 +31,7 @@ final readonly class ComposedFee
         /** @var array<string, FeeStage> component ID → its stage, for `totalBefore()` */
         public array $stages = [],
         public array $dependsOnAnswer = [],
+        public array $linesDependOnAnswer = [],
     ) {
     }
 

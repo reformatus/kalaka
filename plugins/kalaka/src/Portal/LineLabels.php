@@ -20,16 +20,19 @@ class LineLabels
     public const FEE = 'Díj';
 
     /**
-     * The words of an owed row of the money table: the base price, a manual line's title (the fact's, never
-     * the line's), a component's own word, and „Díj” for a line that names nothing. A manual discount whose title
-     * was erased reads „Kedvezmény”.
+     * The words of an owed row of the money table: the base price (the ladder's chosen tier names its own line,
+     * core's fixed price reads the status page's word), a manual line's title (the fact's, never the line's), a
+     * component's own word, and „Díj” for a line that names nothing. A manual discount whose title was erased
+     * reads „Kedvezmény”.
      */
     public function owedLabelOf(LineName $name): string
     {
         $title = trim((string) $name->title);
 
         return match (OwedKind::of($name)) {
-            OwedKind::Base => 'Részvételi díj',
+            OwedKind::Base => $name->type === LineName::COMPONENT && trim($name->label) !== ''
+                ? $name->label
+                : 'Részvételi díj',
             OwedKind::ManualCharge => $title === '' ? self::FEE : $title,
             OwedKind::ManualDiscount => $title === '' ? 'Kedvezmény' : $title,
             OwedKind::Component => $name->label,

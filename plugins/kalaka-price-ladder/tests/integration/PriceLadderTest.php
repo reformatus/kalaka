@@ -359,6 +359,30 @@ final class PriceLadderTest extends PriceLadderTestCase
         self::assertSame([[['gy'], 'Gyülekezeti ár'], [['alap'], 'Alap ár']], $seen);
     }
 
+    /**
+     * The ladder names its line only from the registration's current answer: no answer, or a tier the ladder no
+     * longer has, names nothing (the money tables keep their own word for it), and an item key is no line of its
+     * own.
+     */
+    public function testTheLadderNamesItsLineOnlyFromACurrentTier(): void
+    {
+        $this->applyLadder([self::tier('alap', 'Alap ár', '49500')]);
+        $component = new PriceLadderComponent();
+        // Waitlisted: a registered registration without a tier refuses to compose, and naming reads the answers only.
+        $bela = $this->register('00A0', RegistrationStatus::Waitlisted);
+
+        self::assertSame([], $component->lineNames($bela, ['']));
+        self::assertSame([], $component->lineNames($bela, [null]));
+
+        $this->writeValue($bela, PriceLadderComponent::FIELD, 'alap');
+        self::assertSame('Alap ár', $component->lineNames($bela, [''])['']->label);
+        self::assertSame([], $component->lineNames($bela, ['alap']), 'The ladder has one undivided line.');
+
+        // A tier the ladder no longer has names nothing either: the stored answer is read as it is.
+        $this->writeValue($bela, PriceLadderComponent::FIELD, 'torolt');
+        self::assertSame([], $component->lineNames($bela, ['']));
+    }
+
     private function deleteValue(RegistrationKey $key, string $fieldKey): void
     {
         $this->inRun(function (array $input, Context $context) use ($key, $fieldKey): void {

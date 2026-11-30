@@ -43,11 +43,12 @@ spl_autoload_register(static function (string $class): void {
 require_once $testsDir . '/includes/functions.php';
 
 // The plugins sit side by side under wp-content/plugins/; core first, as WordPress's dependency order does. The
-// share tests compose with support and aid.
+// share tests compose with support and aid, and with the price ladder's own tier stage.
 tests_add_filter('muplugins_loaded', static function (): void {
     require dirname(__DIR__, 3) . '/kalaka/kalaka.php';
     require dirname(__DIR__, 3) . '/kalaka-support/kalaka-support.php';
     require dirname(__DIR__, 3) . '/kalaka-aid/kalaka-aid.php';
+    require dirname(__DIR__, 3) . '/kalaka-price-ladder/kalaka-price-ladder.php';
     require dirname(__DIR__, 2) . '/kalaka-share.php';
 });
 

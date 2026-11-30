@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Kalaka\Tests\Integration\Portal;
 
 use Kalaka\Events\Api\Phase;
+use Kalaka\Extras\Charges\SetExtraCharges;
+use Kalaka\Foundation\Api\Actor\CliActor;
+use Kalaka\Ledger\Api\LineKind;
 use Kalaka\Portal\Api\StatusRead;
 use Kalaka\Pricing\Api\ConfirmationRule;
 use Kalaka\Portal\StatusMarkup;
@@ -95,6 +98,31 @@ final class StatusBlockTest extends PortalTestCase
             . '</tbody></table></section>',
             $this->transferBlock()
         );
+    }
+
+    public function testTheMoneyTableNamesAnExtraChargeByItsLabelInsteadOfFee(): void
+    {
+        $key = $this->stored('12A3');
+        $this->runner->run(new SetExtraCharges(), [
+            'event_id' => self::EVENT,
+            'currency' => 'HUF',
+            'charges' => [
+                ['key' => 'emp', 'label' => 'Éves Mentorprogram', 'amount' => '20000', 'shareable' => false],
+            ],
+        ], new CliActor(null));
+        $this->charge($key, '44500');
+        $this->record($this->line($key, LineKind::Charge, '20000', 'c9', source: 'extras:emp'));
+        $this->activate($key);
+
+        $html = $this->statusBlock();
+
+        // The extra charge's own label, not the unnamed „Díj”.
+        self::assertStringContainsString('<th scope="row" colspan="2">Éves Mentorprogram</th>', $html);
+        self::assertStringContainsString(
+            'Részvételi díj + 44 500 Ft Éves Mentorprogram + 20 000 Ft Fizetendő összesen 64 500 Ft',
+            self::text($html)
+        );
+        self::assertStringNotContainsString('Díj + 20 000 Ft', self::text($html));
     }
 
     public function testOverdueShowsThePinkBoxAndThePastDeadline(): void
