@@ -6,6 +6,7 @@ namespace Kalaka\Tests\Integration\WooCommerce\Card;
 
 use Kalaka\Foundation\Api\Module\Contributions;
 use Kalaka\WooCommerce\HiddenProduct;
+use Kalaka\WooCommerce\LoginRedirects;
 use Kalaka\WooCommerce\Module;
 use Kalaka\WooCommerce\PaymentReporter;
 use Kalaka\WooCommerce\ReconcileStep;
@@ -28,6 +29,16 @@ final class ModuleWiringTest extends WP_UnitTestCase
         $steps = $contributions->periodicSteps();
         self::assertCount(1, $steps);
         self::assertInstanceOf(ReconcileStep::class, $steps[0]);
+    }
+
+    public function testBootHooksTheMyAccountLoginLanding(): void
+    {
+        $login = new LoginRedirects();
+        $module = new Module(login: $login);
+
+        $module->boot();
+
+        self::assertSame(20, has_filter('woocommerce_login_redirect', [$login, 'accountLogin']));
     }
 
     public function testBootHooksTheModulesOwnCallbacksOnWooCommercesPaidRefundedAndReturnEvents(): void

@@ -27,8 +27,9 @@ WooCommerce is the WooCommerce integration: one extension plugin,
   returned unchanged. Nobody else gains anything.
 - WooCommerce's `woocommerce_disable_admin_bar` filter (which switches
   `wc_disable_admin_bar()`, hiding the front-end admin bar) is answered the
-  same way, so that user keeps the admin bar on the front end. The login
-  redirect to My Account is left alone.
+  same way, so that user keeps the admin bar on the front end. A grant
+  holder's login still lands on My Account, as WooCommerce sends it; the
+  `LoginRedirects` invariant below says where a participant's goes.
 - The filters are guarded for failure isolation: core's `Access` missing, or a
   throw inside, returns the incoming value, so WooCommerce's own decision
   stands and the admin stays up. A throw is logged through
@@ -43,6 +44,13 @@ WooCommerce is the WooCommerce integration: one extension plugin,
   taken off the `lostpassword_url` filter in `boot()`, so `wp_lostpassword_url()` is core's address. A logged-in
   visitor, a form post, AJAX, cron and REST are never redirected. A throw is reported through `Boundary::report()`
   and the page renders as WooCommerce would.
+- A login through My Account's own form lands like one at WordPress's own screen (registrations-and-identity.md,
+  "Access"): on `woocommerce_login_redirect` (priority 20, after WooCommerce's own handlers) `LoginRedirects` hands
+  WooCommerce's landing and My Account's own permalink (`wc_get_page_permalink('myaccount')`, that form's default)
+  to core's `Portal\Api\LoginLanding::participantLanding()`, which treats landing back on My Account as no return
+  and sends a participant to their newest owned `registered` or `waitlisted` registration's secret link. Any other
+  return, a registration form's return marker and staff keep WooCommerce's answer. Logins at checkout and on order
+  pages are not touched. A throw there is reported through `Boundary::report()` and WooCommerce's landing stands.
 - The plugin stores only order and item meta, written and read through WooCommerce's own order API
   (`wc_get_order()`, `wc_get_orders()`, the CRUD methods; never post meta or SQL, so both order-storage modes
   work), and two options: `kalaka_woocommerce_product_id`, the ID of the one hidden product (private, and not purchasable by any

@@ -20,8 +20,9 @@ page, and the account area
   a secret link and remembered only in the signed cookie that
   `Registrations\Api\SecretLinks` issues and verifies; Portal never reads or
   stores a secret. Being logged in without the cookie gives no active
-  registration; a login at WordPress's own screen may redirect through a
-  registration's secret link, which sets the cookie as any followed link does.
+  registration; a login (at WordPress's own screen, or through My Account's own
+  form) may redirect through a registration's secret link, which sets the
+  cookie as any followed link does.
 - A secret link is handled at `init`, before any output, and always answered
   with a 302 to the same URL without the token, never cached. A link that
   does not match clears the cookie and sets the one-shot bad-link flag.

@@ -276,6 +276,50 @@ final class LoginLandingTest extends PortalTestCase
         self::assertSame($admin, $this->login($user));
     }
 
+    public function testAnAccountLoginWithItsOwnDefaultLandingLandsOnTheRegistration(): void
+    {
+        $user = $this->user();
+        $registration = $this->owned($user, '12A3', RegistrationStatus::Registered, '2026-11-30 08:00:00');
+        $page = $this->statusPage();
+        $account = home_url('/fiokom/');
+
+        // My Account's own landing is that form's "no return", so a participant lands as at WordPress's screen.
+        self::assertSame(
+            (new SecretLinks())->url($registration, $page),
+            (new LoginLanding())->participantLanding($account, get_userdata($user), $account)
+        );
+        self::assertSame(
+            (new SecretLinks())->url($registration, $page),
+            (new LoginLanding())->participantLanding(untrailingslashit($account) . '/', get_userdata($user), $account)
+        );
+    }
+
+    public function testAnAccountLoginWithAnotherLandingAFormReturnOrStaffKeepsItsLanding(): void
+    {
+        $user = $this->user();
+        $this->owned($user, '12A3', RegistrationStatus::Registered, '2026-11-30 08:00:00');
+        $this->statusPage();
+        $account = home_url('/fiokom/');
+        $elsewhere = home_url('/koszonjuk/');
+        $landing = new LoginLanding();
+
+        // Anything but that screen's own default is an explicit return.
+        self::assertSame($elsewhere, $landing->participantLanding($elsewhere, get_userdata($user), $account));
+
+        // A registration form's return marker wins, as at WordPress's own screen.
+        $_REQUEST = [SignUp::MARKER => '1'];
+        self::assertSame($account, $landing->participantLanding($account, get_userdata($user), $account));
+        $_REQUEST = [];
+
+        // Staff keep that screen's landing too.
+        $staff = $this->fullAccessUser();
+        $this->owned($staff, '00A0', RegistrationStatus::Registered, '2026-11-30 09:00:00');
+        self::assertSame($account, $landing->participantLanding($account, get_userdata($staff), $account));
+
+        // A user that is no account at all is unchanged.
+        self::assertSame($account, $landing->participantLanding($account, new \WP_Error(), $account));
+    }
+
     private function login(int $user): mixed
     {
         return apply_filters('login_redirect', admin_url(), '', get_userdata($user));

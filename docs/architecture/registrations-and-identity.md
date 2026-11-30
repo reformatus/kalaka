@@ -252,15 +252,16 @@ and check-in barcode.
     and history. A link that does not match clears the cookie.
   - **An account** picks the active registration among those it owns; when it
     owns the one a cookie names, the account wins. Until the picker is built,
-    logging in at WordPress's own screen (outside a form's return and an
-    explicit `redirect_to`) sends the account to its newest `registered` or
-    `waitlisted` registration's secret link on the status page, which makes it
-    active as any secret link does; a WooCommerce login keeps WooCommerce's
-    landing, and staff (full access, any grant, or the `edit_posts`,
-    `manage_options` or `manage_woocommerce` capability) keep WordPress's. An
-    account with no such registration goes to the redirect target page of the
-    one event open for registration that has one; with no such event, or
-    several, its landing stays.
+    logging in at WordPress's own screen or through My Account's own login form
+    (outside a form's return and an explicit `redirect_to`; being sent to the My
+    Account page itself is no return) sends the account to its newest
+    `registered` or `waitlisted` registration's secret link on the status page,
+    which makes it active as any secret link does; a login at checkout or on an
+    order page keeps WooCommerce's landing, and staff (full access, any grant,
+    or the `edit_posts`, `manage_options` or `manage_woocommerce` capability)
+    keep WordPress's. An account with no such registration goes to the redirect
+    target page of the one event open for registration that has one; with no
+    such event, or several, its landing stays.
   - It **expires** 24 hours after the link was followed; a new secret revokes
     every earlier cookie. The **„kijelentkezés”** block clears it and logs a
     logged-in account out.

@@ -21,9 +21,11 @@ use Kalaka\Registrations\Api\SecretLinks;
  * registration that has one. Staff keep WordPress's landing, as does an explicit `redirect_to` or a form's
  * return marker (OP1); with no target, or several, the landing it had stays.
  *
- * Only WordPress's own login screen is covered, through core's `login_redirect`: WooCommerce's checkout, order
- * and My Account logins carry their return elsewhere and keep WooCommerce's landing. Nothing here sets the
- * active-registration cookie: the link handler does, exactly as after a link followed from a mail.
+ * WordPress's own screen is hooked through core's `login_redirect`; a login through the form of WooCommerce's My
+ * Account page arrives through `participantLanding()` (the WooCommerce extension calls it, core never knows
+ * WooCommerce), with that form's own landing, the My Account page, as its default rather than an explicit return.
+ * A login at checkout or on an order page keeps WooCommerce's landing. Nothing here sets the active-registration
+ * cookie: the link handler does, exactly as after a link followed from a mail.
  */
 final class LoginLanding
 {
@@ -39,6 +41,29 @@ final class LoginLanding
     public function loginRedirect(mixed $redirect, mixed $requested = '', mixed $user = null): mixed
     {
         if (self::explicit($requested) || self::formReturn()) {
+            return $redirect;
+        }
+
+        return $this->landing($redirect, $user);
+    }
+
+    /**
+     * A login through another login screen that hands its own landing to a filter, WooCommerce's My Account form
+     * being the one (registrations-and-identity.md, "Access"). `$default` is that screen's own landing, the My
+     * Account page: landing there means the form asked for no return, so a participant lands exactly as at
+     * WordPress's own screen. Any other landing, and a form's return marker, keep what they had. Core never knows
+     * WooCommerce; the extension plugin passes its screen's default and calls this.
+     *
+     * @internal
+     * @param mixed $redirect the screen's landing: `$default` unless the form carried a return
+     * @param mixed $user the account that just logged in
+     * @param string $default that screen's own landing, not an explicit return
+     */
+    public function participantLanding(mixed $redirect, mixed $user, string $default): mixed
+    {
+        $defaultLanding = is_string($redirect)
+            && untrailingslashit($redirect) === untrailingslashit($default);
+        if (!$defaultLanding || self::formReturn()) {
             return $redirect;
         }
 
