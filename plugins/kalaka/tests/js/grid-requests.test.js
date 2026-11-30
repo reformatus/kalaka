@@ -10,6 +10,7 @@ import {
 	buildAnswer,
 	hintedAmount,
 	itemsOf,
+	prefillAmount,
 	savedText,
 	stateText,
 	validateAnswer,
@@ -158,6 +159,20 @@ describe( 'the aid context (walkthrough 6.8)', () => {
 		expect( hintedAmount( { ...aid, aid: figures } ) ).toBe( '12000' );
 		expect( hintedAmount( aid ) ).toBe( '' );
 		expect( hintedAmount( { ...aid, aid: { ...figures, asked: null } } ) ).toBe( '' );
+	} );
+
+	test( 'opens the box with the amount to answer (N1861): the asked one, or the current answer', () => {
+		// Awaiting: the amount the participant asked for, as the hint.
+		expect( prefillAmount( { ...aid, aid: figures } ) ).toBe( '12000' );
+		// Answered: what is recorded now, not what was asked.
+		expect( prefillAmount( { ...aid, state: 'approved', amount: '5000.00000000' } ) ).toBe( '5000' );
+		expect( prefillAmount( { ...aid, state: 'approved', amount: '5000.50000000' } ) ).toBe( '5000.50' );
+		expect( prefillAmount( { ...aid, state: 'refused', amount: '0.00000000' } ) ).toBe( '0' );
+		// No amount in the read: empty, never a made-up figure.
+		expect( prefillAmount( aid ) ).toBe( '' );
+		expect( prefillAmount( { ...aid, state: 'approved', amount: null } ) ).toBe( '' );
+		expect( prefillAmount( { ...aid, state: 'refused', amount: null } ) ).toBe( '' );
+		expect( prefillAmount( { ...aid, state: 'inactive', amount: null } ) ).toBe( '' );
 	} );
 
 	test( 'refuses an award above the full price with the act\'s own sentence, and only then', () => {

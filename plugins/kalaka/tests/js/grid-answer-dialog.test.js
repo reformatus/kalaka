@@ -165,6 +165,39 @@ describe( 'focus', () => {
 		expect( document.activeElement ).toBe( amountField() );
 	} );
 
+	test( 'an aid selects the prefilled amount on open, so typing replaces it (N1861)', async () => {
+		const held = {
+			...aid,
+			aid: {
+				full_price: '30000.00000000',
+				can_pay: null,
+				asked: '12000.00000000',
+				max_award: '30000.00000000',
+			},
+		};
+		await render( held );
+		const field = amountField();
+		expect( document.activeElement ).toBe( field );
+		expect( field.value ).toBe( '12000' );
+		expect( field.selectionStart ).toBe( 0 );
+		expect( field.selectionEnd ).toBe( 5 );
+	} );
+
+	test( 'an answered aid opens with its current answer, not the asked amount (N1861)', async () => {
+		await render( {
+			...aid,
+			state: 'approved',
+			amount: '5000.00000000',
+			aid: {
+				full_price: '30000.00000000',
+				can_pay: null,
+				asked: '12000.00000000',
+				max_award: '30000.00000000',
+			},
+		} );
+		expect( amountField().value ).toBe( '5000' );
+	} );
+
 	test( 'goes to the amount when the aid has none', async () => {
 		await render( aid );
 		await submit();
@@ -203,18 +236,21 @@ describe( 'the checks', () => {
 		await type( amountField(), '0' );
 		await submit();
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
-		expect( apiFetch.mock.calls[ 0 ][ 0 ].data.input ).toEqual( {
+		const input = apiFetch.mock.calls[ 0 ][ 0 ].data.input;
+		expect( input ).toStrictEqual( {
 			event_id: 7,
 			code: '92F7',
 			request: 'aid',
 			answer: 'no',
 		} );
+		// Exactly today's „Nem”: the refusal is in `answer` alone, never as a zero amount.
+		expect( 'amount' in input ).toBe( false );
 		expect( done ).toHaveBeenCalledWith( REQUESTS.saved );
 	} );
 } );
 
 describe( 'the hint under the amount', () => {
-	test( 'says that 0 refuses, in the owner\'s words, and stands with an error (T1460)', async () => {
+	test( 'says that 0 refuses, in the lektor\'s wording, and stands with an error (T1460)', async () => {
 		expect( REQUESTS.zeroRefuses ).toBe( '0 Ft megadásával elutasítod a kérelmet.' );
 		await render( aid );
 		expect( amountField().closest( 'label' ).textContent ).toContain( REQUESTS.zeroRefuses );

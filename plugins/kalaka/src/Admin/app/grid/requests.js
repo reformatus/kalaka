@@ -35,13 +35,13 @@ export function stateText( item, currency ) {
 
 /**
  * An aid is an award, so its dialog asks for the amount at once, with no yes/no choice (owner 2026-11-30). An offer
- * has a fixed amount and no box, so it keeps the choice instead.
+ * has a fixed amount and no box, so it keeps the choice instead. [UNAPPROVED N1860]
  */
 export const asksAmount = ( item ) => item.kind === 'aid';
 
 /**
  * The answer an aid sends for what the box holds (owner 2026-11-30): 0 is today's „Nem” input, anything above it a
- * „yes” with the amount. The check has already refused a text that is not a number.
+ * „yes” with the amount. The check has already refused a text that is not a number. [UNAPPROVED N1862]
  */
 export function aidAnswer( amount ) {
 	return parseAmount( amount ) === 0 ? 'no' : 'yes';
@@ -71,6 +71,26 @@ export function aidFigures( item ) {
 export function hintedAmount( item ) {
 	const minor = item && item.aid && item.aid.asked ? toMinor( item.aid.asked ) : null;
 	return minor !== null && minor > 0 ? amountString( minor ) : '';
+}
+
+/**
+ * What the aid's amount box opens with (owner 2026-11-30): the amount the participant asked for while the request
+ * awaits, and once it is answered the current answer, the award or 0 after a refusal (the „nem” the record keeps).
+ * Empty when the read carries no amount (a holder whose view/grant gives no money fields). [UNAPPROVED N1861]
+ */
+export function prefillAmount( item ) {
+	if ( ! item ) {
+		return '';
+	}
+	if ( item.state === 'awaiting' ) {
+		return hintedAmount( item );
+	}
+	const carries = item.amount !== null && item.amount !== undefined;
+	if ( item.state === 'approved' ) {
+		const minor = carries ? toMinor( item.amount ) : null;
+		return minor === null ? '' : amountString( minor );
+	}
+	return item.state === 'refused' && carries ? '0' : '';
 }
 
 /**
