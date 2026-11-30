@@ -58,4 +58,28 @@ final readonly class RegistrationStatusView
     {
         return $this->availability === Availability::Open && $this->status !== RegistrationStatus::Waitlisted;
     }
+
+    /**
+     * The payment deadline as the status page shows it: the due day of `payment->paymentDue`, a calendar day in
+     * the site time zone; null wherever the page shows no deadline line. The guards are the line's: the money
+     * table must show (an open event, not a waitlisted registration), the payment read must exist, something must
+     * be due, no request may await an answer and the event must have a payment-due N (`paymentDue` is already null
+     * while an answer is awaited). The one rule of the page's line and of the mail key
+     * `registration.payment_due`. [UNAPPROVED N1800]
+     */
+    public function paymentDeadlineDay(): ?string
+    {
+        if (
+            !$this->showsMoney()
+            || $this->payment === null
+            || $this->payment->awaitsAnswer
+            || $this->payment->paymentDue === null
+            || $this->money->due === null
+            || !$this->money->due->isPositive()
+        ) {
+            return null;
+        }
+
+        return $this->payment->paymentDue->setTimezone(wp_timezone())->modify('-1 day')->format('Y-m-d');
+    }
 }
