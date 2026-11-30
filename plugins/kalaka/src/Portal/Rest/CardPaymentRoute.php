@@ -20,9 +20,11 @@ use Kalaka\Portal\CardRefusalCookie;
  * script) gets a 303 to the pay URL. The request needs a WordPress nonce, `kalaka_card_payment` (the server-rendered
  * form's hidden `kalaka_card_nonce`, or the `X-WP-Nonce` header or `kalaka_card_nonce` field of a script), checked
  * before anything else: a missing or stale one is `CardNonceInvalid` (`kalaka_card_nonce_invalid`), so a cached
- * page or a forged cross-site post starts nothing. Open to anyone who holds the active registration, which only a
- * secret link gives and the signed cookie remembers; with none it is `CardPaymentUnavailable` (the portal's text
- * for it).
+ * page or a forged cross-site post starts nothing. The server-rendered form also posts a `wp_rest` nonce as
+ * `_wpnonce`: WordPress's own cookie check needs one to keep a signed-in person, and with none it signs the request
+ * out, after which the card nonce, which is bound to the person, would not verify. The route never reads `_wpnonce`.
+ * Open to anyone who holds the active registration, which only a secret link gives and the signed cookie remembers;
+ * with none it is `CardPaymentUnavailable` (the portal's text for it).
  * A refused plain form post is answered with a 303 back to the same-site return address (else the referrer, else
  * the home page), clean of any query, with the refusal's code in a flash cookie (`CardRefusalCookie`) that the next
  * page request reads once. `amount` is a decimal text passed on to the start (absent asks for the whole payable
@@ -49,7 +51,8 @@ final class CardPaymentRoute
 
     /**
      * The field the form posts the nonce in. Never `_wpnonce`: WordPress's cookie check reads that as a `wp_rest`
-     * nonce on `rest_authentication_errors`, and a card nonce there is refused before the route runs.
+     * nonce on `rest_authentication_errors`, and a card nonce there is refused before the route runs. The form posts
+     * a `wp_rest` nonce there beside it, which the cookie check needs to keep a signed-in person.
      */
     public const NONCE_FIELD = 'kalaka_card_nonce';
 
