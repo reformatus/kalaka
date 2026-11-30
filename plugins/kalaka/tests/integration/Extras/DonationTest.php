@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Kalaka\Tests\Integration\Extras;
 
+use Kalaka\Foundation\Api\Audit\Subject;
+use Kalaka\Pricing\Api\LineName;
+use Kalaka\Pricing\Api\LineNames;
+use Kalaka\Pricing\Api\Materializer;
+
 /** The donation (topic 14): the event's number field with the fixed key `adomany`, no setting at all. */
 final class DonationTest extends ExtrasTestCase
 {
@@ -73,5 +78,23 @@ final class DonationTest extends ExtrasTestCase
         $anna = $this->registerWith('00A0', []);
 
         self::assertSame([], $this->charges($anna));
+    }
+
+    public function testTheDonationLineIsNamedWithTheFieldsOwnTitleAndUnnamedWithoutTheField(): void
+    {
+        // The extras' save declares the number field `adomany` titled „Adomány” (the declarer's text).
+        $this->applyCharges([]);
+        $anna = $this->registerWith('00A0', ['adomany' => '5000']);
+        $names = (new LineNames())->of($anna, [new Subject(Materializer::SOURCE, null, 'donation')]);
+        self::assertSame([LineName::COMPONENT, 'Adomány'], [$names['donation']->type, $names['donation']->label]);
+
+        // Without the field the line is left unnamed, so it reads as any other unnamed line: „Díj”.
+        global $wpdb;
+        $wpdb->delete(
+            $wpdb->prefix . 'kalaka_participant_fields',
+            ['event_id' => $this->event, 'field_key' => 'adomany']
+        );
+        $unnamed = (new LineNames())->of($anna, [new Subject(Materializer::SOURCE, null, 'donation')]);
+        self::assertSame(LineName::FEE, $unnamed['donation']->type);
     }
 }

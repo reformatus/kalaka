@@ -8,11 +8,16 @@ use Kalaka\Events\Api\Events;
 use Kalaka\Extras\Api\Extras;
 use Kalaka\Foundation\Api\Actor\CliActor;
 use Kalaka\Foundation\Api\Actor\SystemActor;
+use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Forms\Api\Forms;
 use Kalaka\Forms\PricePreviewMarkup;
+use Kalaka\Ledger\Api\Payer;
 use Kalaka\Ledger\RecordCharge;
 use Kalaka\Pricing\Api\ComposedFee;
 use Kalaka\Pricing\Api\DraftFee;
+use Kalaka\Pricing\Api\FeeComponentInput;
+use Kalaka\Pricing\Api\FeeStage;
+use Kalaka\Pricing\Api\FeeTargets;
 use Kalaka\Pricing\Api\ProposedMoneySettings;
 use Kalaka\Pricing\CoreFeeComponents;
 use Kalaka\Pricing\FeeComposer;
@@ -145,10 +150,17 @@ final class DraftFeeTest extends PricingTestCase
         self::assertSame('64500.00000000', $draft->targets()['congregation']->amount());
 
         $html = PricePreviewMarkup::html($draft);
-        self::assertStringContainsString('Fizetendő összeg:', $html);
-        self::assertStringContainsString('Fizetendő összeg:</span> <span>0' . "\u{00A0}" . 'Ft</span>', $html);
+        // Each payer's group: the payer kind's own label, the lines, then the total.
+        self::assertStringContainsString('<dt class="kalaka-money-payer-heading">Jelentkező</dt>', $html);
+        self::assertStringContainsString('<dt>Részvételi díj</dt>', $html);
+        self::assertStringContainsString('<dt>ÉMP</dt>', $html);
         self::assertStringContainsString(
-            'Gyülekezeti hozzájárulás:</span> <span>64' . "\u{00A0}" . '500' . "\u{00A0}" . 'Ft</span>',
+            '<dt>Díj</dt><dd>' . "\u{2212}" . '64' . "\u{00A0}" . '500' . "\u{00A0}" . 'Ft</dd>',
+            $html
+        );
+        self::assertStringContainsString('Fizetendő összeg:</dt><dd>0' . "\u{00A0}" . 'Ft</dd>', $html);
+        self::assertStringContainsString(
+            'Gyülekezeti hozzájárulás:</dt><dd>64' . "\u{00A0}" . '500' . "\u{00A0}" . 'Ft</dd>',
             $html
         );
 
@@ -158,5 +170,24 @@ final class DraftFeeTest extends PricingTestCase
         $plain = $this->draft(['emp' => '1'], $components);
         self::assertSame('20000.00000000', $plain->targets()['participant']->amount());
         self::assertSame('44500.00000000', $plain->targets()['congregation']->amount());
+    }
+
+    public function testTheSecondCompositionAlsoNamesTheLinesAnUnansweredRequestMoves(): void
+    {
+        $this->setPrice('10000');
+        // A support offer that needs its request: composed as granted in the preview, absent without the grant.
+        $offer = new ClosureComponent(
+            'support',
+            FeeStage::Support,
+            static fn (FeeComponentInput $input): FeeTargets => $input->assumeGranted
+                ? new FeeTargets([Payer::PARTICIPANT => Money::of('-2000', $input->currency)])
+                : FeeTargets::none(),
+        );
+
+        $draft = $this->draft([], new CoreFeeComponents([$offer]));
+
+        self::assertSame('-2000.00000000', $draft->byComponent['support']['participant']->amount());
+        self::assertSame(['participant'], $draft->dependsOnAnswer);
+        self::assertSame(['support'], $draft->linesDependOnAnswer);
     }
 }

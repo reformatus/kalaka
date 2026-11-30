@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kalaka\Tests\Integration\Forms;
 
 use Kalaka\Events\Api\Events;
+use Kalaka\Extras\Charges\SetExtraCharges;
 use Kalaka\Forms\Api\FormCaching;
 use Kalaka\Forms\Api\PricePreview;
 use Kalaka\Forms\Engine\FormPage;
@@ -19,6 +20,7 @@ use Kalaka\Foundation\Api\UseCase\Context;
 use Kalaka\Foundation\Api\UseCase\Runner;
 use Kalaka\ParticipantFields\Api\ParticipantFields;
 use Kalaka\Pricing\Api\ComposedFee;
+use Kalaka\Pricing\Api\FeeStage;
 use Kalaka\Registrations\Api\RegistrationFacts;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\RegistrationStatus;
@@ -228,8 +230,14 @@ final class PricePreviewTest extends FormsTestCase
         self::assertNotContains('tamogatas', $this->forms->definition($this->readForm($without))->triggers);
     }
 
-    /** A draft fee over no answers, with the note on the payer whose amount a pending offer moves. */
-    private function draftFee(array $dependsOnAnswer): ComposedFee
+    /**
+     * A draft fee over no answers: the participant's 28 000 Ft base with a 5 000 Ft support reduction and the
+     * congregation's 23 000 Ft share, and the payers and lines the test says an unanswered request moves.
+     *
+     * @param list<string> $dependsOnAnswer
+     * @param list<string> $linesDependOnAnswer
+     */
+    private function draftFee(array $dependsOnAnswer = [], array $linesDependOnAnswer = []): ComposedFee
     {
         $event = (new Events())->find($this->published()) ?? throw new \LogicException();
         $now = Runner::current()->clock()->now();
@@ -246,20 +254,136 @@ final class PricePreviewTest extends FormsTestCase
             'support:keret' => ['participant' => $huf('-5000')],
             'tier' => ['participant' => $huf('28000')],
             'share' => ['participant' => $huf('-23000'), 'congregation' => $huf('23000')],
-        ], [], $dependsOnAnswer);
+        ], [
+            'support' => FeeStage::Support,
+            'tier' => FeeStage::Tier,
+            'share' => FeeStage::Share,
+        ], $dependsOnAnswer, $linesDependOnAnswer);
     }
 
-    public function testTheNoteMarksOnlyTheAmountsAPendingOfferMoves(): void
+    public function testTheNoteMarksTheLineAPendingOfferMovesAndNeverTheTotal(): void
     {
-        $congregation = PricePreviewMarkup::html($this->draftFee(['congregation']));
-        self::assertStringContainsString('Gyülekezeti hozzájárulás <em>(elbírálástól függ)</em>:', $congregation);
-        self::assertStringNotContainsString('Fizetendő összeg <em>', $congregation);
+        $html = PricePreviewMarkup::html($this->draftFee(['participant'], ['support:keret']));
 
-        $participant = PricePreviewMarkup::html($this->draftFee(['participant']));
-        self::assertStringContainsString('Fizetendő összeg <em>(elbírálástól függ)</em>:', $participant);
-        self::assertStringNotContainsString('Gyülekezeti hozzájárulás <em>', $participant);
+        // The note rides on the line the answer moves, right after its name.
+        self::assertStringContainsString(
+            '<div class="kalaka-money-line kalaka-money-line--pending"><dt>Díj <em>(elbírálástól függ)</em></dt>'
+            . '<dd>' . "\u{2212}" . '5' . "\u{00A0}" . '000' . "\u{00A0}" . 'Ft</dd></div>',
+            $html
+        );
+        // Only that line carries it: the other lines and the total keep their plain labels.
+        self::assertSame(1, substr_count($html, 'elbírálástól függ'));
+        self::assertStringNotContainsString('Fizetendő összeg <em>', $html);
+        self::assertStringNotContainsString('Gyülekezeti hozzájárulás <em>', $html);
+        self::assertStringContainsString('Fizetendő összeg:</dt>', $html);
+        self::assertStringContainsString('Gyülekezeti hozzájárulás:</dt>', $html);
+    }
 
-        // No separate list or marker for an offer that awaits its request.
-        self::assertStringNotContainsString('függőben', $congregation . $participant);
+    /**
+     * The ÉMP case: a 44 500 Ft base, the 20 000 Ft shareable „Éves Mentorprogram” extra and the congregation
+     * taking 20 000 Ft. The event's charge is saved, so the extra's line carries its own label (read by
+     * `LineNames`); the share plugin is not loaded in core's suite, so its line reads the unnamed „Díj” there.
+     */
+    public function testThePreviewListsEachPayersLinesInOrderAndItsTotal(): void
+    {
+        $eventId = $this->published();
+        $this->runner->run(new SetExtraCharges(), [
+            'event_id' => $eventId,
+            'currency' => 'HUF',
+            'charges' => [
+                ['key' => 'emp', 'label' => 'Éves Mentorprogram', 'amount' => '20000', 'shareable' => true],
+            ],
+        ], $this->admin);
+        $event = (new Events())->find($eventId) ?? throw new \LogicException();
+        $now = Runner::current()->clock()->now();
+        $facts = new RegistrationFacts(
+            new RegistrationKey($eventId, '00A0'),
+            RegistrationStatus::Registered,
+            $now,
+            $event,
+            $now,
+        );
+        $huf = static fn (string $amount): Money => Money::of($amount, Currency::HUF);
+        $fee = new ComposedFee($facts, $event->currency, [
+            'fixed_price' => ['participant' => $huf('44500')],
+            'extras:emp' => ['participant' => $huf('20000')],
+            'share' => ['participant' => $huf('-20000'), 'congregation' => $huf('20000')],
+        ], [
+            'fixed_price' => FeeStage::Tier,
+            'extras' => FeeStage::Extras,
+            'share' => FeeStage::Share,
+        ]);
+
+        $html = PricePreviewMarkup::html($fee);
+        $participant = $this->groupOf($html, 'participant');
+        $congregation = $this->groupOf($html, 'congregation');
+
+        // The participant first: the payer kind's own label, then the base, the extra and the share's reduction.
+        self::assertStringContainsString('<dt class="kalaka-money-payer-heading">Jelentkező</dt>', $participant);
+        self::assertSame(
+            [
+                ['Részvételi díj', '44' . "\u{00A0}" . '500' . "\u{00A0}" . 'Ft'],
+                ['Éves Mentorprogram', '20' . "\u{00A0}" . '000' . "\u{00A0}" . 'Ft'],
+                ['Díj', "\u{2212}" . '20' . "\u{00A0}" . '000' . "\u{00A0}" . 'Ft'],
+            ],
+            $this->linesOf($participant)
+        );
+        self::assertStringContainsString(
+            '<div class="kalaka-money-total"><dt>Fizetendő összeg:</dt>'
+            . '<dd>44' . "\u{00A0}" . '500' . "\u{00A0}" . 'Ft</dd></div>',
+            $participant
+        );
+
+        // Then the congregation: the share's own positive line and its total.
+        self::assertStringContainsString('kalaka-money-payer--congregation', $congregation);
+        self::assertSame(
+            [['Díj', '20' . "\u{00A0}" . '000' . "\u{00A0}" . 'Ft']],
+            $this->linesOf($congregation)
+        );
+        self::assertStringContainsString(
+            '<dd>20' . "\u{00A0}" . '000' . "\u{00A0}" . 'Ft</dd></div>',
+            $congregation
+        );
+
+        // Composition order, the participant's group before the congregation's.
+        self::assertLessThan(
+            strpos($html, 'kalaka-money-payer--congregation'),
+            strpos($html, 'kalaka-money-payer--participant')
+        );
+        // Each payer's lines sum to its total, which is what `targets()` says.
+        self::assertSame($fee->targets()['participant']->amount(), '44500.00000000');
+        self::assertSame($fee->targets()['congregation']->amount(), '20000.00000000');
+    }
+
+    public function testTheWrapperStaysOnEveryVariant(): void
+    {
+        foreach ([PricePreviewMarkup::html($this->draftFee()), PricePreviewMarkup::cannotSay()] as $html) {
+            self::assertStringContainsString('data-kalaka-preview', $html);
+            self::assertStringContainsString('kalaka-money', $html);
+        }
+        self::assertStringContainsString('Az összeg most nem számítható ki.', PricePreviewMarkup::cannotSay());
+    }
+
+    /** The markup of one payer's group, from its `dl` to its close. */
+    private function groupOf(string $html, string $payer): string
+    {
+        self::assertSame(
+            1,
+            preg_match('#<dl class="kalaka-money-payer kalaka-money-payer--' . $payer . '">.*?</dl>#s', $html, $match)
+        );
+
+        return $match[0];
+    }
+
+    /**
+     * One payer's lines as name and amount text, in the order the group lists them.
+     *
+     * @return list<array{0: string, 1: string}>
+     */
+    private function linesOf(string $group): array
+    {
+        preg_match_all('#<div class="kalaka-money-line[^"]*"><dt>(.*?)</dt><dd>(.*?)</dd></div>#s', $group, $matches);
+
+        return array_map(null, $matches[1], $matches[2]);
     }
 }

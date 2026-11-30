@@ -7,10 +7,14 @@ namespace Kalaka\Extras\Donation;
 use Kalaka\Foundation\Api\Error\SystemFailure;
 use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Ledger\Api\Payer;
+use Kalaka\ParticipantFields\Api\ParticipantFields;
 use Kalaka\Pricing\Api\FeeComponent;
 use Kalaka\Pricing\Api\FeeComponentInput;
 use Kalaka\Pricing\Api\FeeStage;
 use Kalaka\Pricing\Api\FeeTargets;
+use Kalaka\Pricing\Api\LineName;
+use Kalaka\Pricing\Api\NamedFeeComponent;
+use Kalaka\Registrations\Api\RegistrationKey;
 
 /**
  * The donation's fee component, at the extras stage: the value of the event's number field with the fixed key
@@ -21,9 +25,11 @@ use Kalaka\Pricing\Api\FeeTargets;
  * the charges marked `shareable` reach the share's base, and the donation is not a charge.
  *
  * The field is declared by the extras' save (`SetExtraCharges`: an `extension` number field, form-writable, which
- * adopts a form field of the same type that holds the key); a form field joins it by the key.
+ * adopts a form field of the same type that holds the key); a form field joins it by the key. The line is named
+ * with that participant field's own title (`NamedFeeComponent`), read by event; without the field, or with a
+ * title that is empty, the line is left unnamed and reads as any other unnamed line.
  */
-final class DonationComponent implements FeeComponent
+final class DonationComponent implements FeeComponent, NamedFeeComponent
 {
     public const ID = 'donation';
 
@@ -32,6 +38,10 @@ final class DonationComponent implements FeeComponent
 
     /** The donation field's title, the declarer's text. */
     public const FIELD_TITLE = 'Adomány';
+
+    public function __construct(private readonly ParticipantFields $fields = new ParticipantFields())
+    {
+    }
 
     public function id(): string
     {
@@ -60,5 +70,38 @@ final class DonationComponent implements FeeComponent
         $amount = Money::of($value->data, $input->currency);
 
         return $amount->isPositive() ? new FeeTargets([Payer::PARTICIPANT => $amount]) : FeeTargets::none();
+    }
+
+    /**
+     * The one undivided `donation` line, named with the event's donation participant field's title (`FIELD_TITLE`
+     * once the extras' save has declared it, and an organizer's own text after a form field was adopted): nothing
+     * without the field, or with an empty title, so the line then reads as `fee` like any unnamed one.
+     *
+     * @param list<?string> $items
+     * @return array<string, LineName>
+     */
+    public function lineNames(RegistrationKey $registration, array $items): array
+    {
+        if (!in_array('', $items, true) && !in_array(null, $items, true)) {
+            return [];
+        }
+        $title = $this->fieldTitle($registration->eventId);
+
+        return $title === null ? [] : ['' => new LineName(LineName::COMPONENT, $title)];
+    }
+
+    /** The donation participant field's title, or null when the event has no such field or its title is empty. */
+    private function fieldTitle(int $eventId): ?string
+    {
+        foreach ($this->fields->of($eventId) as $field) {
+            if ($field->key !== self::KEY) {
+                continue;
+            }
+            $title = trim($field->title);
+
+            return $title === '' ? null : $title;
+        }
+
+        return null;
     }
 }

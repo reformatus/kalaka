@@ -24,8 +24,8 @@ use Kalaka\Registrations\Api\RegistrationStatus;
  * which read 0 while the event is full.
  *
  * A selected request nobody answered yet is composed as if it were granted, and a second composition without it
- * (as after a submit today) decides which payers' amounts depend on the answer, so the preview notes exactly
- * those.
+ * (as after a submit today) decides which payers' amounts and which lines depend on the answer, so the preview
+ * notes exactly those (`ComposedFee::$dependsOnAnswer`, `::$linesDependOnAnswer`).
  */
 final class DraftFee
 {
@@ -85,6 +85,7 @@ final class DraftFee
             $asGranted,
             self::stagesOf($components),
             self::dependingPayers($asGranted, $withoutGrant),
+            self::dependingLines($asGranted, $withoutGrant),
         );
     }
 
@@ -112,6 +113,49 @@ final class DraftFee
         }
 
         return $depending;
+    }
+
+    /**
+     * The lines whose amount for any payer moves when the unanswered requests are not granted: each one the
+     * preview notes. A source present in only one of the compositions counts.
+     *
+     * @param array<string, array<string, Money>> $asGranted
+     * @param array<string, array<string, Money>> $withoutGrant
+     * @return list<string>
+     */
+    private static function dependingLines(array $asGranted, array $withoutGrant): array
+    {
+        $sources = array_map(
+            static fn (int|string $key): string => (string) $key,
+            array_keys($asGranted + $withoutGrant)
+        );
+        sort($sources, SORT_STRING);
+        $depending = [];
+        foreach ($sources as $source) {
+            if (!self::sameAmounts($asGranted[$source] ?? [], $withoutGrant[$source] ?? [])) {
+                $depending[] = $source;
+            }
+        }
+
+        return $depending;
+    }
+
+    /**
+     * @param array<string, Money> $a
+     * @param array<string, Money> $b
+     */
+    private static function sameAmounts(array $a, array $b): bool
+    {
+        $payers = array_map(static fn (int|string $key): string => (string) $key, array_keys($a + $b));
+        foreach ($payers as $payer) {
+            $x = $a[$payer] ?? null;
+            $y = $b[$payer] ?? null;
+            if ($x === null || $y === null || !$x->isEqualTo($y)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

@@ -78,16 +78,19 @@ plugin. It holds two fee components at the extras stage and is core money
   `FeeTargets::ofItems()`); a charge key holds at most 40 characters, the
   most an item key takes. Removing a charge, or a registration
   that no longer owes it, reverses that charge's line alone. The line's name
-  is the charge's label, read from its source key by whoever shows the line;
-  this stack names no line yet (S24), and a removed charge's lines carry no
-  name at all.
+  is the charge's label, which the component gives the line
+  (`Pricing\Api\NamedFeeComponent`, read from its source key by whoever shows
+  the line); a removed charge's lines carry no name at all.
 - The donation is the value of the event's number field with the fixed key
   `adomany`, set by Kaláka: one per event, as its own `donation` line, charged
   exactly as stored (no whole-number rule; the form field's settings decide
   decimals). Only a number field is the donation: a consent or a text field
   with the key `adomany` is not. Empty, 0, a negative value or an event
   without that field writes no line. It has no setting and no use case of its
-  own: the key alone decides, and the extras' save declares the field.
+  own: the key alone decides, and the extras' save declares the field. Its line
+  is named with that participant field's own title (read by event through
+  `ParticipantFields\Api\ParticipantFields`), and left unnamed — „Díj” — while
+  the event has no such field or its title is empty.
 - Whether a field a charge or the donation meets is money-relevant is N5's
   open question; the lock is S60's.
 - The extra charges change only through `kalaka/set-extra-charges`, the save

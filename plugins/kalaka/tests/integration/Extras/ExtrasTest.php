@@ -6,8 +6,12 @@ namespace Kalaka\Tests\Integration\Extras;
 
 use Kalaka\Events\Api\Events;
 use Kalaka\Foundation\Api\Actor\CliActor;
+use Kalaka\Foundation\Api\Audit\Subject;
 use Kalaka\Foundation\Api\Error\InvalidInput;
 use Kalaka\Foundation\Api\Money\Currency;
+use Kalaka\Pricing\Api\LineName;
+use Kalaka\Pricing\Api\LineNames;
+use Kalaka\Pricing\Api\Materializer;
 use Kalaka\Pricing\Api\PreviewRow;
 use Kalaka\Pricing\Api\ProposedMoneySettings;
 use Kalaka\Registrations\Api\RegistrationFacts;
@@ -305,5 +309,22 @@ final class ExtrasTest extends ExtrasTestCase
             $this->whole($this->extras->shareableOwed($this->facts($key), Currency::HUF, $proposed))
         );
         self::assertSame('0', $this->whole($this->extras->shareableOwed($this->facts($key), Currency::HUF)));
+    }
+
+    public function testEachChargeLineIsNamedWithItsOwnLabelAndARemovedOnesWithNothing(): void
+    {
+        $this->applyCharges([self::item('ebed', 'Ebéd', '3500'), self::item('ejjel', 'Éjszaka', '1000', 'number')]);
+        $anna = $this->registerWith('00A0', ['ebed' => '1', 'ejjel' => '2']);
+
+        $names = (new LineNames())->of($anna, [
+            new Subject(Materializer::SOURCE, null, 'extras:ebed'),
+            new Subject(Materializer::SOURCE, null, 'extras:ejjel'),
+            new Subject(Materializer::SOURCE, null, 'extras:korabbi'),
+        ]);
+
+        self::assertSame([LineName::COMPONENT, 'Ebéd'], [$names['extras:ebed']->type, $names['extras:ebed']->label]);
+        self::assertSame('Éjszaka', $names['extras:ejjel']->label);
+        // A charge no longer in the event's settings names nothing, as before.
+        self::assertSame(LineName::FEE, $names['extras:korabbi']->type);
     }
 }
