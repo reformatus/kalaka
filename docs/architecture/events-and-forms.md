@@ -255,6 +255,10 @@ built yet.
 - **Required fields** show a bold asterisk after the title, in the error
   colour. The look follows the site's theme
   ([Engineering](engineering.md#wordpress-surfaces)).
+- **An option may carry its own description,** shown under its label and
+  tied to that option's control: a form's own text, never stored on the
+  participant field, whose options keep their value and label
+  ([Fields](#fields)).
 - **Spam protection:** the submit route counts every attempt per client (an
   account, or a guest's address) and refuses those over the limit in a short
   window, with `Retry-After`. It runs before the submit, outside any use case,
@@ -313,6 +317,9 @@ built yet.
   whether to carry a changed label over, or staff rename it). Forms show their
   own labels, and the field's where they leave one empty; mails, views and the
   participant blocks show the field's.
+- **A field may carry a description,** shown under its title and tied to each
+  of its controls (`aria-describedby`): the form writes it for itself, so it is
+  presentation and never stored on the participant field.
 - **A field no form holds stays in the list, retired,** with its values; no
   field is ever deleted.
 - **Who defines a field:** one that only holds data is created by the first

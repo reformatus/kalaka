@@ -24,14 +24,20 @@ enum ElementRole: string
     case ChoiceField = 'choice_field';
     /** A field's title: the `label` of a single control, the `legend` of a choice, the `label` of a consent. */
     case Label = 'label';
+    /** A field's description, directly under its title and before its control (the `description` attribute). */
+    case FieldDescription = 'field_description';
     /** A text-like control: `input` (text, email, tel, date) or `textarea`. */
     case TextControl = 'text_control';
     /** The `fieldset` of a choice. */
     case ChoiceGroup = 'choice_group';
     /** The `label` around one option of a choice. */
     case Option = 'option';
+    /** The label text of one option, in an element of its own inside the option's `label`. */
+    case OptionLabelText = 'option_label';
     /** A radio button or checkbox: an option of a choice, or the consent's checkbox. */
     case ChoiceControl = 'choice_control';
+    /** An option's description, under its label text, in an element of its own. */
+    case OptionDescription = 'option_description';
     /** The required marker after a required field's title. */
     case RequiredMarker = 'required_marker';
     /** The element that holds a field's error message. */

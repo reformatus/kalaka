@@ -65,7 +65,9 @@ It holds the ranking field type now and the ranking proposer later (S77).
   own checkbox `<key>[]`, drawn as „+” / „×”), ranked ones first in an ordered
   list, so the form sends them in rank order. The option's text is no
   `label`: a tap on it does nothing. The two lists are named „Választott
-  sorrend” / „Többi lehetőség”.
+  sorrend” / „Többi lehetőség”. The form's own description of the field
+  (`description`) sits under the legend and describes every toggle, with the
+  counter and the minimum's line.
 - A ranked option moves by a drag (a mouse from anywhere on the row; a finger
   or pen by the handle at once, or anywhere on the row after a long press of
   300 ms; only the handle has `touch-action: none`, so the row scrolls as

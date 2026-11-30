@@ -1,8 +1,9 @@
 <?php
 
 /**
- * Server render of the consent field: events-and-forms.md, "Forms implementation". The markup is
- * `Kalaka\Forms\Engine\FieldMarkup`'s, with the theme adapter's classes and wrapper.
+ * Server render of the consent field: events-and-forms.md, "Forms implementation" and "Fields". The markup is
+ * `Kalaka\Forms\Engine\FieldMarkup`'s, with the theme adapter's classes and wrapper: the `label` wraps the
+ * checkbox and its title, and the field's description follows it.
  *
  * @var array<string, mixed> $attributes
  */
@@ -22,12 +23,14 @@ $kalakaRequired = FieldMarkup::flag($attributes, 'required');
 <div <?php echo FieldMarkup::wrapperAttributes($kalakaKey, true); ?>>
     <label<?php echo FieldMarkup::classAttribute(ElementRole::Label); ?>>
         <input type="checkbox" name="<?php echo esc_attr($kalakaKey); ?>" value="1"<?php
-            echo FieldMarkup::classAttribute(ElementRole::ChoiceControl), $kalakaRequired ? ' required' : '',
+            echo FieldMarkup::describedBy($kalakaKey, $attributes),
+                FieldMarkup::classAttribute(ElementRole::ChoiceControl), $kalakaRequired ? ' required' : '',
                 FieldMarkup::prefilled($kalakaKey) === true ? ' checked' : ''; ?>>
         <?php
         echo FieldMarkup::title(FieldMarkup::text($attributes, 'label')), FieldMarkup::requiredMarker($kalakaRequired);
         ?>
     </label>
+    <?php echo FieldMarkup::description($kalakaKey, $attributes); ?>
     <?php echo FieldMarkup::errorElement($kalakaKey); ?>
 </div>
 <?php

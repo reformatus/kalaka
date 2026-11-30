@@ -55,6 +55,12 @@ final class DiviThemeAdapter implements ThemeAdapter
                 // `et_pb_contact_message` gives a textarea Divi's height; it matches only a textarea.
                 'text_control' => ['input', 'et_pb_contact_message'],
                 'submit_button' => ['et_pb_contact_submit', 'et_pb_button'],
+                // Divi's contact form has no help or description element of its own: a field's or an option's
+                // description takes Divi's field text look from the wrapper, as the labels do, so the adapter
+                // names the roles with no class of its own, in both majors.
+                'field_description' => [],
+                'option_label' => [],
+                'option_description' => [],
                 // The card return page (core's own markup) is a full-width Divi page: `page.php`'s frame under
                 // `et_full_width_page`, not the sidebar layout. [UNAPPROVED N820]
                 'page_body' => ['et_full_width_page'],

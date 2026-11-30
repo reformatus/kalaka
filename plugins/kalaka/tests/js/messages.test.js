@@ -77,6 +77,29 @@ describe('a field message on an edit', () => {
 		expect(slot('size').textContent).toBe(MESSAGE);
 	});
 
+	test('a message joins the description and clearing it keeps the description', async () => {
+		await load(
+			form(
+				'<div class="kalaka-field" data-kalaka-field="name">' +
+					'<label for="kalaka-field-name">Név</label>' +
+					'<span id="kalaka-field-name-description" class="kalaka-field__description">Segítség</span>' +
+					'<input type="text" id="kalaka-field-name" name="name"' +
+					' aria-describedby="kalaka-field-name-description kalaka-field-name-error">' +
+					'<span id="kalaka-field-name-error" class="kalaka-field__error" hidden></span></div>'
+			)
+		);
+		await refuse({ name: MESSAGE });
+
+		const input = control('name');
+		expect(input.getAttribute('aria-describedby')).toBe(
+			'kalaka-field-name-description kalaka-field-name-error'
+		);
+
+		type(root(), 'name', 'Minta Anna');
+
+		expect(input.getAttribute('aria-describedby')).toBe('kalaka-field-name-description');
+	});
+
 	test('an input event alone clears a text field’s message', async () => {
 		await load(page);
 		await refuse({ name: MESSAGE });

@@ -29,6 +29,7 @@ $kalakaPoints = $kalakaRange === null ? [] : range($kalakaRange[0], $kalakaRange
             echo FieldMarkup::title(FieldMarkup::text($attributes, 'label')),
                 FieldMarkup::requiredMarker($kalakaRequired);
         ?></legend>
+        <?php echo FieldMarkup::description($kalakaKey, $attributes); ?>
 <?php foreach ($kalakaPoints as $kalakaPoint) : ?>
     <?php
     $kalakaValue = (string) $kalakaPoint;
@@ -37,7 +38,8 @@ $kalakaPoints = $kalakaRange === null ? [] : range($kalakaRange[0], $kalakaRange
         <label<?php echo FieldMarkup::classAttribute(ElementRole::Option); ?>>
             <input type="radio" name="<?php echo esc_attr($kalakaKey); ?>"
                 value="<?php echo esc_attr($kalakaValue); ?>"<?php
-                echo FieldMarkup::classAttribute(ElementRole::ChoiceControl), $kalakaRequired ? ' required' : '',
+                echo FieldMarkup::describedBy($kalakaKey, $attributes),
+                    FieldMarkup::classAttribute(ElementRole::ChoiceControl), $kalakaRequired ? ' required' : '',
                     FieldMarkup::prefilledHas($kalakaKey, $kalakaValue) ? ' checked' : ''; ?>>
             <?php echo esc_html($kalakaLabel === '' ? $kalakaValue : $kalakaLabel); ?>
         </label>

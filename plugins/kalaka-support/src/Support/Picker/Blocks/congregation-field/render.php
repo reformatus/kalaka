@@ -13,7 +13,8 @@
  * The answer the form opens with (`FieldMarkup::prefilled()`, the leaf's id as `CongregationFieldType::prefill()`
  * gives it), when there is one, is shown from here: its name in the field, its parents in the breadcrumbs
  * (drawn by `view.js` when it starts) and in the field's description (`-path`, read by a screen reader with
- * the field), and, when it is no longer an answer (deactivated since), the line under the field (H7).
+ * the field), and, when it is no longer an answer (deactivated since), the line under the field (H7). The
+ * form's own description of the field (`description`) sits under the title and describes the text field too.
  *
  * The title, the breadcrumbs and the field sit in a `p` of their own, as a text field's do, so a theme that
  * styles a text control by its `p` (Divi 4) styles the field too; only phrasing content goes in it. The
@@ -57,6 +58,7 @@ $kalakaRemoveName = 'Választás törlése – ' . $kalakaLabel;
 $kalakaStaleText = 'A választott elem már nem választható. Válassz a listából.';
 
 $kalakaDescribed = array_merge(
+    FieldMarkup::hasDescription($attributes) ? [FieldMarkup::descriptionId($kalakaKey)] : [],
     $kalakaPath === '' ? [] : [$kalakaId . '-path'],
     $kalakaStale ? [$kalakaId . '-stale'] : []
 );
@@ -83,6 +85,7 @@ $kalakaTitle = FieldMarkup::title($kalakaLabel) . FieldMarkup::requiredMarker($k
             <label for="<?php echo esc_attr($kalakaId); ?>"<?php
                 echo FieldMarkup::classAttribute(ElementRole::Label);
             ?>><?php echo $kalakaTitle; ?></label>
+            <?php echo FieldMarkup::description($kalakaKey, $attributes); ?>
             <span role="group" aria-label="<?php echo esc_attr($kalakaCrumbsName); ?>" data-kalaka-crumbs
                 hidden></span>
             <span data-kalaka-box>
