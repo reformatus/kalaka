@@ -480,6 +480,36 @@ final class SignUpPageTest extends AccountsTestCase
         self::assertSame($admin, apply_filters('login_redirect', $admin, '', new \WP_Error()));
     }
 
+    public function testALoginWithAValidMarkerWinsOverTheRegistrationLanding(): void
+    {
+        $form = $this->openForm('mandatory');
+        $back = $this->placed($form);
+        $user = $this->verifiedUser();
+        $event = (int) get_post_meta($form, 'kalaka_event_id', true);
+        global $wpdb;
+        $wpdb->insert($wpdb->prefix . 'kalaka_registrations', [
+            'event_id' => $event,
+            'code' => '12A3',
+            'version' => 1,
+            'status' => 'registered',
+            'secret' => str_repeat('a', 22),
+            'created_at' => '2026-11-30 08:00:00.000000',
+            'registered_at' => '2026-11-30 08:00:00.000000',
+            'owner_user_id' => $user,
+        ]);
+        self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_content' => '<!-- wp:kalaka/status /-->',
+        ]);
+
+        $_REQUEST = [SignUp::MARKER => (string) $form];
+        $landing = apply_filters('login_redirect', admin_url(), '', get_userdata($user));
+
+        self::assertSame(SignUp::returnUrl($form, $back), $landing);
+        self::assertStringNotContainsString('kalaka_link', $landing);
+    }
+
     public function testAfterTheResetTheLoginLinkReturnsToTheFormWithoutTheEventLine(): void
     {
         $form = $this->openForm('mandatory');

@@ -5,12 +5,43 @@ declare(strict_types=1);
 namespace Kalaka\Registrations;
 
 use Kalaka\Foundation\Api\Query\Query;
+use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\RegistrationStatus;
 use Kalaka\Registrations\Api\RegistrationTables;
 
 /** The registrations of an event with their sorszám, which is computed here and never stored. */
 final class RegistrationList extends Query
 {
+    /**
+     * The newest registration an account owns that still has a status page to land on
+     * (`registered` or `waitlisted`), by creation time; null when it owns none. A plain read.
+     */
+    public function newestOwned(int $userId): ?RegistrationKey
+    {
+        if ($userId < 1) {
+            return null;
+        }
+
+        return $this->scope(function () use ($userId): ?RegistrationKey {
+            $rows = $this->select(
+                'registration',
+                'SELECT event_id, code FROM %i WHERE owner_user_id = %d AND status IN (%s, %s) '
+                . 'ORDER BY created_at DESC, code ASC LIMIT 1',
+                [
+                    $this->table(RegistrationTables::REGISTRATIONS),
+                    $userId,
+                    RegistrationStatus::Registered->value,
+                    RegistrationStatus::Waitlisted->value,
+                ]
+            );
+            if ($rows === []) {
+                return null;
+            }
+
+            return new RegistrationKey((int) $rows[0]['event_id'], (string) $rows[0]['code']);
+        });
+    }
+
     /**
      * Ordered by the ordering time (`registered_at` for `registered`, `created_at` for every other status),
      * then `code`. The sorszám counts from 1 within `registered` and within `waitlisted` in that order;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kalaka\WooCommerce;
 
 use Kalaka\Foundation\Api\Entry\Boundary;
+use Kalaka\Portal\Api\LoginLanding;
 
 /**
  * One login screen and one password screen: WordPress's own `wp-login.php`.
@@ -14,6 +15,12 @@ use Kalaka\Foundation\Api\Entry\Boundary;
  * lost-password endpoint goes to core's lost-password screen. WooCommerce's own override of
  * `lostpassword_url` (`wc_lostpassword_url()`) is removed, so `wp_lostpassword_url()` answers core's
  * address. Always on; there is no setting.
+ *
+ * What a login then lands on is Kaláka's: WordPress's own screen through core's `login_redirect`
+ * (`Portal\Api\LoginLanding`), and My Account's own form here, which hands its landing to
+ * `woocommerce_login_redirect` (registrations-and-identity.md, "Access"). My Account's default landing is
+ * that form's "no return", so a participant lands on their registration as at WordPress's own screen; any
+ * other return, and staff, keep their landing. Logins at checkout and on order pages are not touched.
  *
  * Failure isolation: these hooks run on the front end outside any transaction. Anything that throws
  * is reported and the page renders as WooCommerce would have rendered it.
@@ -48,6 +55,37 @@ final class LoginRedirects
         if ($target !== null) {
             wp_safe_redirect($target);
             exit;
+        }
+    }
+
+    /**
+     * `woocommerce_login_redirect` (priority 20, after WooCommerce's own handlers): where a login through My
+     * Account's own form lands. WooCommerce hands the form's return, or the My Account page when it asks for
+     * none; Kaláka's landing rules then apply, and the My Account page counts as "no return", so a participant
+     * lands on their registration exactly as at WordPress's own screen (registrations-and-identity.md, "Access").
+     * Any other return, and staff, keep what WooCommerce answered.
+     *
+     * @internal the `woocommerce_login_redirect` filter
+     * @param mixed $redirect WooCommerce's landing: the My Account page unless the form carried a return
+     * @param mixed $user the account that just logged in
+     */
+    public function accountLogin(mixed $redirect, mixed $user = null): mixed
+    {
+        try {
+            // That form's own default landing: '' when the site has no My Account page.
+            $account = (string) wc_get_page_permalink('myaccount');
+
+            return (new LoginLanding())->participantLanding($redirect, $user, $account);
+        } catch (\Throwable $e) {
+            try {
+                if (class_exists(Boundary::class)) {
+                    Boundary::report('landing a participant after a My Account login', $e);
+                }
+            } catch (\Throwable) {
+                // Failure isolation: the login must land somewhere.
+            }
+
+            return $redirect;
         }
     }
 

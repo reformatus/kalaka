@@ -205,6 +205,63 @@ final class EventCommandTest extends FormsTestCase
         self::assertSame('Teszt Egyesület', $event->transferBeneficiary);
     }
 
+    public function testTheLoginRedirectTargetMustBeAPublishedPage(): void
+    {
+        $id = $this->newId();
+        $page = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish']);
+        \WP_CLI::reset();
+
+        $this->command()->update([(string) $id], ['file' => $this->file(['login_redirect_page_id' => $page])]);
+
+        self::assertContains('success: The event is saved (version 2).', $this->lines());
+        self::assertSame($page, $this->shown($id)['login_redirect_page_id']);
+
+        $post = self::factory()->post->create(['post_type' => 'post', 'post_status' => 'publish']);
+        $draft = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'draft']);
+        $version = $this->versionOf($id);
+        foreach ([$post, $draft] as $target) {
+            $file = $this->file(['login_redirect_page_id' => $target]);
+            $error = $this->fails(
+                fn () => $this->command()->update([(string) $id], ['file' => $file])
+            );
+            self::assertSame(self::INVALID, $error);
+            self::assertSame($version, $this->versionOf($id));
+        }
+    }
+
+    public function testATrashedUnchangedTargetDoesNotBlockAnUnrelatedChangeAndNullClearsIt(): void
+    {
+        $id = $this->newId();
+        $page = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish']);
+        \WP_CLI::reset();
+        $this->command()->update([(string) $id], ['file' => $this->file(['login_redirect_page_id' => $page])]);
+        self::assertSame($page, $this->shown($id)['login_redirect_page_id']);
+        wp_trash_post($page);
+
+        // The target stays as it is, so a page trashed meanwhile does not block a capacity change.
+        $document = $this->shown($id);
+        $document['capacity'] = 42;
+        \WP_CLI::reset();
+        $this->command()->update([(string) $id], ['file' => $this->file($document)]);
+
+        self::assertContains('success: The event is saved (version 3).', $this->lines());
+        $event = $this->events->find($id);
+        self::assertNotNull($event);
+        self::assertSame(42, $event->capacity);
+        self::assertSame($page, $event->loginRedirectPageId);
+
+        // Clearing it with null is allowed too.
+        $document = $this->shown($id);
+        self::assertSame($page, $document['login_redirect_page_id']);
+        $document['capacity'] = 43;
+        $document['login_redirect_page_id'] = null;
+        \WP_CLI::reset();
+        $this->command()->update([(string) $id], ['file' => $this->file($document)]);
+
+        self::assertContains('success: The event is saved (version 4).', $this->lines());
+        self::assertNull($this->shown($id)['login_redirect_page_id']);
+    }
+
     public function testADryRunSavesNothing(): void
     {
         $id = $this->newId();

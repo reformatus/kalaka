@@ -64,6 +64,7 @@ final class EventRepository extends EntityRepository
             'transfer_reference_prefix' => $entity->transferReferencePrefix,
             'payment_due_days' => $entity->paymentDueDays,
             'account_mode' => $entity->accountMode->value,
+            'login_redirect_page_id' => $entity->loginRedirectPageId,
         ];
     }
 

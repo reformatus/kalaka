@@ -45,6 +45,9 @@ final class ParticipantBlocks
     /** The handle of `portal.css`, named by both blocks' `style`. */
     public const STYLE = 'kalaka-portal';
 
+    /** How many posts `statusPage()` reads at a time. */
+    private const PAGE_BATCH = 100;
+
     /**
      * The handle of the withdrawal's Modal script (R370, `Blocks/status/view.js`), which `Portal\Module` registers
      * and `enqueueDialog()` enqueues only where a withdraw button shows. No `block.json` names it.
@@ -109,6 +112,50 @@ final class ParticipantBlocks
         }
 
         return $home['scheme'] . '://' . $home['host'] . (isset($home['port']) ? ':' . $home['port'] : '') . $uri;
+    }
+
+    /**
+     * The published, publicly viewable page that holds the status block (`kalaka/status` or
+     * `[kalaka_status]`), as its permalink, for a login to land on; the lowest post ID when several do. A
+     * password-protected page is skipped: a login must not land behind a password prompt. Null when no such
+     * page exists (a theme's or a builder's template, or the block is not placed yet).
+     */
+    public static function statusPage(): ?string
+    {
+        // Every post whose content mentions Kaláka, in batches until one comes back short: none is missed.
+        for ($batch = 1;; $batch++) {
+            $posts = get_posts([
+                'post_type' => 'any',
+                'post_status' => 'publish',
+                's' => 'kalaka',
+                'search_columns' => ['post_content'],
+                'orderby' => 'ID',
+                'order' => 'ASC',
+                'posts_per_page' => self::PAGE_BATCH,
+                'paged' => $batch,
+                'no_found_rows' => true,
+            ]);
+            foreach ($posts as $post) {
+                if ($post->post_password !== '') {
+                    continue;
+                }
+                $content = $post->post_content;
+                $placed = has_block(self::STATUS_BLOCK, $content)
+                    || str_contains($content, '[' . self::STATUS_SHORTCODE);
+                if (!$placed || !is_post_publicly_viewable($post)) {
+                    continue;
+                }
+                $link = get_permalink($post);
+                if ($link !== '') {
+                    return $link;
+                }
+            }
+            if (count($posts) < self::PAGE_BATCH) {
+                break;
+            }
+        }
+
+        return null;
     }
 
     /**
