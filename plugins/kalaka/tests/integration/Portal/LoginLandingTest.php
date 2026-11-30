@@ -12,8 +12,9 @@ use Kalaka\Registrations\Api\SecretLinks;
 
 /**
  * registrations-and-identity.md, "Access": a login lands on the newest owned `registered` or `waitlisted`
- * registration's secret link on the status page; staff, an explicit return and a form's return keep their
- * landing, and an account with no such registration keeps WordPress's.
+ * registration's secret link on the status page; an account with none goes to the redirect target page of the
+ * one open event that has one; staff, an explicit return and a form's return keep their landing, and with no
+ * target or several the landing stays WordPress's.
  */
 final class LoginLandingTest extends PortalTestCase
 {
@@ -98,6 +99,80 @@ final class LoginLandingTest extends PortalTestCase
         self::assertSame($admin, $this->login($user));
     }
 
+    public function testAnAccountWithoutARegistrationGoesToTheOneOpenEventsPublishedTarget(): void
+    {
+        $user = $this->user();
+        $this->owned($user, '12A3', RegistrationStatus::Withdrawn, '2026-11-30 08:00:00');
+        $page = $this->publishedPage();
+        $this->openEvent($page);
+
+        self::assertSame(get_permalink($page), $this->login($user));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function unpublishedPageStatuses(): iterable
+    {
+        yield 'draft' => ['draft'];
+        yield 'trash' => ['trash'];
+    }
+
+    /** @dataProvider unpublishedPageStatuses */
+    public function testATargetOnAPageThatIsNoLongerPublishedKeepsTheLanding(string $status): void
+    {
+        $user = $this->user();
+        $page = $this->publishedPage();
+        $this->openEvent($page);
+        wp_update_post(['ID' => $page, 'post_status' => $status]);
+
+        self::assertSame(admin_url(), $this->login($user));
+    }
+
+    public function testTwoOpenEventsWithTargetsKeepTheLanding(): void
+    {
+        $user = $this->user();
+        $this->openEvent($this->publishedPage('Egy'));
+        $this->openEvent($this->publishedPage('Kettő'));
+
+        self::assertSame(admin_url(), $this->login($user));
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function closedEvents(): iterable
+    {
+        yield 'closed window' => [['registration_closes_at' => '2026-11-30 07:00:00.000000']];
+        yield 'archived' => [['state' => 'archived']];
+    }
+
+    /** @dataProvider closedEvents */
+    public function testATargetOnlyOnAClosedOrArchivedEventKeepsTheLanding(array $columns): void
+    {
+        $user = $this->user();
+        $this->openEvent($this->publishedPage(), $columns);
+
+        self::assertSame(admin_url(), $this->login($user));
+    }
+
+    public function testARegistrationWinsOverAnOpenEventsTarget(): void
+    {
+        $user = $this->user();
+        $registration = $this->owned($user, '12A3', RegistrationStatus::Registered, '2026-11-30 08:00:00');
+        $page = $this->statusPage();
+        $this->openEvent($this->publishedPage());
+
+        self::assertSame((new SecretLinks())->url($registration, $page), $this->login($user));
+    }
+
+    public function testTheEventTargetNeverBeatsAnExplicitReturnOrStaff(): void
+    {
+        $this->openEvent($this->publishedPage());
+        $explicit = home_url('/explicit/');
+        $_REQUEST = ['redirect_to' => $explicit];
+        self::assertSame($explicit, apply_filters('login_redirect', $explicit, '', get_userdata($this->user())));
+
+        unset($_REQUEST['redirect_to']);
+        self::assertSame(admin_url(), $this->login($this->fullAccessUser()));
+    }
+
     public function testWithoutAStatusPageTheLandingIsUnchanged(): void
     {
         $user = $this->user();
@@ -149,5 +224,39 @@ final class LoginLandingTest extends PortalTestCase
         }
 
         return $this->statusPage;
+    }
+
+    private function publishedPage(string $title = 'Nyitó oldal'): int
+    {
+        return self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_title' => $title,
+        ]);
+    }
+
+    /**
+     * A published event open for registration at the test clock (2026-11-30 08:00 UTC) with a login target;
+     * `$columns` override the defaults, such as the state or the closing point.
+     *
+     * @param array<string, mixed> $columns
+     */
+    private function openEvent(int $pageId, array $columns = []): int
+    {
+        global $wpdb;
+        $inserted = $wpdb->insert($wpdb->prefix . 'kalaka_events', $columns + [
+            'version' => 1,
+            'name' => 'Nyílt tábor',
+            'state' => 'published',
+            'currency' => 'HUF',
+            'capacity' => 100,
+            'points' => '[]',
+            'registration_opens_at' => '2026-11-01 00:00:00.000000',
+            'registration_closes_at' => '2026-12-31 00:00:00.000000',
+            'login_redirect_page_id' => $pageId,
+        ]);
+        self::assertNotFalse($inserted);
+
+        return (int) $wpdb->insert_id;
     }
 }

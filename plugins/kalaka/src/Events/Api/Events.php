@@ -62,7 +62,8 @@ final class Events
      * Replaces the editable record of an event (`kalaka/update-event`; the input is passed on as given). When
      * the input gives an account mode with accounts, the event's published registration forms are read first
      * and passed in, so the use case refuses a mode that would leave one without its account block; then the
-     * "registered" mail is read too, which must be on with the set-password link. After
+     * "registered" mail is read too, which must be on with the set-password link. A given login landing target
+     * is checked to be a published page here too, before the run, so the use case refuses anything else. After
      * the run the broken-form list is refreshed when the mode was given, as it reads the mode. With `preview: true`
      * the run checks everything and saves nothing, and the list is left as it is.
      *
@@ -79,9 +80,15 @@ final class Events
 
         $withAccounts = $mode !== null && $mode !== AccountMode::Off && is_int($input['id'] ?? null);
         $mailProblem = $lacking === [] && $withAccounts ? (new AccountMail())->problem($input['id']) : null;
+        $pageId = $input['login_redirect_page_id'] ?? null;
+        $pagePublished = is_int($pageId) && $pageId > 0 ? self::publishedPage($pageId) : null;
 
         ($this->runner ?? Runner::current())->run(
-            new UpdateEvent(formsWithoutAccountBlock: $lacking, accountMailProblem: $mailProblem),
+            new UpdateEvent(
+                formsWithoutAccountBlock: $lacking,
+                accountMailProblem: $mailProblem,
+                loginRedirectPagePublished: $pagePublished
+            ),
             $input,
             $actor
         );
@@ -89,5 +96,13 @@ final class Events
         if ($mode !== null && ($input['preview'] ?? false) !== true) {
             $forms->refreshBrokenList();
         }
+    }
+
+    /** Whether the ID is a published WordPress page: the only value the login landing's target may hold. */
+    private static function publishedPage(int $id): bool
+    {
+        $post = get_post($id);
+
+        return $post instanceof \WP_Post && $post->post_type === 'page' && $post->post_status === 'publish';
     }
 }

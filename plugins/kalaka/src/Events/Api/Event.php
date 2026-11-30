@@ -11,7 +11,7 @@ use Kalaka\Foundation\Api\Money\Currency;
  * A read of an event. The points are UTC instants. The payment settings are null until set: the
  * bank-transfer beneficiary and account number as entered (SB-1), the prefix of the transfer reference
  * (SB-2) and the payment-due N in days (money.md, "Core money scope"). The account mode (S15) is `Off` until
- * set.
+ * set. The login landing's target is the ID of a published page, null for none.
  */
 final readonly class Event
 {
@@ -34,6 +34,7 @@ final readonly class Event
         public ?string $transferReferencePrefix = null,
         public ?int $paymentDueDays = null,
         public AccountMode $accountMode = AccountMode::Off,
+        public ?int $loginRedirectPageId = null,
     ) {
     }
 

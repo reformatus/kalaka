@@ -44,6 +44,11 @@ Events is events, their states, timeline points, date types, capacity and the
 - The payment and account settings (`account_mode`, `payment_due_days`, the three
   transfer texts) are written only by `kalaka/update-event`, as optional keys; the
   readers take the texts as entered, so no shape beyond the column's length is checked.
+- `login_redirect_page_id` is the login landing's target (registrations-and-identity.md,
+  "Access"): the ID of a published WordPress page, null for none, never a URL. Only
+  `kalaka/update-event` writes it, as an optional key; `Api\Events::update()` reads the
+  page before the run, so the use case refuses anything but a published page as
+  `InvalidInput`.
 - A change of the account mode to one with accounts is refused while a published
   registration form of the event lacks the account block, or while the event's
   "registered" mail is off or its body lacks the set-password link

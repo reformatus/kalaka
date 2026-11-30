@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Kalaka\Portal\Api;
 
 use Kalaka\Admin\Api\Access;
+use Kalaka\Events\Api\Events;
 use Kalaka\Forms\Api\SignUp;
 use Kalaka\Foundation\Api\Entry\Boundary;
+use Kalaka\Foundation\Api\UseCase\Runner;
 use Kalaka\Portal\ParticipantBlocks;
 use Kalaka\Registrations\Api\Registrations;
 use Kalaka\Registrations\Api\SecretLinks;
@@ -14,8 +16,9 @@ use Kalaka\Registrations\Api\SecretLinks;
 /**
  * Where a successful login lands (registrations-and-identity.md, "Access"): a participant's newest
  * `registered` or `waitlisted` registration's secret link on the status page, so the link handler makes it the
- * active registration. Staff keep WordPress's landing, as does an explicit `redirect_to` or a form's return
- * marker (OP1); an account with no such registration keeps the landing it had.
+ * active registration. An account with none goes to the redirect target page of the one event open for
+ * registration that has one. Staff keep WordPress's landing, as does an explicit `redirect_to` or a form's
+ * return marker (OP1); with no target, or several, the landing it had stays.
  *
  * The login screen is WordPress's own, so core's `login_redirect` carries the answer there; WooCommerce's My
  * Account login form is a second screen and its own `woocommerce_login_redirect` carries it (the WooCommerce
@@ -59,7 +62,7 @@ final class LoginLanding
         return $this->landing($redirect, $user);
     }
 
-    /** The participant's landing: the newest owned registration's secret link on the status page, else unchanged. */
+    /** The participant's landing: their registration's secret link, else an event's target, else unchanged. */
     private function landing(mixed $redirect, mixed $user): mixed
     {
         if (!$user instanceof \WP_User || $user->ID < 1) {
@@ -71,7 +74,10 @@ final class LoginLanding
                 return $redirect;
             }
             $key = (new Registrations())->newestOwned($user->ID);
-            $page = $key === null ? null : ParticipantBlocks::statusPage();
+            if ($key === null) {
+                return $this->eventLanding() ?? $redirect;
+            }
+            $page = ParticipantBlocks::statusPage();
             $link = $page === null ? null : (new SecretLinks())->url($key, $page);
 
             return $link ?? $redirect;
@@ -81,6 +87,35 @@ final class LoginLanding
 
             return $redirect;
         }
+    }
+
+    /**
+     * The redirect target page of the one event that is open for registration and has a target; null when no
+     * event has one, when several do, or when the target is no longer a published page.
+     */
+    private function eventLanding(): ?string
+    {
+        $now = Runner::current()->clock()->now();
+        $pageId = null;
+        foreach ((new Events())->published() as $event) {
+            if ($event->loginRedirectPageId === null || !$event->registrationWindowContains($now)) {
+                continue;
+            }
+            if ($pageId !== null) {
+                return null;
+            }
+            $pageId = $event->loginRedirectPageId;
+        }
+        if ($pageId === null) {
+            return null;
+        }
+        $post = get_post($pageId);
+        if (!$post instanceof \WP_Post || $post->post_type !== 'page' || $post->post_status !== 'publish') {
+            return null;
+        }
+        $link = get_permalink($post);
+
+        return $link !== '' ? $link : null;
     }
 
     /**

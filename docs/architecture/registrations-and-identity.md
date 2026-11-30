@@ -255,7 +255,9 @@ and check-in barcode.
     logging in (outside a form's return) sends the account to its newest
     `registered` or `waitlisted` registration's secret link on the status page,
     which makes it active as any secret link does; staff and an explicit return
-    keep their landing.
+    keep their landing. An account with none goes to the redirect target page of
+    the one event open for registration that has one; with no such event, or
+    several, its landing stays.
   - It **expires** 24 hours after the link was followed; a new secret revokes
     every earlier cookie. The **„kijelentkezés”** block clears it and logs a
     logged-in account out.
