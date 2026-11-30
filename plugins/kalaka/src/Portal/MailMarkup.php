@@ -78,18 +78,17 @@ final class MailMarkup
         return $html . '</tbody></table>';
     }
 
-    /** The transfer details: the sentence of the page block and its four rows. */
+    /** The transfer details: the sentence of the page block and its rows. */
     public static function transfer(TransferDetails $transfer): string
     {
-        $rows = [
-            'Kedvezményezett' => $transfer->beneficiary,
-            'Számlaszám' => $transfer->accountNumber,
-            'Összeg' => MoneyText::of($transfer->amount),
-            'Közlemény' => $transfer->reference,
-        ];
-        $html = '<p style="margin:0 0 8px">Az átutaláshoz ezeket az adatokat add meg:</p>'
+        $rows = [['Kedvezményezett', $transfer->beneficiary], ['Számlaszám', $transfer->accountNumber]];
+        foreach (MoneyWords::transferAmounts($transfer) as [$label, $amount]) {
+            $rows[] = [$label, MoneyText::of($amount)];
+        }
+        $rows[] = ['Közlemény', $transfer->reference];
+        $html = '<p style="margin:0 0 8px">' . esc_html(MoneyWords::TRANSFER_INTRO) . '</p>'
             . '<table cellpadding="0" cellspacing="0" style="' . self::TABLE . '"><tbody>';
-        foreach ($rows as $label => $value) {
+        foreach ($rows as [$label, $value]) {
             $html .= '<tr><th scope="row" style="' . self::CELL . ';text-align:left;font-weight:normal">'
                 . esc_html($label) . '</th><td style="' . self::CELL . ';text-align:left">' . esc_html($value)
                 . '</td></tr>';

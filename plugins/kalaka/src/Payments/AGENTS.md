@@ -28,7 +28,7 @@ use cases that record what it reports
 - A provider is an outside point: core calls it only outside a transaction (`Api\CardPayments`), and a provider
   reports back only through `Api\OnlinePayments`, which runs a system use case under the registrations' locks, taken
   in key order before any line is written.
-- Starting a card payment writes nothing and re-checks what is payable now with the one rule of the transfer block
+- Starting a card payment writes nothing and re-checks what is payable now with the one rule of payable now
   (`Portal\Api\PayableNow`); its refusals are typed with their own codes, and their texts are the portal's.
   Every call to a provider (`latestOf()`, `accepts()`, `payUrl()`) is made in `Api\CardPayments`, outside the
   transaction, never in the use case; a start holds a named lock per registration from the read of the latest

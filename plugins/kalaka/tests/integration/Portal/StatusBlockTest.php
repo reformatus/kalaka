@@ -89,7 +89,7 @@ final class StatusBlockTest extends PortalTestCase
         self::assertStringContainsString('<td class="kalaka-date"><em>2026. 11. 29.</em></td>', $html);
 
         self::assertSame(
-            '<section class="kalaka-transfer"><p>Az átutaláshoz ezeket az adatokat add meg:</p>'
+            '<section class="kalaka-transfer"><p>Az átutaláshoz szükséges adatok:</p>'
             . '<table class="kalaka-transfer-details"><tbody>'
             . '<tr><th scope="row">Kedvezményezett</th><td>Példa Egyesület</td></tr>'
             . '<tr><th scope="row">Számlaszám</th><td>11111111-22222222-33333333</td></tr>'
