@@ -39,6 +39,10 @@ final class CardPaymentPortalTest extends PortalTestCase
     public function tear_down(): void
     {
         $GLOBALS['wp_rest_server'] = null;
+        $_POST = [];
+        $_REQUEST = [];
+        unset($GLOBALS['wp_rest_auth_cookie'], $_SERVER['HTTP_X_WP_NONCE']);
+        wp_set_current_user(0);
 
         parent::tear_down();
     }
@@ -142,6 +146,9 @@ final class CardPaymentPortalTest extends PortalTestCase
         $this->go_to(home_url('/'));
         $off = $this->statusBlock();
         self::assertStringContainsString('<form class="kalaka-pay-card" method="post" action="', $off);
+        // Both nonces: WordPress's own (`_wpnonce`, a `wp_rest` one) and the route's own field.
+        self::assertStringContainsString('name="_wpnonce"', $off);
+        self::assertStringContainsString('name="kalaka_card_nonce"', $off);
         self::assertStringNotContainsString('name="return_url"', $off);
 
         $page = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish']);
@@ -167,7 +174,7 @@ final class CardPaymentPortalTest extends PortalTestCase
             parse_str($body, $params);
         }
         // Every ordinary post carries the page's nonce, as the rendered form and a script do.
-        $params['_wpnonce'] = wp_create_nonce(CardPaymentRoute::NONCE_ACTION);
+        $params[CardPaymentRoute::NONCE_FIELD] = wp_create_nonce(CardPaymentRoute::NONCE_ACTION);
         $request->set_body_params($params);
 
         return rest_do_request($request);
@@ -217,7 +224,7 @@ final class CardPaymentPortalTest extends PortalTestCase
         $this->owing();
         $request = new \WP_REST_Request('POST', '/kalaka-portal/v1/card-payment');
         $request->set_header('Content-Type', $contentType);
-        $request->set_body_params($bad ? ['_wpnonce' => 'kalaka_wrong'] : []);
+        $request->set_body_params($bad ? [CardPaymentRoute::NONCE_FIELD => 'kalaka_wrong'] : []);
 
         $response = rest_do_request($request);
 
@@ -232,6 +239,61 @@ final class CardPaymentPortalTest extends PortalTestCase
                 (string) $response->get_headers()['Set-Cookie']
             );
         }
+    }
+
+    /**
+     * WordPress's cookie check (`rest_cookie_check_errors`, on `rest_authentication_errors`) runs before any route
+     * on a real request, and never under `rest_do_request()`. It reads `_wpnonce` as a `wp_rest` nonce, so the card
+     * nonce goes in the route's own field. A card nonce under `_wpnonce` is refused before any route runs (the live
+     * 403 of 2026-11-30).
+     */
+    public function testACardNonceUnderWpnonceIsRefusedByTheCookieCheck(): void
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'subscriber']));
+        $GLOBALS['wp_rest_auth_cookie'] = true;
+        // phpcs:disable WordPress.Security.NonceVerification -- a test of WordPress's own check
+        $_POST = ['_wpnonce' => wp_create_nonce(CardPaymentRoute::NONCE_ACTION)];
+        $_REQUEST = $_POST;
+
+        $result = rest_cookie_check_errors(null);
+        // phpcs:enable WordPress.Security.NonceVerification
+
+        self::assertInstanceOf(\WP_Error::class, $result);
+        self::assertSame('rest_cookie_invalid_nonce', $result->get_error_code());
+    }
+
+    /**
+     * Why the form also posts a `wp_rest` nonce as `_wpnonce`: with none at all the cookie check signs the request
+     * out, and the card nonce is bound to the signed-in person, so the field's rename alone would leave a signed-in
+     * person unable to pay. With both, the check keeps the person and the card nonce verifies after it.
+     */
+    public function testTheFormsTwoNoncesPassTheCookieCheckAndKeepThePersonForTheCardNonce(): void
+    {
+        $user = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user);
+        $GLOBALS['wp_rest_auth_cookie'] = true;
+        // The form as the status page renders it for this person: WordPress's nonce and the route's own.
+        $restNonce = wp_create_nonce('wp_rest');
+        $cardNonce = wp_create_nonce(CardPaymentRoute::NONCE_ACTION);
+        // phpcs:disable WordPress.Security.NonceVerification -- a test of WordPress's own check
+        $_POST = ['_wpnonce' => $restNonce, CardPaymentRoute::NONCE_FIELD => $cardNonce];
+        $_REQUEST = $_POST;
+        // phpcs:enable WordPress.Security.NonceVerification
+
+        self::assertTrue(rest_cookie_check_errors(null));
+        self::assertSame($user, get_current_user_id(), 'the cookie check keeps the person signed in');
+        self::assertNotFalse(wp_verify_nonce($cardNonce, CardPaymentRoute::NONCE_ACTION));
+
+        // Without the `wp_rest` nonce a card nonce of the same person fails: the check signs the person out first.
+        $cardNonce = wp_create_nonce(CardPaymentRoute::NONCE_ACTION);
+        // phpcs:disable WordPress.Security.NonceVerification -- a test of WordPress's own check
+        $_POST = [CardPaymentRoute::NONCE_FIELD => $cardNonce];
+        $_REQUEST = $_POST;
+        // phpcs:enable WordPress.Security.NonceVerification
+
+        self::assertTrue(rest_cookie_check_errors(null));
+        self::assertSame(0, get_current_user_id());
+        self::assertFalse(wp_verify_nonce($cardNonce, CardPaymentRoute::NONCE_ACTION));
     }
 
     public function testAJsonPostGivesTheUrl(): void
