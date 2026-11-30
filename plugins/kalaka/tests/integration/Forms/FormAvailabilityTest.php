@@ -253,8 +253,9 @@ final class FormAvailabilityTest extends FormsTestCase
     }
 
     /**
-     * Rule 1 (events-and-forms.md, "Conditions"): a choice field none of whose options is offered renders
-     * nothing, but still counts as shown, so a required one is missing at submit and in a page's re-fetch.
+     * events-and-forms.md, "Conditions": a choice field none of whose options is offered "renders nothing; it
+     * still counts as shown", so a required one is missing at submit and in a page's re-fetch; an optional one
+     * is no error.
      */
     public function testARequiredChoiceWithNoOfferedOptionIsMissingAtSubmitAndOnARefetch(): void
     {
@@ -273,11 +274,24 @@ final class FormAvailabilityTest extends FormsTestCase
         self::assertSame(['tier' => FormWalk::REQUIRED], $availability->errors);
     }
 
+    public function testAnOptionalChoiceWithNoOfferedOptionIsNoError(): void
+    {
+        $definition = $this->tierForm(required: false);
+
+        $validated = $this->forms->validate($definition, $this->slot());
+        self::assertArrayNotHasKey('tier', $validated->stored());
+
+        $availability = $this->forms->availability($definition, $this->slot(), $this->eventFacts(), 0);
+        self::assertTrue($availability->shows('tier'));
+        self::assertSame([], $availability->offeredOptions('tier'));
+        self::assertSame([], $availability->errors);
+    }
+
     /**
      * One page: the slot's fields, a track, and a tier every option of which is offered only for the PRO
      * track, which is unanswered.
      */
-    private function tierForm(): FormDefinition
+    private function tierForm(bool $required = true): FormDefinition
     {
         $page = '<!-- wp:kalaka/form-page -->'
             . $this->slotFields()
@@ -285,7 +299,7 @@ final class FormAvailabilityTest extends FormsTestCase
                 ['value' => 'pro', 'label' => 'PRO'],
                 ['value' => 'ifi', 'label' => 'Ifi'],
             ]])
-            . $this->field('choice', 'tier', ['required' => true, 'options' => [
+            . $this->field('choice', 'tier', ['required' => $required, 'options' => [
                 ['value' => 'pro_a', 'label' => 'PRO A', 'condition' => $this->when('track', 'equals', 'pro')],
                 ['value' => 'pro_b', 'label' => 'PRO B', 'condition' => $this->when('track', 'equals', 'pro')],
             ]])

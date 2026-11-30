@@ -283,8 +283,8 @@ final class FormBlockTest extends FormsTestCase
     }
 
     /**
-     * Rule 1 (events-and-forms.md, "Conditions"): a choice field none of whose options is offered renders
-     * nothing, but keeps its wrapper, hidden and marked, so a re-fetch can bring the options back into it.
+     * events-and-forms.md, "Conditions": a choice field none of whose options is offered "renders nothing", but
+     * keeps its wrapper, hidden and marked, so a re-fetch can bring the options back into it.
      */
     public function testAChoiceFieldWithNoOfferedOptionKeepsAHiddenWrapperAndComesBackWithOne(): void
     {

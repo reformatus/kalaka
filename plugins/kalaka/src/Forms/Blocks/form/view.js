@@ -235,6 +235,14 @@ function silent(wrapper) {
 	return noOptions(wrapper) && placed(wrapper);
 }
 
+/**
+ * What takes the focus of a no-options field, which has no control: its `fieldset`, named by its legend. Null
+ * for any other field.
+ */
+function noOptionsTarget(wrapper) {
+	return noOptions(wrapper) ? wrapper.querySelector('fieldset') : null;
+}
+
 /** Moves the focus to an element that is not focusable by itself, such as the message area. */
 function focusOn(element, options = {}) {
 	if (element === null || element === undefined) {
@@ -473,15 +481,12 @@ function apply(form, { availability, parts }) {
 		started.pages = availability.pages;
 		showButtons(form);
 	}
-	// A field that no longer shows loses its message, so a stale one never comes back with it; a choice field
-	// with no offered option goes back to the hidden wrapper the server rendered (`FormWalk`, rule 1).
+	// A field that no longer shows loses its message, so a stale one never comes back with it; clearing a
+	// no-options field's message also puts it back to the hidden wrapper the server rendered
+	// (events-and-forms.md, "Conditions": a choice field none of whose options is offered renders nothing).
 	for (const wrapper of form.querySelectorAll('[data-kalaka-field]')) {
 		if (!shows(wrapper)) {
 			clearFieldMessage(wrapper);
-			if (noOptions(wrapper)) {
-				wrapper.hidden = true;
-				wrapper.removeAttribute('tabindex');
-			}
 		}
 	}
 }
@@ -1154,7 +1159,10 @@ function messageIdOf(key) {
 	return `kalaka-field-${key}-error`;
 }
 
-/** Empties one field's error element and stops its controls being invalid or described by it. */
+/**
+ * Empties one field's error element and stops its controls being invalid or described by it. A no-options
+ * field that an error un-hid goes back to the hidden wrapper the server rendered, leaving nothing focusable.
+ */
 function clearFieldMessage(wrapper) {
 	const slot = slotOf(wrapper);
 	if (slot !== null) {
@@ -1171,6 +1179,12 @@ function clearFieldMessage(wrapper) {
 		} else {
 			control.removeAttribute('aria-describedby');
 		}
+	}
+	const target = noOptionsTarget(wrapper);
+	if (target !== null) {
+		wrapper.hidden = true;
+		target.removeAttribute('tabindex');
+		target.removeAttribute('aria-describedby');
 	}
 }
 
@@ -1212,10 +1226,11 @@ function writeFieldMessage(wrapper, key, message) {
  * controls invalid and described by it; a field that does not show gets nothing.
  *
  * A choice field none of whose options is offered renders nothing but counts as shown: when no visible field
- * and no account block has a message, it appears with its message and takes the focus, since it has no control.
+ * and no account block has a message, it appears with its message and takes the focus on its `fieldset`, which
+ * its legend names and its error element describes, since it has no control.
  *
- * @return {Element|null} The first control of the first field with a message, in document order, or the wrapper
- *     of a no-options field that took its place.
+ * @return {Element|null} The first control of the first field with a message, in document order, or the
+ *     `fieldset` of a no-options field that took its place.
  */
 function showFieldMessages(form, messages) {
 	let first = null;
@@ -1242,13 +1257,20 @@ function showFieldMessages(form, messages) {
 		return target;
 	}
 	// Nothing visible carried the message: the form stopped at a field that shows nothing. It appears with its
-	// message, so the person sees where; the next re-fetch hides it again (`apply`).
+	// message, so the person sees where; the next re-fetch hides it again (`apply`, `clearFieldMessage`).
 	let shown = null;
 	for (const [wrapper, key, message] of silentFields) {
 		wrapper.hidden = false;
-		wrapper.setAttribute('tabindex', '-1');
 		writeFieldMessage(wrapper, key, message);
-		shown ??= wrapper;
+		const fieldset = noOptionsTarget(wrapper);
+		if (fieldset !== null) {
+			fieldset.setAttribute('tabindex', '-1');
+			const slot = slotOf(wrapper);
+			if (slot !== null) {
+				fieldset.setAttribute('aria-describedby', slot.id);
+			}
+		}
+		shown ??= fieldset ?? wrapper;
 	}
 
 	return shown;
@@ -1624,13 +1646,17 @@ async function send(form) {
 	alertOf(form).textContent = result.message;
 	const fields = result.fields ?? {};
 	if (hasPages(started)) {
-		// Jump to the earliest page with an error.
-		const pages = Object.keys(fields)
+		// Jump to the earliest page with an error, following a field that shows; a no-options field that
+		// stands in for its own message counts only when no field shows (`showFieldMessages`).
+		const wrappers = Object.keys(fields)
 			.map((key) => wrapperOf(form, key))
-			.filter(
-				(wrapper) =>
-					wrapper !== null && (shows(wrapper) || silent(wrapper))
-			)
+			.filter((wrapper) => wrapper !== null);
+		const visible = wrappers.filter((wrapper) => shows(wrapper));
+		const pages = (
+			visible.length > 0
+				? visible
+				: wrappers.filter((wrapper) => silent(wrapper))
+		)
 			.map((wrapper) => pageOf(wrapper))
 			.filter((page) => page !== null);
 		if (pages.length > 0) {

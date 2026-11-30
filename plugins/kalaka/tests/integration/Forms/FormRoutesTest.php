@@ -243,8 +243,8 @@ final class FormRoutesTest extends FormsTestCase
     }
 
     /**
-     * Rule 1 (events-and-forms.md, "Conditions"): a choice field none of whose options is offered comes back
-     * from the re-fetch as its hidden, marked wrapper, and shows its options once one is offered.
+     * events-and-forms.md, "Conditions": a choice field none of whose options is offered "renders nothing";
+     * from the re-fetch it comes back as its hidden, marked wrapper, and shows its options once one is offered.
      */
     public function testAChoiceFieldPartWithNoOfferedOptionIsHiddenUntilOneIsOffered(): void
     {
