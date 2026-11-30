@@ -486,10 +486,14 @@ values and conditions, prefill and form links
   (the plain link stays the same-tab fallback), so the return page of the
   window never redirects to a second form. The page
   then reads its REST nonce from WordPress (`admin-ajax.php?action=rest-nonce`)
-  and re-fetches with the block re-rendered, never reloading and never
-  overwriting a typed answer; without a message it checks on focus or
-  visibility while it waits, and a send waits for that check. The page and
-  the re-fetch never refuse for the account; in `mandatory` mode the submit
+  and re-fetches with the block re-rendered, never overwriting a typed answer;
+  a page that opened as a guest holding a guest draft never re-fetches: its
+  waiting save goes out first, then it reloads once, so the claim the next load
+  runs asks the person when the account's own draft differs (S74), and a save
+  refused as from before a claim reloads the same way. Without a message it
+  checks on focus or visibility while it waits, and a send waits for that
+  check. The page and the re-fetch never refuse for the account; in
+  `mandatory` mode the submit
   does (`account_required`, the last of the form's refusals, so a form
   refused for another reason says that first), and the re-fetch gives the
   block's error for a page check while the block shows on that page. Every

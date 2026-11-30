@@ -228,7 +228,10 @@ the waitlist and reference codes
   merge, keep_link), or a guest's own draft (their choice on a handoff:
   merge, keep_link), raises its `claims` count, and nothing else does. An
   autosave carries the count its page opened with; a different count is a
-  `VersionConflict`, never a write. A link that changes none of the draft's
+  `VersionConflict`, never a write. A save as the account is refused the same
+  way while the request's `kalaka_draft` cookie still names an unclaimed guest
+  draft of the form: a claim waits for the person's choice, so the page that
+  sent the save was opened before it. A link that changes none of the draft's
   values is settled as keep_draft, with no choice.
 - A claim is settled once per claim token. The person's draft (or the guest's
   own, for a handoff) records the
