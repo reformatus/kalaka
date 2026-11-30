@@ -69,11 +69,18 @@ export function useStableKey(clientId, isSelected) {
 export const RequiredMarker = ({ required }) =>
 	required ? el('span', { className: 'kalaka-field__required', 'aria-hidden': 'true' }, '*') : null;
 
+/** The field's description under its title in the editor, as the front end shows it; nothing without one. */
+const DescriptionPreview = ({ attributes }) =>
+	typeof attributes.description === 'string' && attributes.description.trim() !== ''
+		? el('span', { className: 'kalaka-field__description' }, attributes.description)
+		: null;
+
 /**
- * The editable title (the `label` attribute), followed by the required marker, and the notice of a field
- * left without a key because the event's keys failed to load.
+ * The editable title (the `label` attribute), followed by the required marker, the field's description (the
+ * `description` attribute, inert here as on the front end; hidden where the block does not show one), and the
+ * notice of a field left without a key because the event's keys failed to load.
  */
-export const FieldTitle = ({ name, attributes, setAttributes, required, onBlur }) =>
+export const FieldTitle = ({ name, attributes, setAttributes, required, onBlur, showDescription = true }) =>
 	el(
 		'div',
 		{ onBlur },
@@ -86,18 +93,29 @@ export const FieldTitle = ({ name, attributes, setAttributes, required, onBlur }
 			disableLineBreaks: true,
 		}),
 		el(RequiredMarker, { required }),
+		showDescription ? el(DescriptionPreview, { attributes }) : null,
 		el(KeyNotice, { attributes })
 	);
 
 /**
- * The inspector of a field block: its settings (the toggles, and `settings` after them), the panels the block
- * adds (`children`), then the participant field and the key panel (`participant-ui.js`).
+ * The inspector of a field block: its settings (the toggles, the field's description unless `showDescription`
+ * is false, and `settings` after them), the panels the block adds (`children`), then the participant field and
+ * the key panel (`participant-ui.js`).
  */
-export const FieldInspector = ({ name, clientId, attributes, setAttributes, toggles, settings, children }) =>
+export const FieldInspector = ({
+	name,
+	clientId,
+	attributes,
+	setAttributes,
+	toggles,
+	settings,
+	children,
+	showDescription = true,
+}) =>
 	el(
 		InspectorControls,
 		null,
-		el(Toggles, { attributes, setAttributes, toggles, settings }),
+		el(Toggles, { attributes, setAttributes, toggles, settings, showDescription }),
 		children,
 		el(ParticipantPanel, { name, clientId, attributes, setAttributes }),
 		el(KeyPanel, { name, clientId, attributes, setAttributes })

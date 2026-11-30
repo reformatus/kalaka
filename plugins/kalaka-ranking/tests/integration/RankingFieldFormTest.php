@@ -281,6 +281,33 @@ final class RankingFieldFormTest extends FormsTestCase
         self::assertLessThan(strpos($html, 'modul_c'), strpos($html, 'modul_b'));
     }
 
+    /** The form's own description of the field (events-and-forms.md, "Fields"): under the legend, named by every toggle. */
+    public function testTheFieldsDescriptionSitsUnderTheLegendAndDescribesEveryToggle(): void
+    {
+        $html = $this->render([
+            'key' => 'modulok',
+            'label' => 'Modulok',
+            'description' => 'Sorrendbe tett modulok.',
+            'options' => self::OPTIONS,
+            'min' => 2,
+            'max' => 3,
+        ]);
+
+        self::assertStringContainsString(
+            '<span id="kalaka-field-modulok-description" class="kalaka-field__description">'
+                . 'Sorrendbe tett modulok.</span>',
+            $html
+        );
+        self::assertStringContainsString(
+            'aria-describedby="kalaka-field-modulok-description kalaka-field-modulok-counter'
+                . ' kalaka-field-modulok-minimum"',
+            $html
+        );
+        // Without one nothing changes.
+        $plain = $this->render(['key' => 'modulok', 'options' => self::OPTIONS, 'min' => 2, 'max' => 3]);
+        self::assertStringNotContainsString('description', $plain);
+    }
+
     public function testAnOptionalFieldShowsNoEmptyRowsAtLoadAndOneMeansEgy(): void
     {
         $optional = $this->render(['key' => 'modulok', 'options' => self::OPTIONS, 'min' => 2, 'max' => 3]);

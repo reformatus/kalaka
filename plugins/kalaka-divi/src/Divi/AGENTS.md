@@ -30,6 +30,11 @@ Divi is the Divi theme adapter for Divi 4 and Divi 5: one extension plugin,
   `.et_pb_contact_field`, so under Divi 5 the wrapper of a choice, a consent, a
   scale and a ranking does not carry that class (the role `choice_field`, named
   with no classes), and a rule of the plugin's gives it Divi 5's field spacing.
+- Divi's contact form has no help or description element of its own, so the
+  adapter names the roles of a field's description, an option's label text and
+  an option's description with no classes (in both majors, as it names no class
+  for a label): those elements keep their place in core's markup and take
+  Divi's field text look from the wrapper.
 - Divi's own form styles load through Divi's mechanism on pages whose content
   places a form or the status block, and are named above the fold too (after
   Divi's own list), so Divi prints them inline as critical CSS: its deferred

@@ -381,6 +381,24 @@ final class CongregationFieldTest extends FormsTestCase
         return $prefilled === null ? $render() : EngineFieldMarkup::withPrefill(['gyulekezet' => $prefilled], $render);
     }
 
+    /** The form's own description of the field (events-and-forms.md, "Fields"): under the title, named by the text field. */
+    public function testTheFieldsDescriptionSitsUnderTheTitleAndDescribesTheInput(): void
+    {
+        $html = $this->rendered(['description' => 'Keresd meg a gyülekezeted.']);
+
+        self::assertStringContainsString(
+            '<span id="kalaka-field-gyulekezet-description" class="kalaka-field__description">'
+                . 'Keresd meg a gyülekezeted.</span>',
+            $html
+        );
+        self::assertStringContainsString(
+            'aria-describedby="kalaka-field-gyulekezet-description"',
+            $html
+        );
+        // Without one nothing changes.
+        self::assertStringNotContainsString('description', $this->rendered());
+    }
+
     public function testItRendersAComboboxWithoutANameAndTheAnswerAsAHiddenInput(): void
     {
         $html = $this->rendered();

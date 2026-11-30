@@ -13,7 +13,8 @@
  * press that starts a drag can never untick. The checkbox's accessible name says what it does, and names
  * the option („… hozzáadása a sorrendhez” / „… eltávolítása a sorrendből”); `view.js` swaps it with the state.
  * The counter and the minimum's line (the first empty row; the empty rows are a third named list)
- * describe it (`aria-describedby`), so a „+” that does nothing at the maximum says why.
+ * describe it (`aria-describedby`), so a „+” that does nothing at the maximum says why; the field's
+ * description (`description`) sits under the legend and describes every toggle too.
  *
  * `view.js` moves an option between the two lists when it is ticked or unticked, and up or down the
  * ranked list by a drag (a mouse from anywhere on the row; a finger by the handle at once, or anywhere
@@ -42,9 +43,14 @@ $kalakaRanked = array_values(array_filter(
     is_array($kalakaPrefilled) ? $kalakaPrefilled : [],
     static fn (mixed $value): bool => is_string($value) && isset($kalakaLabels[$value])
 ));
-// The counter and the minimum's line describe every toggle, so a focused „+” says why it does nothing.
+// The counter and the minimum's line describe every toggle, so a focused „+” says why it does nothing; the
+// field's description describes them too, when the form gives one.
 $kalakaCounterId = FieldMarkup::controlId($kalakaKey) . '-counter';
 $kalakaMinimumId = FieldMarkup::controlId($kalakaKey) . '-minimum';
+$kalakaDescribed = array_merge(
+    FieldMarkup::hasDescription($attributes) ? [FieldMarkup::descriptionId($kalakaKey)] : [],
+    [$kalakaCounterId, $kalakaMinimumId]
+);
 $kalakaIcon = static fn (string $path): string
     => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"'
         . ' focusable="false" fill="none" stroke="currentColor" stroke-width="1.5"><path d="' . esc_attr($path)
@@ -57,8 +63,7 @@ $kalakaItem = static function (
 ) use (
     $kalakaKey,
     $kalakaIcon,
-    $kalakaCounterId,
-    $kalakaMinimumId
+    $kalakaDescribed
 ): string {
     $hidden = $ranked ? '' : ' hidden';
 
@@ -80,7 +85,7 @@ $kalakaItem = static function (
         . '<input type="checkbox" name="' . esc_attr($kalakaKey) . '[]" value="' . esc_attr($value) . '"'
         . ' data-kalaka-toggle aria-label="'
         . esc_attr(sprintf($ranked ? RankingFieldType::REMOVE_NAME : RankingFieldType::ADD_NAME, $label)) . '"'
-        . ' aria-describedby="' . esc_attr($kalakaCounterId . ' ' . $kalakaMinimumId) . '"'
+        . ' aria-describedby="' . esc_attr(implode(' ', $kalakaDescribed)) . '"'
         . ' autocomplete="off"' . FieldMarkup::classAttribute(ElementRole::ChoiceControl)
         . ($ranked ? ' checked' : '')
         . '>'
@@ -119,6 +124,7 @@ for ($kalakaRow = 0; $kalakaRow < $kalakaEmpty; $kalakaRow++) {
             echo FieldMarkup::title(FieldMarkup::text($attributes, 'label')),
                 FieldMarkup::requiredMarker($kalakaRequired);
         ?></legend>
+        <?php echo FieldMarkup::description($kalakaKey, $attributes); ?>
         <ol data-kalaka-ranked role="list" aria-label="<?php echo esc_attr(RankingFieldType::RANKED_NAME); ?>"><?php
             echo $kalakaRankedItems; ?></ol>
         <ol data-kalaka-empty role="list" aria-label="<?php echo esc_attr(RankingFieldType::EMPTY_NAME); ?>"

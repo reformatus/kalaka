@@ -3,14 +3,17 @@ import { Button, Flex, FlexBlock, PanelBody, TextControl } from '@wordpress/comp
 import { createElement as el, useEffect, useRef, useState } from '@wordpress/element';
 import { useFieldCanvas } from '../form/participant-ui';
 import { FieldInspector, FieldTitle, preview, REQUIRED, useStableKey } from '../form/field';
+import { OptionDescription } from './option-description';
 
 /**
- * The options editor: a list of labels with add, remove and reorder. An option's value is set once from
- * its label (when the label first loses focus, or the block is deselected) and never changes after;
- * it is shown only in the key panel. Adding an option, by the button or Enter in a label, moves the focus
- * to the new label.
+ * The options editor: a list of labels with a description each, add, remove and reorder. An option's value is
+ * set once from its label (when the label first loses focus, or the block is deselected) and never changes
+ * after; it is shown only in the key panel. Adding an option, by the button or Enter in a label, moves the
+ * focus to the new label. The description is the form's own text under the option's label; the placeholder is
+ * proposed text, not yet approved by the owner. A block whose options render no description (the ranking's own
+ * options) hides the input with `showDescription: false`.
  */
-export function Options({ options, setAttributes, commit }) {
+export function Options({ options, setAttributes, commit, showDescription = true }) {
 	const inputs = useRef([]);
 	const [focus, setFocus] = useState(null);
 	useEffect(() => {
@@ -62,7 +65,10 @@ export function Options({ options, setAttributes, commit }) {
 						},
 						__next40pxDefaultSize: true,
 						__nextHasNoMarginBottom: true,
-					})
+					}),
+					showDescription
+						? el(OptionDescription, { options, index, name, setAttributes })
+						: null
 				),
 				el(Button, {
 					icon: 'arrow-up-alt2',
@@ -113,8 +119,13 @@ export default function Edit({ name, attributes, setAttributes, clientId, isSele
 			el(Options, { options, setAttributes, commit })
 		),
 		el(FieldTitle, { name, attributes, setAttributes, required: attributes.required === true, onBlur: commit }),
-		options.map((option, index) =>
-			el(
+		options.map((option, index) => {
+			// An option without a label yet shows its place as control text (never on the front end).
+			const text =
+				(option?.label ?? '') !== ''
+					? option.label
+					: el('span', { className: 'kalaka-editor-control' }, `${index + 1}. lehetőség`);
+			return el(
 				'div',
 				{ key: index },
 				el(
@@ -122,12 +133,12 @@ export default function Edit({ name, attributes, setAttributes, clientId, isSele
 					null,
 					preview('input', { type }),
 					' ',
-					(option?.label ?? '') !== ''
-						? option.label
-						: // An option without a label yet: a placeholder, as control text (never on the front end).
-							el('span', { className: 'kalaka-editor-control' }, `${index + 1}. lehetőség`)
+					el('span', { className: 'kalaka-field__option-label' }, text),
+					typeof option?.description === 'string' && option.description.trim() !== ''
+						? el('span', { className: 'kalaka-field__option-description' }, option.description)
+						: null
 				)
-			)
-		)
+			);
+		})
 	);
 }

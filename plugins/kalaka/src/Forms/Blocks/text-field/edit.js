@@ -11,12 +11,14 @@ export default function Edit({ name, attributes, setAttributes, clientId, isSele
 	const canvas = useFieldCanvas(name, clientId, attributes);
 	const required = attributes.required === true;
 	const toggles = [REQUIRED, ['multiline', 'Többsoros'], HIDDEN];
+	// A hidden field renders no description either, so its panel offers none.
+	const showDescription = attributes.hidden !== true;
 	return el(
 		'div',
 		useBlockProps(canvas.props),
 		canvas.marker,
-		el(FieldInspector, { name, clientId, attributes, setAttributes, toggles }),
-		el(FieldTitle, { name, attributes, setAttributes, required, onBlur: commit }),
+		el(FieldInspector, { name, clientId, attributes, setAttributes, toggles, showDescription }),
+		el(FieldTitle, { name, attributes, setAttributes, required, onBlur: commit, showDescription }),
 		attributes.multiline === true ? preview('textarea') : preview('input', { type: 'text' })
 	);
 }

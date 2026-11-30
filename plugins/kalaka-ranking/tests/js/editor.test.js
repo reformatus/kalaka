@@ -163,6 +163,8 @@ describe('the ranking’s editor uses core’s field-editor pieces', () => {
 		// Core's options editor, the choice's own, edits them: no copy of it here.
 		expect(under.type).toBe(pieces.Options);
 		expect(under.props).toMatchObject({ options: [{ label: 'Modul A', value: 'modul_a' }], commit });
+		// A ranking's own options render no description, so its editor offers none.
+		expect(under.props.showDescription).toBe(false);
 		expect(under.props.sets).toBeUndefined();
 	});
 

@@ -86,6 +86,22 @@ final class DiviThemeAdapterTest extends WP_UnitTestCase
         self::assertSame($divi4->pageBodyOff(), $divi5->pageBodyOff());
     }
 
+    /** Divi has no help or description element: the description roles are named with no classes, both majors. */
+    public function testTheDescriptionRolesAreNamedWithNoClassesUnderBothMajors(): void
+    {
+        $input = new ThemeAdapterInput('Divi', 'Divi');
+        $roles = [ElementRole::FieldDescription, ElementRole::OptionLabelText, ElementRole::OptionDescription];
+
+        foreach (['4.27.9', '5.19.1'] as $version) {
+            $adaptation = self::divi($version)->adapt($input);
+            self::assertNotNull($adaptation);
+            foreach ($roles as $role) {
+                self::assertTrue($adaptation->names($role), $version . ' ' . $role->value);
+                self::assertSame([], $adaptation->classes($role), $version . ' ' . $role->value);
+            }
+        }
+    }
+
     public function testTheVersionIsTheInstalledThemesByDefault(): void
     {
         $adapter = new DiviThemeAdapter();
