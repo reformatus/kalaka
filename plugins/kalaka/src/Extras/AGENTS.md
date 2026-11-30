@@ -77,10 +77,9 @@ plugin. It holds two fee components at the extras stage and is core money
   `extras:<key>` (the materializer keeps one line source per item and payer,
   `FeeTargets::ofItems()`); a charge key holds at most 40 characters, the
   most an item key takes. Removing a charge, or a registration
-  that no longer owes it, reverses that charge's line alone. The line's name
-  is the charge's label, which the component gives the line
-  (`Pricing\Api\NamedFeeComponent`, read from its source key by whoever shows
-  the line); a removed charge's lines carry no name at all.
+  that no longer owes it, reverses that charge's line alone. The component names
+  the line with the charge's label (`Pricing\Api\NamedFeeComponent`), found by
+  its source key; a removed charge's lines carry no name at all. [UNAPPROVED R485]
 - The donation is the value of the event's number field with the fixed key
   `adomany`, set by Kaláka: one per event, as its own `donation` line, charged
   exactly as stored (no whole-number rule; the form field's settings decide

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Kalaka\Tests\Integration\Extras;
 
+use Kalaka\Extras\Donation\DonationComponent;
 use Kalaka\Foundation\Api\Audit\Subject;
+use Kalaka\Foundation\ObjectCache;
 use Kalaka\Pricing\Api\LineName;
 use Kalaka\Pricing\Api\LineNames;
 use Kalaka\Pricing\Api\Materializer;
@@ -96,5 +98,26 @@ final class DonationTest extends ExtrasTestCase
         );
         $unnamed = (new LineNames())->of($anna, [new Subject(Materializer::SOURCE, null, 'donation')]);
         self::assertSame(LineName::FEE, $unnamed['donation']->type);
+    }
+
+    /**
+     * A retired donation field still names its line: a stored, charged donation keeps its name after the field
+     * retires (the name is read from the field's own title, retired or not).
+     */
+    public function testARetiredDonationFieldStillNamesTheLine(): void
+    {
+        global $wpdb;
+        $this->applyCharges([]);
+        $anna = $this->registerWith('00A0', ['adomany' => '5000']);
+        $wpdb->update(
+            $wpdb->prefix . 'kalaka_participant_fields',
+            ['retired_at' => '2026-11-01 08:00:00.000000'],
+            ['event_id' => $this->event, 'field_key' => DonationComponent::KEY]
+        );
+        ObjectCache::clear();
+
+        $names = (new LineNames())->of($anna, [new Subject(Materializer::SOURCE, null, 'donation')]);
+
+        self::assertSame([LineName::COMPONENT, 'Adomány'], [$names['donation']->type, $names['donation']->label]);
     }
 }

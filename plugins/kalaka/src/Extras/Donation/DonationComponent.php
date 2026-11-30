@@ -75,7 +75,8 @@ final class DonationComponent implements FeeComponent, NamedFeeComponent
     /**
      * The one undivided `donation` line, named with the event's donation participant field's title (`FIELD_TITLE`
      * once the extras' save has declared it, and an organizer's own text after a form field was adopted): nothing
-     * without the field, or with an empty title, so the line then reads as `fee` like any unnamed one.
+     * without the field, or with an empty title, so the line then reads as `fee` like any unnamed one. A retired
+     * field names it too, so a stored donation keeps its name. [UNAPPROVED N1756]
      *
      * @param list<?string> $items
      * @return array<string, LineName>
@@ -90,10 +91,13 @@ final class DonationComponent implements FeeComponent, NamedFeeComponent
         return $title === null ? [] : ['' => new LineName(LineName::COMPONENT, $title)];
     }
 
-    /** The donation participant field's title, or null when the event has no such field or its title is empty. */
+    /**
+     * The donation participant field's title, or null when the event has no such field or its title is empty.
+     * Retired fields count: the line of a stored donation keeps its name after its field retires.
+     */
     private function fieldTitle(int $eventId): ?string
     {
-        foreach ($this->fields->of($eventId) as $field) {
+        foreach ($this->fields->of($eventId, true) as $field) {
             if ($field->key !== self::KEY) {
                 continue;
             }

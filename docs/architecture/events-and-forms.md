@@ -242,10 +242,11 @@ built yet.
   The contact email and display name never sit on a conditional page.
 - **Answers survive a reload,** in the person's draft or guest draft
   ([Submissions and values](registrations-and-identity.md#submissions-and-values)).
-- **A price preview block** (`kalaka/price-preview`) shows, per payer, each line and
-  the total the payer would owe if the form were submitted now, from the
-  current answers, and renders nothing until a tier is chosen; it is re-fetched
-  with the form; one per page, registration forms only. Forms may hold
+- **A price preview block** (`kalaka/price-preview`) shows, per payer, each non-zero line
+  and the total the payer would owe if the form were submitted now, from the
+  current answers — the participant's group always, the congregation's only when
+  it has a line — and renders nothing until a tier is chosen. [UNAPPROVED R480]
+  It is re-fetched with the form; one per page, registration forms only. Forms may hold
   `core/columns` and `core/column` as they hold `core/group`.
 - **After a successful submit** the form is replaced by its **after-submit
   section** (the thank-you message), one top-level block of the form with no

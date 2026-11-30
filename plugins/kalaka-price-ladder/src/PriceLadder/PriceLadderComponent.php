@@ -88,9 +88,10 @@ final class PriceLadderComponent implements ProvidesBase, ConfigurableFeeCompone
 
     /**
      * The tier-stage line is named by the tier the registration currently has in `price_tier` (money.md,
-     * "Ledger": a charge line stores no name; the table asks the component). No answer, or one whose tier is no
-     * longer in the ladder, names nothing, so the line keeps its unnamed words („Részvételi díj” on the status
-     * page, „Díj” in the admin).
+     * "Ledger": a charge line stores no name; the table asks the component). The name comes from the current
+     * answer, never from the line, so a changed tier choice relabels the earlier tier lines too. No answer, or one
+     * whose tier is no longer in the ladder, names nothing, so the line keeps its unnamed words („Részvételi díj”
+     * on the status page, „Díj” in the admin). [UNAPPROVED N1762]
      *
      * @param list<?string> $items
      * @return array<array-key, LineName>

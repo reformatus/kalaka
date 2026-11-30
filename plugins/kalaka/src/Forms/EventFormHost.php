@@ -800,6 +800,7 @@ final class EventFormHost implements FormHost
                 // A draft nobody has chosen a tier for yet owes nothing to show (owner 2026-11-30): the empty
                 // element, not the failure text. The reason is the price ladder's (`TierSelection::select()` of
                 // the `kalaka-price-ladder` extension, which core never names); it is not a failure worth a log.
+                // [UNAPPROVED N1761]
                 return PricePreviewMarkup::empty();
             }
 

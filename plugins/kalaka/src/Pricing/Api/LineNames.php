@@ -16,9 +16,10 @@ use Kalaka\Registrations\Api\RegistrationKey;
  * other line reads as the fixed price, `fee`, „Díj”. Each name also carries its component's stage. A plain read,
  * so there is one rule and one entry point: a component whose `lineNames()` throws is contained like any
  * contribution outside a transaction (modules-and-extensions.md, "Failure isolation"): logged, and its lines read
- * as `fee`. Both callers (the admin's detail read and the participant's money table) are reads; a use case that
- * ever asks for names would be inside a transaction and would need its own entry point that lets the throw
- * roll the run back.
+ * as `fee`. Its three readers — the admin's detail read, the participant's money table and the registration
+ * form's price preview (a draft's read, over the placeholder registration) — are all reads; a use case that ever
+ * asks for names would be inside a transaction and would need its own entry point that lets the throw roll the
+ * run back.
  */
 final class LineNames
 {

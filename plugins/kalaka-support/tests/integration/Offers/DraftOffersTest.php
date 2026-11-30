@@ -105,6 +105,8 @@ final class DraftOffersTest extends OffersTestCase
         self::assertSame('-2000.00000000', $draft->byComponent['support:szabad']['participant']->amount());
         // Without granting it the participant would owe 28 000: the answer moves that amount.
         self::assertSame(['participant'], $draft->dependsOnAnswer);
+        // And the line it moves is the itemised source the preview notes, alone.
+        self::assertSame(['support:keret'], $draft->linesDependOnAnswer);
     }
 
     public function testAPendingOfferIsCappedLikeAnApprovedOne(): void
@@ -156,6 +158,7 @@ final class DraftOffersTest extends OffersTestCase
         $draft = $this->draft(['keret' => '1'], $pools);
         self::assertSame('30000.00000000', $draft->targets()['participant']->amount());
         self::assertSame([], $draft->dependsOnAnswer);
+        self::assertSame([], $draft->linesDependOnAnswer);
     }
 
     public function testARealRegistrationWithThePlaceholderCodeLeavesTheDraftUnchanged(): void
@@ -181,5 +184,6 @@ final class DraftOffersTest extends OffersTestCase
         $after = $this->draft($stored, $pools);
         self::assertEquals($before->targets(), $after->targets());
         self::assertSame($before->dependsOnAnswer, $after->dependsOnAnswer);
+        self::assertSame($before->linesDependOnAnswer, $after->linesDependOnAnswer);
     }
 }

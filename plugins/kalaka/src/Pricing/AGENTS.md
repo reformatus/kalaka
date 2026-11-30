@@ -67,8 +67,8 @@ retention and the materializer
   nothing, takes no lock, calls no materializer and reads no ledger line. Each component sees
   `FeeComponentInput::$draft`: the manual fees owe none and no component reads a held seat; a selected offer
   that awaits its request is composed as granted (`FeeComponentInput::$assumeGranted`), and a second
-  composition without it decides which payers' amounts and which lines depend on the answer
-  (`ComposedFee::$dependsOnAnswer`, `::$linesDependOnAnswer`), so the preview notes exactly those. A limited
+  composition without it decides which lines depend on the answer (`ComposedFee::$linesDependOnAnswer`, with each
+  payer's moved target in `::$dependsOnAnswer`), so the preview notes exactly those lines. [UNAPPROVED R484] A limited
   offer reads the form's `seats_left` value, 0 while the event is full.
 - A component that cannot say what is owed and a person can act on why
   throws `Api\FeeRefusal` with a text for staff and, when its form can reach the case, one for the registrant (none:

@@ -20,13 +20,16 @@ use Kalaka\Pricing\Api\Materializer;
  * The markup of the price preview block (S75, events-and-forms.md "Forms implementation"): what the draft
  * composition says one payer would owe, each line and the total, from the answers as they stand, or, when a
  * component refused or failed, one fixed text instead of amounts; while no tier is chosen yet it is nothing at
- * all but the empty hidden element the script swaps on a re-fetch. One `section` per payer (the participant first,
- * then the congregation when it has a line), headed with the payer kind's own label at the heading level below the
- * page's title, holding a `dl` of the payer's non-zero lines in composition order under the same name the admin's
- * „Tételek” and the participant's money table give them, then its total. A line a selected request nobody
- * answered yet moves carries the note in its label; there
- * is no separate line for such a request. Minimal semantic markup with the theme adapter's roles; the block's own
- * wrapper carries `data-kalaka-preview`, which the form's script replaces on a re-fetch.
+ * all but the empty hidden element the script swaps on a re-fetch. One `section` per payer, headed with the payer
+ * kind's own label at the heading level below the page's title, holding a `dl` of the payer's non-zero lines in
+ * composition order under the same name the admin's „Tételek” and the participant's money table give them, then
+ * its total. The participant's section always shows — a participant who owes nothing reads a 0 Ft total — and the
+ * congregation's only when it has a line. A line a selected request nobody answered yet moves carries the note in
+ * its label; there is no separate line for such a request. Minimal semantic markup with the theme adapter's roles:
+ * the `kalaka-money` wrapper carrying `data-kalaka-preview`, a `section.kalaka-money-payer--<payer>` with its
+ * `h3.kalaka-money-payer-heading` and `dl`, a `div.kalaka-money-line` per line (`--pending` for the one an answer
+ * moves) and a `div.kalaka-money-total`; the form's script replaces the wrapper on a re-fetch.
+ * [UNAPPROVED N1760]
  */
 final class PricePreviewMarkup
 {
@@ -37,9 +40,15 @@ final class PricePreviewMarkup
     /**
      * The base price's word, which the composition carries no name for and the money tables keep for it
      * (`Portal\LineLabels`'s base row; not imported here, Forms names no portal word of its own): the preview
-     * shows it only for a tier-stage line whose chosen tier it cannot read.
+     * shows it for core's fixed price, and for a tier-stage line whose chosen tier it cannot read.
      */
     private const BASE_LINE_LABEL = 'Részvételi díj';
+
+    /**
+     * Core's fixed price component ID (`Pricing\FixedPrice::ID`; Forms reaches Pricing Api only, so the string
+     * stands here): its line always reads the base price's own word, never a tier's, and no component names it.
+     */
+    private const FIXED_PRICE = 'fixed_price';
 
     /**
      * The field the price ladder declares its chosen tier in (`PriceLadderComponent::FIELD`, the slot requirement
@@ -55,13 +64,23 @@ final class PricePreviewMarkup
     /** The congregation payer kind the share extension declares (core keeps no payer-kind constant). */
     private const CONGREGATION = 'congregation';
 
+    /** The payers whose groups the preview renders, in the order it renders them. */
+    private const PAYERS = [Payer::PARTICIPANT, self::CONGREGATION];
+
     /** What the payer would owe now, line by line, with the note on each line an unanswered request moves. */
     public static function html(ComposedFee $fee): string
     {
-        $labels = self::labelsOf($fee);
         $targets = $fee->targets();
-        $groups = self::group($fee, $labels, Payer::PARTICIPANT, self::PARTICIPANT_TOTAL_LABEL, $targets);
-        $groups .= self::group($fee, $labels, self::CONGREGATION, self::CONGREGATION_TOTAL_LABEL, $targets);
+        $labels = self::labelsOf($fee, self::shownSources($fee));
+        $groups = self::group($fee, $labels, Payer::PARTICIPANT, self::PARTICIPANT_TOTAL_LABEL, $targets, true);
+        $groups .= self::group(
+            $fee,
+            $labels,
+            self::CONGREGATION,
+            self::CONGREGATION_TOTAL_LABEL,
+            $targets,
+            false
+        );
 
         return self::wrapper($groups);
     }
@@ -85,22 +104,26 @@ final class PricePreviewMarkup
 
     /**
      * One payer's group: a `section` whose heading names the payer kind, holding a `dl` of the payer's lines in
-     * composition order, then its total. Nothing at all for a payer no line gives, and nothing for a line whose
-     * amount the payer does not owe. The heading is the payer kind's own label (`PayerKinds::label()`, the one the
-     * money tables carry), the payer's ID for a kind that declares none here; it sits one level below the page's
-     * title (`Engine\PageMarkup` renders that as `h2`).
+     * composition order, then its total. A line whose amount the payer does not owe is left out, and the
+     * participant's group is shown even when no line is left (its total reads 0 Ft), the congregation's only when
+     * a line gives it. [UNAPPROVED N1759] The heading is the payer kind's own label (`PayerKinds::label()`, the
+     * one the money tables carry), the payer's ID for a kind that declares none here; it sits one level below the
+     * page's title (`Engine\PageMarkup` renders that as `h2`).
      *
      * @param array<string, string> $labels source key → its line's name
      * @param array<string, Money> $targets by payer-kind ID
+     * @param bool $always whether the group shows with no line of its own (the participant's)
      */
     private static function group(
         ComposedFee $fee,
         array $labels,
         string $payer,
         string $totalLabel,
-        array $targets
+        array $targets,
+        bool $always
     ): string {
         $lines = '';
+        // The composition's own order, which is the ledger's. [UNAPPROVED N1758]
         foreach ($fee->byComponent as $source => $owed) {
             $amount = $owed[$payer] ?? null;
             if ($amount === null || (!$amount->isPositive() && !$amount->isNegative())) {
@@ -112,7 +135,7 @@ final class PricePreviewMarkup
                 . '<dt>' . $name . ($pending ? ' ' . self::ANSWER_NOTE : '') . '</dt>'
                 . '<dd>' . esc_html(MoneyText::of($amount)) . '</dd></div>';
         }
-        if ($lines === '') {
+        if ($lines === '' && !$always) {
             return '';
         }
         $total = $targets[$payer] ?? Money::zero($fee->currency);
@@ -127,31 +150,58 @@ final class PricePreviewMarkup
     }
 
     /**
-     * Each source's line name: a line of the tier stage reads the tier the answers chose (its label, from the
-     * `price_tier` answer's text: the applied tier's computed value does not come back out of the composition),
-     * else the base price's own word; every other line reads the name its component gives it, through the one
-     * reader the admin and the participant's money table use (`LineNames`): a line of a component that names
-     * nothing, or of one that is not registered now, reads „Díj”.
+     * The sources a group shows: those owing a non-zero amount for a payer the preview renders (a component with
+     * no line is in the composition with no payer at all).
      *
-     * @return array<string, string> source key → its line's name
+     * @return list<string> in composition order
      */
-    private static function labelsOf(ComposedFee $fee): array
+    private static function shownSources(ComposedFee $fee): array
     {
         $sources = [];
-        foreach (array_keys($fee->byComponent) as $source) {
-            $source = (string) $source;
-            if (self::stageOf($fee, $source) !== FeeStage::Tier) {
-                $sources[] = new Subject(Materializer::SOURCE, null, $source);
+        foreach ($fee->byComponent as $source => $owed) {
+            foreach (self::PAYERS as $payer) {
+                $amount = $owed[$payer] ?? null;
+                if ($amount !== null && ($amount->isPositive() || $amount->isNegative())) {
+                    $sources[] = (string) $source;
+                    break;
+                }
             }
         }
-        $names = $sources === [] ? [] : (new LineNames())->of($fee->facts->registration, $sources);
+
+        return $sources;
+    }
+
+    /**
+     * The name of each line the groups show: core's fixed price always reads its own word, and every other line of
+     * the tier stage reads the tier the answers chose (its label, from the `price_tier` answer's text: the applied
+     * tier's computed value does not come back out of the composition), else the base price's word too; every
+     * other line reads the name its component gives it, through the one reader the admin and the participant's
+     * money table use (`LineNames`): a line of a component that names nothing, or of one that is not registered
+     * now, reads „Díj”. Only the sources a group shows are asked, so no name is asked for a source that owes
+     * nothing (a draft's manual fees, say).
+     *
+     * @param list<string> $sources the sources a group shows, in composition order
+     * @return array<string, string> source key → its line's name
+     */
+    private static function labelsOf(ComposedFee $fee, array $sources): array
+    {
+        $asked = [];
+        foreach ($sources as $source) {
+            if ($source !== self::FIXED_PRICE && self::stageOf($fee, $source) !== FeeStage::Tier) {
+                $asked[] = new Subject(Materializer::SOURCE, null, $source);
+            }
+        }
+        $names = $asked === [] ? [] : (new LineNames())->of($fee->facts->registration, $asked);
 
         $labels = [];
-        foreach (array_keys($fee->byComponent) as $source) {
-            $source = (string) $source;
-            $labels[$source] = self::stageOf($fee, $source) === FeeStage::Tier
-                ? self::tierLabel($fee)
-                : $names[$source]->label;
+        foreach ($sources as $source) {
+            if ($source === self::FIXED_PRICE) {
+                $labels[$source] = self::BASE_LINE_LABEL;
+            } elseif (self::stageOf($fee, $source) === FeeStage::Tier) {
+                $labels[$source] = self::tierLabel($fee);
+            } else {
+                $labels[$source] = $names[$source]->label;
+            }
         }
 
         return $labels;

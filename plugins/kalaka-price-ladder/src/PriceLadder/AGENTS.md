@@ -60,7 +60,8 @@ answers (the share extension, S29), never by a tier.
   `Registrations\Api\Registrations::values()`; a registration with no answer, or
   with a tier no longer in the ladder, names nothing, so the money table shows
   „Részvételi díj” as for the fixed price. A line stores no name: a renamed tier
-  renames every existing row.
+  renames every existing row, and a changed tier choice relabels the earlier tier
+  lines too. [UNAPPROVED R487]
 - An event with tiers has its base from the ladder (`ProvidesBase`), so core's
   fixed price is never charged for it; a tier that owes nothing owes nothing
   for the base.

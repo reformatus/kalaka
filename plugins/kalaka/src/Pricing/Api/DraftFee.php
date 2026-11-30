@@ -24,8 +24,8 @@ use Kalaka\Registrations\Api\RegistrationStatus;
  * which read 0 while the event is full.
  *
  * A selected request nobody answered yet is composed as if it were granted, and a second composition without it
- * (as after a submit today) decides which payers' amounts and which lines depend on the answer, so the preview
- * notes exactly those (`ComposedFee::$dependsOnAnswer`, `::$linesDependOnAnswer`).
+ * (as after a submit today) decides which lines depend on the answer, so the preview notes exactly those
+ * (`ComposedFee::$linesDependOnAnswer`; `::$dependsOnAnswer` keeps each payer's moved target).
  */
 final class DraftFee
 {
@@ -90,7 +90,8 @@ final class DraftFee
     }
 
     /**
-     * The payers whose target moves when the unanswered requests are not granted: each one the preview notes.
+     * The payers whose target moves when the unanswered requests are not granted, each kept in
+     * `ComposedFee::$dependsOnAnswer` (the preview notes the moved lines instead: `dependingLines()`).
      *
      * @param array<string, array<string, Money>> $asGranted
      * @param array<string, array<string, Money>> $withoutGrant

@@ -8,23 +8,37 @@ use Kalaka\Events\Api\Events;
 use Kalaka\Extras\Charges\SetExtraCharges;
 use Kalaka\Forms\Api\FormCaching;
 use Kalaka\Forms\Api\PricePreview;
+use Kalaka\Forms\Api\Value;
 use Kalaka\Forms\Engine\FormPage;
 use Kalaka\Forms\Engine\Rest\FormRoutes;
 use Kalaka\Forms\EventFormHost;
 use Kalaka\Forms\PricePreviewMarkup;
 use Kalaka\Foundation\Api\Actor\CliActor;
+use Kalaka\Foundation\Api\Audit\Subject;
 use Kalaka\Foundation\Api\Error\SystemFailure;
+use Kalaka\Foundation\Api\Module\Contributions;
 use Kalaka\Foundation\Api\Money\Currency;
 use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Foundation\Api\UseCase\Context;
 use Kalaka\Foundation\Api\UseCase\Runner;
+use Kalaka\Ledger\Api\Payer;
 use Kalaka\ParticipantFields\Api\ParticipantFields;
 use Kalaka\Pricing\Api\ComposedFee;
+use Kalaka\Pricing\Api\DraftFee;
+use Kalaka\Pricing\Api\FeeComponent;
+use Kalaka\Pricing\Api\FeeComponentInput;
 use Kalaka\Pricing\Api\FeeStage;
+use Kalaka\Pricing\Api\FeeTargets;
+use Kalaka\Pricing\Api\LineNames;
+use Kalaka\Pricing\Api\Materializer;
+use Kalaka\Pricing\Api\NamedFeeComponent;
+use Kalaka\Pricing\CoreFeeComponents;
+use Kalaka\Pricing\ManualFees;
 use Kalaka\Registrations\Api\RegistrationFacts;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\RegistrationStatus;
 use Kalaka\Tests\Integration\Foundation\AdminProbe;
+use Kalaka\Tests\Integration\Pricing\TierComponent;
 use WP_REST_Response;
 
 /**
@@ -120,12 +134,23 @@ final class PricePreviewTest extends FormsTestCase
         return $data;
     }
 
-    /** The preview block's own markup, from its wrapper to its close (it holds no nested element of that tag). */
+    /** The preview block's own markup: its wrapper `div` and everything it holds, found by balanced `div` tags. */
     private function previewOf(string $html): string
     {
-        self::assertSame(1, preg_match('#<div[^>]*data-kalaka-preview[^>]*>.*?</div>#s', $html, $match));
-
-        return $match[0];
+        self::assertSame(
+            1,
+            preg_match('#<div[^>]*data-kalaka-preview[^>]*>#', $html, $opening, PREG_OFFSET_CAPTURE)
+        );
+        $body = substr($html, $opening[0][1]);
+        preg_match_all('#</?div\b[^>]*>#', $body, $tags, PREG_OFFSET_CAPTURE);
+        $depth = 0;
+        foreach ($tags[0] as [$tag, $at]) {
+            $depth += str_starts_with($tag, '</') ? -1 : 1;
+            if ($depth === 0) {
+                return substr($body, 0, $at + strlen($tag));
+            }
+        }
+        self::fail('The preview wrapper is not closed.');
     }
 
     public function testAFieldInsideAColumnIsParsedValidatedAndPrefilled(): void
@@ -231,14 +256,21 @@ final class PricePreviewTest extends FormsTestCase
     }
 
     /**
-     * A draft fee over no answers: the participant's 28 000 Ft base with a 5 000 Ft support reduction and the
-     * congregation's 23 000 Ft share, and the payers and lines the test says an unanswered request moves.
+     * A composition of a published event over the given lines, stages, moved payers and lines, and answers.
      *
+     * @param array<string, array<string, Money>> $byComponent
+     * @param array<string, FeeStage> $stages
      * @param list<string> $dependsOnAnswer
      * @param list<string> $linesDependOnAnswer
+     * @param array<string, Value> $fieldValues
      */
-    private function draftFee(array $dependsOnAnswer = [], array $linesDependOnAnswer = []): ComposedFee
-    {
+    private function fee(
+        array $byComponent,
+        array $stages = [],
+        array $dependsOnAnswer = [],
+        array $linesDependOnAnswer = [],
+        array $fieldValues = []
+    ): ComposedFee {
         $event = (new Events())->find($this->published()) ?? throw new \LogicException();
         $now = Runner::current()->clock()->now();
         $facts = new RegistrationFacts(
@@ -247,10 +279,31 @@ final class PricePreviewTest extends FormsTestCase
             $now,
             $event,
             $now,
+            $fieldValues,
         );
+
+        return new ComposedFee(
+            $facts,
+            $event->currency,
+            $byComponent,
+            $stages,
+            $dependsOnAnswer,
+            $linesDependOnAnswer
+        );
+    }
+
+    /**
+     * A draft fee over no answers: the participant's 28 000 Ft base with a 5 000 Ft support reduction and the
+     * congregation's 23 000 Ft share, and the payers and lines the test says an unanswered request moves.
+     *
+     * @param list<string> $dependsOnAnswer
+     * @param list<string> $linesDependOnAnswer
+     */
+    private function draftFee(array $dependsOnAnswer = [], array $linesDependOnAnswer = []): ComposedFee
+    {
         $huf = static fn (string $amount): Money => Money::of($amount, Currency::HUF);
 
-        return new ComposedFee($facts, $event->currency, [
+        return $this->fee([
             'support:keret' => ['participant' => $huf('-5000')],
             'tier' => ['participant' => $huf('28000')],
             'share' => ['participant' => $huf('-23000'), 'congregation' => $huf('23000')],
@@ -362,6 +415,167 @@ final class PricePreviewTest extends FormsTestCase
             self::assertStringContainsString('kalaka-money', $html);
         }
         self::assertStringContainsString('Az összeg most nem számítható ki.', PricePreviewMarkup::cannotSay());
+    }
+
+    /**
+     * A participant who owes nothing still sees its own group: a 0 Ft tier gives no line, so the group holds the
+     * total alone and reads „Fizetendő összeg: 0 Ft”; the congregation, which has no line, gets no group.
+     */
+    public function testAParticipantWhoOwesNothingStillSeesTheTotal(): void
+    {
+        $event = (new Events())->find($this->published()) ?? throw new \LogicException();
+        $participant = $this->forms->participantFacts($event->id, []);
+        $fee = (new DraftFee(components: new CoreFeeComponents([
+            new TierComponent('0', 'price_ladder', true),
+        ])))->of($event->id, $participant->values, $participant->kinds, Runner::current()->clock()->now());
+        self::assertNotNull($fee);
+
+        $html = PricePreviewMarkup::html($fee);
+        $group = $this->groupOf($html, 'participant');
+
+        self::assertStringContainsString('<h3 class="kalaka-money-payer-heading">Jelentkező</h3>', $group);
+        self::assertSame([], $this->linesOf($group));
+        self::assertStringContainsString(
+            '<div class="kalaka-money-total"><dt>Fizetendő összeg:</dt>'
+            . '<dd>0' . "\u{00A0}" . 'Ft</dd></div>',
+            $group
+        );
+        self::assertStringNotContainsString('kalaka-money-payer--congregation', $html);
+    }
+
+    /**
+     * Core's fixed price never takes a tier's name in the preview: only another tier-stage line reads the
+     * `price_tier` answer's text, and the fixed price keeps the status page's word.
+     */
+    public function testTheFixedPriceKeepsItsOwnWordWhateverTierTheAnswersChose(): void
+    {
+        $huf = static fn (string $amount): Money => Money::of($amount, Currency::HUF);
+        $fee = $this->fee([
+            'fixed_price' => ['participant' => $huf('49500')],
+            'tier' => ['participant' => $huf('20000')],
+        ], [
+            'fixed_price' => FeeStage::Tier,
+            'tier' => FeeStage::Tier,
+        ], fieldValues: ['price_tier' => Value::choice(['korai'], 'Korai ár')]);
+
+        self::assertSame(
+            [
+                ['Részvételi díj', '49' . "\u{00A0}" . '500' . "\u{00A0}" . 'Ft'],
+                ['Korai ár', '20' . "\u{00A0}" . '000' . "\u{00A0}" . 'Ft'],
+            ],
+            $this->linesOf($this->groupOf(PricePreviewMarkup::html($fee), 'participant'))
+        );
+    }
+
+    /**
+     * A draft asks no name for a line that owes nothing: with no manual fee on the event, the manual-fees
+     * component is never read for its names (a source with no amount has no line to name).
+     */
+    public function testThePreviewAsksNoNameForASourceThatOwesNothing(): void
+    {
+        $event = (new Events())->find($this->published()) ?? throw new \LogicException();
+        $participant = $this->forms->participantFacts($event->id, []);
+        $fee = (new DraftFee())->of(
+            $event->id,
+            $participant->values,
+            $participant->kinds,
+            Runner::current()->clock()->now()
+        );
+        self::assertNotNull($fee);
+        $key = new RegistrationKey($event->id, DraftFee::PLACEHOLDER_CODE);
+
+        // The spy sees the read: asking the manual component for its names reads its facts.
+        [, $asked] = $this->queriesDuring(static function () use ($key): void {
+            (new LineNames())->of($key, [new Subject(Materializer::SOURCE, null, ManualFees::ID)]);
+        });
+        self::assertNotSame([], self::manualFeeReads($asked));
+
+        // The preview asks no such name: a source with no amount behind it names no line.
+        [$html, $rendered] = $this->queriesDuring(static fn (): string => PricePreviewMarkup::html($fee));
+        self::assertStringContainsString('Fizetendő összeg:', $html);
+        self::assertSame([], self::manualFeeReads($rendered));
+    }
+
+    /**
+     * Failure isolation in the preview: a component whose `lineNames()` throws is contained by `LineNames` like
+     * any other read outside a transaction, so the preview still renders and the line reads „Díj”.
+     */
+    public function testAThrowingLineNameStillRendersTheLineAsFee(): void
+    {
+        $broken = new class implements FeeComponent, NamedFeeComponent {
+            public function id(): string
+            {
+                return 'broken';
+            }
+
+            public function stage(): FeeStage
+            {
+                return FeeStage::Extras;
+            }
+
+            public function targets(FeeComponentInput $input): FeeTargets
+            {
+                return new FeeTargets([Payer::PARTICIPANT => Money::of('1000', $input->currency)]);
+            }
+
+            public function lineNames(RegistrationKey $registration, array $items): array
+            {
+                throw new \RuntimeException('Teszt hiba a névadásban.');
+            }
+        };
+        $contributions = clone Contributions::current();
+        $contributions->feeComponent($broken);
+        Contributions::record($contributions);
+
+        $fee = $this->fee([
+            'broken' => ['participant' => Money::of('1000', Currency::HUF)],
+        ], ['broken' => FeeStage::Extras]);
+        $html = '';
+        $log = $this->capturedErrorLog(static function () use ($fee, &$html): void {
+            $html = PricePreviewMarkup::html($fee);
+        });
+
+        self::assertSame(
+            [['Díj', '1' . "\u{00A0}" . '000' . "\u{00A0}" . 'Ft']],
+            $this->linesOf($this->groupOf($html, 'participant'))
+        );
+        self::assertStringContainsString('Fizetendő összeg:', $html);
+        self::assertStringContainsString('line names of fee component broken failed', $log);
+    }
+
+    /**
+     * The statements run by the given work, and its answer.
+     *
+     * @return array{0: mixed, 1: list<string>}
+     */
+    private function queriesDuring(\Closure $work): array
+    {
+        $queries = [];
+        $record = static function (string $query) use (&$queries): string {
+            $queries[] = $query;
+
+            return $query;
+        };
+        add_filter('query', $record);
+        try {
+            $answer = $work();
+        } finally {
+            remove_filter('query', $record);
+        }
+
+        return [$answer, $queries];
+    }
+
+    /**
+     * @param list<string> $queries
+     * @return list<string> the statements that read the event's manual fees
+     */
+    private static function manualFeeReads(array $queries): array
+    {
+        return array_values(array_filter(
+            $queries,
+            static fn (string $query): bool => str_contains($query, 'kalaka_manual_fees')
+        ));
     }
 
     /** The markup of one payer's group, from its `section` to its close. */
