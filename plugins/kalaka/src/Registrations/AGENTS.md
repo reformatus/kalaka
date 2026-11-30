@@ -194,8 +194,9 @@ the waitlist and reference codes
   above, the password-reset login link included) it never goes anywhere:
   it is drawn in WordPress's login frame, tries to close the window, and
   after 300 ms shows a line and a close button if the window is still open. The registration mail's
-  set-password link carries the marker, so logging in after the password is
-  set returns to the form's page directly.
+  set-password link carries the marker; the login after the password is set
+  lands on the account's registration as any other login does, the form's page
+  being only its fallback (`SignUp::RESET_LOGIN`, owner 2026-11-30).
 - `kalaka_unverified` is cleared only on `password_reset` and
   `after_password_reset`; it limits only what Kaláka does with the account.
   A reset link lasts 7 days only for such an account.
