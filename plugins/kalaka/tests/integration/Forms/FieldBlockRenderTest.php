@@ -186,9 +186,11 @@ final class FieldBlockRenderTest extends WP_UnitTestCase
         $this->assertMarkup(
             $this->open('choice', 'size') . '<fieldset><legend>Méret' . self::MARKER . '</legend>'
             . '<label><input type="radio" name="size" value="kicsi" required>'
-            . '<span class="kalaka-field__option-label">Kicsi</span></label>'
+            . '<span class="kalaka-field__option-text">'
+            . '<span class="kalaka-field__option-label">Kicsi</span></span></label>'
             . '<label><input type="radio" name="size" value="nagy" required>'
-            . '<span class="kalaka-field__option-label">Nagy</span></label></fieldset>'
+            . '<span class="kalaka-field__option-text">'
+            . '<span class="kalaka-field__option-label">Nagy</span></span></label></fieldset>'
             . $this->error('size') . '</div>',
             $this->render('choice', ['key' => 'size', 'label' => 'Méret', 'required' => true, 'options' => $options])
         );
@@ -205,9 +207,11 @@ final class FieldBlockRenderTest extends WP_UnitTestCase
         $this->assertMarkup(
             $this->open('choice', 'extras') . '<fieldset><legend>Extrák' . self::MARKER . '</legend>'
             . '<label><input type="checkbox" name="extras[]" value="a">'
-            . '<span class="kalaka-field__option-label">A</span></label>'
+            . '<span class="kalaka-field__option-text">'
+            . '<span class="kalaka-field__option-label">A</span></span></label>'
             . '<label><input type="checkbox" name="extras[]" value="b">'
-            . '<span class="kalaka-field__option-label">B</span></label></fieldset>'
+            . '<span class="kalaka-field__option-text">'
+            . '<span class="kalaka-field__option-label">B</span></span></label></fieldset>'
             . $this->error('extras') . '</div>',
             $this->render(
                 'choice',
@@ -302,6 +306,13 @@ final class FieldBlockRenderTest extends WP_UnitTestCase
         self::assertStringContainsString('value="1">', $scale);
         $scale = $this->render('scale', ['key' => 'x', 'label' => 'L', 'pointLabels' => ['A'], 'description' => 'D']);
         self::assertStringContainsString('value="1"' . $described . '>', $scale);
+
+        $number = $this->render('number', ['key' => 'x', 'label' => 'L', 'description' => 'D']);
+        self::assertStringContainsString('<input type="number" id="kalaka-field-x" name="x"' . $described, $number);
+        self::assertStringContainsString(
+            '<span id="kalaka-field-x-description" class="kalaka-field__description">D</span>',
+            $number
+        );
     }
 
     /** A hidden field renders no title and no description either: only the control that carries its value. */
@@ -345,6 +356,34 @@ final class FieldBlockRenderTest extends WP_UnitTestCase
         self::assertStringNotContainsString('<script', $option);
     }
 
+    /**
+     * A description keeps only inline HTML: a `p` or a `div` would close the theme's wrapper around the field
+     * and push its control out of `[data-kalaka-field]`, and Enter in the textarea gives a line break.
+     */
+    public function testADescriptionLosesBlockElementsAndKeepsALineBreak(): void
+    {
+        $html = $this->render('text', [
+            'key' => 'x',
+            'label' => 'L',
+            'description' => "<p>Első sor</p>\n<div>Második</div><script>alert(1)</script>",
+        ]);
+
+        self::assertStringNotContainsString('<p>', $html);
+        self::assertStringNotContainsString('<div>', $html);
+        self::assertStringNotContainsString('<script', $html);
+        self::assertStringContainsString('Első sor', $html);
+        self::assertStringContainsString('Második', $html);
+        self::assertStringContainsString('Első sor<br>', $html);
+
+        $option = $this->render('choice', [
+            'key' => 'x',
+            'label' => 'L',
+            'options' => [['value' => 'a', 'label' => 'A', 'description' => '<p>Bővebben</p>']],
+        ]);
+        self::assertStringNotContainsString('<p>', $option);
+        self::assertStringContainsString('Bővebben', $option);
+    }
+
     /** An option's description sits under its label, in its own element, and its control names it. */
     public function testAChoiceOptionsDescriptionSitsUnderItsLabel(): void
     {
@@ -354,13 +393,16 @@ final class FieldBlockRenderTest extends WP_UnitTestCase
             $this->assertMarkup(
                 $this->open('choice', 'x') . '<fieldset><legend>L</legend>'
                 . '<label><input type="' . $type . '" name="' . $name . '" value="a"'
+                . ' aria-labelledby="kalaka-field-x-option-a-label"'
                 . ' aria-describedby="kalaka-field-x-option-a-description kalaka-field-x-error">'
-                . '<span class="kalaka-field__option-label">A</span>'
+                . '<span class="kalaka-field__option-text">'
+                . '<span id="kalaka-field-x-option-a-label" class="kalaka-field__option-label">A</span>'
                 . '<span id="kalaka-field-x-option-a-description"'
                 . ' class="kalaka-field__option-description">Részletek</span>'
-                . '</label>'
+                . '</span></label>'
                 . '<label><input type="' . $type . '" name="' . $name . '" value="b">'
-                . '<span class="kalaka-field__option-label">B</span></label></fieldset>'
+                . '<span class="kalaka-field__option-text">'
+                . '<span class="kalaka-field__option-label">B</span></span></label></fieldset>'
                 . $this->error('x') . '</div>',
                 $this->render('choice', [
                     'key' => 'x',
@@ -373,6 +415,35 @@ final class FieldBlockRenderTest extends WP_UnitTestCase
                 ])
             );
         }
+    }
+
+    /**
+     * An option's accessible name stays its label: the description inside the label is named by
+     * `aria-describedby`, and the label text by `aria-labelledby`.
+     */
+    public function testAnOptionWithADescriptionIsNamedByItsLabelTextAlone(): void
+    {
+        $html = $this->render('choice', [
+            'key' => 'x',
+            'label' => 'L',
+            'options' => [
+                ['value' => 'a', 'label' => 'Első', 'description' => 'Részletek'],
+                ['value' => 'b', 'label' => 'Második'],
+            ],
+        ]);
+
+        self::assertStringContainsString(
+            'value="a" aria-labelledby="kalaka-field-x-option-a-label"'
+            . ' aria-describedby="kalaka-field-x-option-a-description kalaka-field-x-error"',
+            $html
+        );
+        self::assertStringContainsString(
+            '<span id="kalaka-field-x-option-a-label" class="kalaka-field__option-label">Első</span>',
+            $html
+        );
+        // Without a description the label text needs no id and the control names it implicitly.
+        self::assertStringNotContainsString('kalaka-field-x-option-b-label', $html);
+        self::assertStringNotContainsString('aria-labelledby="kalaka-field-x-option-b-label"', $html);
     }
 
     /** A choice grid's description is under its legend and its options' under their labels, row by row. */
@@ -411,6 +482,62 @@ final class FieldBlockRenderTest extends WP_UnitTestCase
         );
     }
 
+    /**
+     * A grid's own ids hang on its first row that has a key: an empty row left behind does not switch the
+     * descriptions off, and each option's description shows once, in its column header.
+     */
+    public function testAChoiceGridWithSeveralRowsRendersEachOptionDescriptionOnce(): void
+    {
+        $html = $this->renderGrid([
+            'label' => 'Részvétel',
+            'description' => 'Jelöld, mely napokon jössz.',
+            'options' => [
+                ['value' => 'yes', 'label' => 'Ott leszek', 'description' => 'Egész nap'],
+                ['value' => 'no', 'label' => 'Nem megyek'],
+            ],
+            'rows' => [
+                ['key' => '', 'label' => ''],
+                ['key' => 'friday', 'label' => 'Péntek'],
+                ['key' => 'saturday', 'label' => 'Szombat'],
+            ],
+        ]);
+        $squeezed = $this->squeezed($html);
+
+        self::assertStringContainsString(
+            '<th scope="col"><span class="kalaka-field__option-label">Ott leszek</span>'
+            . '<span id="kalaka-field-friday-option-yes-description"'
+            . ' class="kalaka-field__option-description">Egész nap</span></th>',
+            $squeezed
+        );
+        self::assertSame(1, substr_count($html, 'id="kalaka-field-friday-option-yes-description"'));
+        self::assertStringNotContainsString('kalaka-field-saturday-option-yes-description', $html);
+
+        // Both rows name the one description in the header and their own error element.
+        self::assertStringContainsString(
+            'value="yes" aria-describedby="kalaka-field-friday-description'
+            . ' kalaka-field-friday-option-yes-description kalaka-field-friday-error"',
+            $html
+        );
+        self::assertStringContainsString(
+            'value="yes" aria-describedby="kalaka-field-friday-description'
+            . ' kalaka-field-friday-option-yes-description kalaka-field-saturday-error"',
+            $html
+        );
+
+        // The phone-only copy keeps the label and the description, with no id.
+        self::assertSame(
+            3,
+            substr_count(
+                $html,
+                '<span class="kalaka-field__option-description" aria-hidden="true">Egész nap</span>'
+            )
+        );
+
+        // No id appears twice.
+        preg_match_all('/ id="([^"]+)"/', $html, $ids);
+        self::assertSame(array_values(array_unique($ids[1])), $ids[1]);
+    }
+
     public function testTheMarkupHasNoStylesScriptsOrClassesBeyondOursAndTheBlocksOwn(): void
     {
         $options = [['value' => 'a', 'label' => 'A', 'description' => 'Bővebben']];
@@ -440,6 +567,7 @@ final class FieldBlockRenderTest extends WP_UnitTestCase
                         'kalaka-field__description',
                         'kalaka-field__option-label',
                         'kalaka-field__option-description',
+                        'kalaka-field__option-text',
                     ]
                 ),
                 $html

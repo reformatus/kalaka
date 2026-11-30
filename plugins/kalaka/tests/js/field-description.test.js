@@ -29,6 +29,19 @@ describe("a field's description", () => {
 			'Két-három mondat.'
 		);
 	});
+
+	test('a hidden field offers no description control', () => {
+		expect(
+			childrenOf(
+				Toggles({
+					attributes: { hidden: true },
+					setAttributes: jest.fn(),
+					toggles: [REQUIRED],
+					showDescription: false,
+				})
+			)
+		).not.toContainEqual(expect.objectContaining({ type: Description }));
+	});
 });
 
 describe("an option's description", () => {
@@ -41,6 +54,7 @@ describe("an option's description", () => {
 		const input = OptionDescription({ options, index: 0, name: '1. lehetőség', setAttributes: jest.fn() });
 
 		expect(OPTION_DESCRIPTION).toBe('Leírás (nem kötelező)');
+		expect(input.props.label).toBe('1. lehetőség – Leírás (nem kötelező)');
 		expect(input.props.placeholder).toBe(OPTION_DESCRIPTION);
 		expect(input.props.value).toBe('');
 		expect(input.props.hideLabelFromVision).toBe(true);

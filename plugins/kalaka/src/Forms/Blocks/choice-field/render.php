@@ -40,22 +40,31 @@ $kalakaOptions = is_array($attributes['options'] ?? null) ? $attributes['options
         $attributes,
         $kalakaOptionDescription === '' ? [] : [FieldMarkup::optionDescriptionId($kalakaKey, $kalakaValue)]
     );
+    // With a description inside the label, the control names the label text alone as its accessible name.
+    $kalakaLabelled = $kalakaOptionDescription === ''
+        ? ''
+        : FieldMarkup::optionLabelledBy($kalakaKey, $kalakaValue);
+    $kalakaLabelId = $kalakaOptionDescription === ''
+        ? ''
+        : FieldMarkup::optionLabelId($kalakaKey, $kalakaValue);
     ?>
         <label<?php echo FieldMarkup::classAttribute(ElementRole::Option); ?>>
     <?php if ($kalakaMultiple) : ?>
             <input type="checkbox" name="<?php echo esc_attr($kalakaKey); ?>[]"
                 value="<?php echo esc_attr($kalakaValue); ?>"<?php
-                echo $kalakaDescribed, FieldMarkup::classAttribute(ElementRole::ChoiceControl),
+                echo $kalakaLabelled, $kalakaDescribed, FieldMarkup::classAttribute(ElementRole::ChoiceControl),
                     FieldMarkup::prefilledHas($kalakaKey, $kalakaValue) ? ' checked' : ''; ?>>
     <?php else : ?>
             <input type="radio" name="<?php echo esc_attr($kalakaKey); ?>"
                 value="<?php echo esc_attr($kalakaValue); ?>"<?php
-                echo $kalakaDescribed, FieldMarkup::classAttribute(ElementRole::ChoiceControl),
+                echo $kalakaLabelled, $kalakaDescribed, FieldMarkup::classAttribute(ElementRole::ChoiceControl),
                     $kalakaRequired ? ' required' : '',
                     FieldMarkup::prefilledHas($kalakaKey, $kalakaValue) ? ' checked' : ''; ?>>
     <?php endif; ?>
-            <?php echo FieldMarkup::optionLabel(FieldMarkup::text($kalakaOption, 'label')),
-                $kalakaOptionDescription; ?>
+            <span class="kalaka-field__option-text"><?php
+                echo FieldMarkup::optionLabel(FieldMarkup::text($kalakaOption, 'label'), $kalakaLabelId),
+                    $kalakaOptionDescription;
+            ?></span>
         </label>
 <?php endforeach; ?>
     </fieldset>

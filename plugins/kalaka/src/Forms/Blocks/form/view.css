@@ -38,6 +38,25 @@ form[data-wp-interactive="kalaka/form"] .kalaka-field label[for] {
 	display: block;
 }
 
+/* A field's description sits on its own line under its title and before its control, and inside an option's
+   label its text and its description stack on lines of their own (owner, 2026-11-30). The option's texts stay
+   in one wrapper beside the radio: the label is a row, the wrapper a column that may shrink. A layout rule, so
+   it is structure: no colour, size, weight or spacing. */
+form[data-wp-interactive="kalaka/form"] :is(.kalaka-field__description, .kalaka-field__option-label, .kalaka-field__option-description) {
+	display: block;
+}
+
+form[data-wp-interactive="kalaka/form"] .kalaka-field label:has(.kalaka-field__option-text) {
+	display: flex;
+	align-items: flex-start;
+}
+
+form[data-wp-interactive="kalaka/form"] .kalaka-field__option-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
 /* A hidden navigation button stays hidden even where a theme gives buttons a display of their own (Divi's
    `.et_pb_button { display: inline-block }`). */
 form[data-wp-interactive="kalaka/form"] :is([data-kalaka-back], [data-kalaka-next], [data-kalaka-send])[hidden] {

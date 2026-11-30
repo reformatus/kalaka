@@ -7,8 +7,9 @@
  * `data-kalaka-field`, exactly as for a choice field.
  *
  * A grid has no key of its own, so the ids of its description and of its options' descriptions hang on its
- * first row's key (a form's field keys are unique). Each row's radios name the grid's description, that
- * option's description and the row's error element.
+ * first row that has a key (a form's field keys are unique). Each row's radios name the grid's description,
+ * that option's description in the column header and the row's error element. Each option's description shows
+ * once in its column header; the phone-only cell keeps a copy of the label and the description, with no id.
  *
  * @var array<string, mixed> $attributes
  */
@@ -16,6 +17,7 @@
 declare(strict_types=1);
 
 use Kalaka\Forms\Api\ElementRole;
+use Kalaka\Forms\Engine\ChoiceGrid;
 use Kalaka\Forms\Engine\FieldMarkup;
 
 defined('ABSPATH') || exit;
@@ -29,9 +31,15 @@ $kalakaOptions = is_array($attributes['options'] ?? null)
 $kalakaRows = is_array($attributes['rows'] ?? null)
     ? array_values(array_filter($attributes['rows'], 'is_array'))
     : [];
-// The key the grid's own ids hang on: its first row's. A grid without rows holds no field, and so renders no
-// description either.
-$kalakaBase = FieldMarkup::text($kalakaRows[0] ?? [], 'key');
+// The key the grid's own ids hang on: the first row that has one, so an empty row the editor left behind does
+// not switch the descriptions off. A grid with no keyed row holds no field, and so renders no description.
+$kalakaBase = '';
+foreach (ChoiceGrid::rows(['attrs' => $attributes]) as $kalakaRow) {
+    if ($kalakaRow['key'] !== '') {
+        $kalakaBase = $kalakaRow['key'];
+        break;
+    }
+}
 // The plain text of an option and row label, for the radio's accessible name.
 $kalakaPlain = static fn (string $html): string => trim((string) preg_replace(
     '/\s+/',
@@ -52,8 +60,16 @@ $kalakaPlain = static fn (string $html): string => trim((string) preg_replace(
                 <tr>
                     <td></td>
 <?php foreach ($kalakaOptions as $kalakaOption) : ?>
+    <?php
+    $kalakaOptionLabel = FieldMarkup::text($kalakaOption, 'label');
+    $kalakaHasOptionDescription = $kalakaBase !== ''
+        && trim(FieldMarkup::text($kalakaOption, 'description')) !== '';
+    ?>
                     <th scope="col"><?php
-                        echo FieldMarkup::title(FieldMarkup::text($kalakaOption, 'label'));
+                        echo $kalakaHasOptionDescription
+                            ? FieldMarkup::optionLabel($kalakaOptionLabel)
+                                . FieldMarkup::optionDescription($kalakaBase, $kalakaOption)
+                            : FieldMarkup::title($kalakaOptionLabel);
                     ?></th>
 <?php endforeach; ?>
                 </tr>
@@ -76,17 +92,16 @@ $kalakaPlain = static fn (string $html): string => trim((string) preg_replace(
     <?php foreach ($kalakaOptions as $kalakaOption) : ?>
         <?php
         $kalakaValue = FieldMarkup::text($kalakaOption, 'value');
-        $kalakaOptionDescription = $kalakaBase === ''
-            ? ''
-            : FieldMarkup::optionDescription($kalakaRowKey, $kalakaOption);
+        $kalakaOptionHasDescription = $kalakaBase !== ''
+            && trim(FieldMarkup::text($kalakaOption, 'description')) !== '';
         $kalakaDescribed = $kalakaBase === ''
             ? ''
             : FieldMarkup::describedBy(
                 $kalakaBase,
                 $attributes,
-                $kalakaOptionDescription === ''
-                    ? []
-                    : [FieldMarkup::optionDescriptionId($kalakaRowKey, $kalakaValue)],
+                $kalakaOptionHasDescription
+                    ? [FieldMarkup::optionDescriptionId($kalakaBase, $kalakaValue)]
+                    : [],
                 $kalakaRowKey
             );
         ?>
@@ -100,10 +115,14 @@ $kalakaPlain = static fn (string $html): string => trim((string) preg_replace(
                                 $kalakaName = $kalakaPlain($kalakaRowLabel) . ': '
                                     . $kalakaPlain(FieldMarkup::text($kalakaOption, 'label'));
                                 ?> aria-label="<?php echo esc_attr($kalakaName); ?>">
-                            <span class="kalaka-visually-hidden kalaka-choice-grid__option"><?php
-                                echo FieldMarkup::optionLabel(FieldMarkup::text($kalakaOption, 'label')),
-                                    $kalakaOptionDescription;
-                            ?></span>
+                            <span class="kalaka-visually-hidden kalaka-choice-grid__option">
+                                <span class="kalaka-field__option-text"><?php
+                                    echo FieldMarkup::optionLabel(FieldMarkup::text($kalakaOption, 'label')),
+                                        $kalakaBase === ''
+                                            ? ''
+                                            : FieldMarkup::optionDescriptionCopy($kalakaOption);
+                                ?></span>
+                            </span>
                         </label>
                     </td>
     <?php endforeach; ?>

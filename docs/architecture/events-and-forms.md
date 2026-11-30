@@ -255,9 +255,9 @@ built yet.
 - **Required fields** show a bold asterisk after the title, in the error
   colour. The look follows the site's theme
   ([Engineering](engineering.md#wordpress-surfaces)).
-- **An option may carry a description too,** shown under its label and tied to
-  that option's control: a form's own text, never stored on the participant
-  field, whose options keep their value and label
+- **An option may carry its own description,** shown under its label and
+  tied to that option's control: a form's own text, never stored on the
+  participant field, whose options keep their value and label
   ([Fields](#fields)).
 - **Spam protection:** the submit route counts every attempt per client (an
   account, or a guest's address) and refuses those over the limit in a short

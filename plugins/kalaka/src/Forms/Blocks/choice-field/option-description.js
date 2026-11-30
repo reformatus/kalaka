@@ -11,11 +11,11 @@ export const OPTION_DESCRIPTION = 'Leírás (nem kötelező)';
 
 /**
  * The description input of one option: `options[index]`'s `description` attribute, named by the row's own
- * label, which the label input above it already shows.
+ * label and its placeholder, so its accessible name differs from the label input's above it.
  */
 export const OptionDescription = ({ options, index, name, setAttributes }) =>
 	el(TextControl, {
-		label: name,
+		label: `${name} – ${OPTION_DESCRIPTION}`,
 		hideLabelFromVision: true,
 		placeholder: OPTION_DESCRIPTION,
 		value: typeof options[index]?.description === 'string' ? options[index].description : '',

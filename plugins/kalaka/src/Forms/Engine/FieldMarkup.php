@@ -82,10 +82,36 @@ final class FieldMarkup
         return self::controlId($key) . '-description';
     }
 
+    /** The id of one choice option's label text, by its field's key and its value. */
+    public static function optionLabelId(string $key, string $value): string
+    {
+        return self::controlId($key) . '-option-' . $value . '-label';
+    }
+
     /** The id of one choice option's description element, by its field's key and its value. */
     public static function optionDescriptionId(string $key, string $value): string
     {
         return self::controlId($key) . '-option-' . $value . '-description';
+    }
+
+    /**
+     * The inline HTML a description may hold: links and emphasis, a line break, and nothing that would close
+     * the theme's wrapper around the field (`p`, `div`) and push its control out of `[data-kalaka-field]`.
+     */
+    private const DESCRIPTION_HTML = [
+        'a' => ['href' => true, 'target' => true, 'rel' => true],
+        'strong' => [],
+        'em' => [],
+        'br' => [],
+    ];
+
+    /**
+     * A description as authored: inline HTML only, with a newline becoming a line break (the settings panel's
+     * textarea writes one with Enter).
+     */
+    private static function descriptionHtml(string $html): string
+    {
+        return wp_kses(nl2br($html, false), self::DESCRIPTION_HTML);
     }
 
     /**
@@ -113,7 +139,7 @@ final class FieldMarkup
 
         return '<span id="' . esc_attr(self::descriptionId($key)) . '"'
             . self::classAttribute(ElementRole::FieldDescription, 'kalaka-field__description') . '>'
-            . self::title(self::text($attributes, 'description')) . '</span>';
+            . self::descriptionHtml(self::text($attributes, 'description')) . '</span>';
     }
 
     /**
@@ -148,12 +174,23 @@ final class FieldMarkup
 
     /**
      * An option's label text, in an element of its own inside the option's `label`, so a theme can set the label
-     * and the description under it apart.
+     * and the description under it apart. `$id` names it when the option has a description, so the control
+     * names the label alone as its accessible name.
      */
-    public static function optionLabel(string $html): string
+    public static function optionLabel(string $html, string $id = ''): string
     {
-        return '<span' . self::classAttribute(ElementRole::OptionLabelText, 'kalaka-field__option-label') . '>'
+        return '<span' . ($id === '' ? '' : ' id="' . esc_attr($id) . '"')
+            . self::classAttribute(ElementRole::OptionLabelText, 'kalaka-field__option-label') . '>'
             . self::title($html) . '</span>';
+    }
+
+    /**
+     * ` aria-labelledby="…"` for an option's control: its label text, so its accessible name stays the label
+     * when its description sits inside the same `label` element.
+     */
+    public static function optionLabelledBy(string $key, string $value): string
+    {
+        return ' aria-labelledby="' . esc_attr(self::optionLabelId($key, $value)) . '"';
     }
 
     /**
@@ -171,7 +208,24 @@ final class FieldMarkup
 
         return '<span id="' . esc_attr(self::optionDescriptionId($key, self::text($option, 'value'))) . '"'
             . self::classAttribute(ElementRole::OptionDescription, 'kalaka-field__option-description') . '>'
-            . self::title($description) . '</span>';
+            . self::descriptionHtml($description) . '</span>';
+    }
+
+    /**
+     * A copy of an option's description for a place that shows it again (a choice grid's phone-only cell): no
+     * id, so the ids stay unique, and hidden from screen readers, which already hear the one in the header.
+     *
+     * @param array<string, mixed> $option
+     */
+    public static function optionDescriptionCopy(array $option): string
+    {
+        $description = trim(self::text($option, 'description'));
+        if ($description === '') {
+            return '';
+        }
+
+        return '<span' . self::classAttribute(ElementRole::OptionDescription, 'kalaka-field__option-description')
+            . ' aria-hidden="true">' . self::descriptionHtml($description) . '</span>';
     }
 
     /**

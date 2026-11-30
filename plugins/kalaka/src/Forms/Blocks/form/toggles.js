@@ -27,9 +27,10 @@ export const Description = ({ attributes, setAttributes }) =>
 
 /**
  * The settings panel: one toggle per boolean attribute, as `[attribute, label, help?]`, the field's
- * description, then any other settings of the block (`settings`).
+ * description (unless the block hides it, as a hidden text field does), then any other settings of the block
+ * (`settings`).
  */
-export const Toggles = ({ attributes, setAttributes, toggles, settings = null }) =>
+export const Toggles = ({ attributes, setAttributes, toggles, settings = null, showDescription = true }) =>
 	el(
 		PanelBody,
 		{ title: 'Beállítások' },
@@ -43,7 +44,7 @@ export const Toggles = ({ attributes, setAttributes, toggles, settings = null })
 				__nextHasNoMarginBottom: true,
 			})
 		),
-		el(Description, { attributes, setAttributes }),
+		showDescription ? el(Description, { attributes, setAttributes }) : null,
 		settings
 	);
 

@@ -36,6 +36,12 @@ final class FieldMarkup
         return EngineFieldMarkup::descriptionId($key);
     }
 
+    /** The id of one choice option's label text, by its field's key and its value. */
+    public static function optionLabelId(string $key, string $value): string
+    {
+        return EngineFieldMarkup::optionLabelId($key, $value);
+    }
+
     /** The id of one choice option's description element, by its field's key and its value. */
     public static function optionDescriptionId(string $key, string $value): string
     {
@@ -79,10 +85,21 @@ final class FieldMarkup
         return EngineFieldMarkup::describedBy($key, $attributes, $options, $errorKey);
     }
 
-    /** An option's label text, in an element of its own inside the option's `label`. */
-    public static function optionLabel(string $html): string
+    /**
+     * An option's label text, in an element of its own inside the option's `label`. `$id` names it when the
+     * option has a description, so the control names the label alone as its accessible name.
+     */
+    public static function optionLabel(string $html, string $id = ''): string
     {
-        return EngineFieldMarkup::optionLabel($html);
+        return EngineFieldMarkup::optionLabel($html, $id);
+    }
+
+    /**
+     * ` aria-labelledby="…"` for an option's control: its label text, so its accessible name stays the label.
+     */
+    public static function optionLabelledBy(string $key, string $value): string
+    {
+        return EngineFieldMarkup::optionLabelledBy($key, $value);
     }
 
     /**
@@ -93,6 +110,16 @@ final class FieldMarkup
     public static function optionDescription(string $key, array $option): string
     {
         return EngineFieldMarkup::optionDescription($key, $option);
+    }
+
+    /**
+     * A copy of an option's description for a place that shows it again: no id and hidden from screen readers.
+     *
+     * @param array<string, mixed> $option
+     */
+    public static function optionDescriptionCopy(array $option): string
+    {
+        return EngineFieldMarkup::optionDescriptionCopy($option);
     }
 
     /** The wrapper element: `p` when the adapter chooses it, but only for a single text control. */

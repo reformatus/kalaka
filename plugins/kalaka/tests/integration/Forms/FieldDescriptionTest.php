@@ -70,6 +70,40 @@ final class FieldDescriptionTest extends FormsTestCase
         return $found[0] ?? [];
     }
 
+    /** The form's blocks as the page renders them. */
+    private function rendered(int $formId): string
+    {
+        return implode('', array_map(
+            static fn (array $block): string => render_block($block),
+            $this->forms->blocks($this->readForm($formId))
+        ));
+    }
+
+    /**
+     * Declares an extension's choice field on the event, as an extension's own save does.
+     *
+     * @param list<array{value: string, label: string}> $options
+     */
+    private function declareExtensionChoice(string $key, string $title, array $options): void
+    {
+        $this->runner->run(
+            new AdminProbe(static function (array $input, Context $context) use ($key, $title, $options): void {
+                (new ParticipantFields())->declareExtensionField(
+                    $context,
+                    self::EVENT,
+                    $key,
+                    'kalaka/choice-field',
+                    $title,
+                    $options,
+                    true,
+                    'test_module'
+                );
+            }),
+            [],
+            new CliActor(null)
+        );
+    }
+
     public function testAFormsDescriptionsAreSavedAndThePageRendersThem(): void
     {
         $id = $this->insertChecked($this->slotFields() . $this->block('kalaka/choice-field', [
@@ -85,6 +119,17 @@ final class FieldDescriptionTest extends FormsTestCase
         $stored = $this->storedBlock($id, 'kalaka/choice-field');
         self::assertSame('Válaszd a rád illőt.', $stored['description']);
         self::assertSame('Egy hétre', $stored['options'][0]['description']);
+
+        $html = $this->rendered($id);
+        self::assertStringContainsString(
+            '<span id="kalaka-field-size-description" class="kalaka-field__description">'
+            . 'Válaszd a rád illőt.</span>',
+            $html
+        );
+        self::assertStringContainsString('id="kalaka-field-size-option-kicsi-description"', $html);
+        self::assertStringContainsString('Egy hétre', $html);
+        self::assertStringContainsString('id="kalaka-field-size-option-nagy-description"', $html);
+        self::assertStringContainsString('Két hétre', $html);
     }
 
     /** The participant field keeps only the title and each option's value and label, never a description. */
@@ -133,10 +178,7 @@ final class FieldDescriptionTest extends FormsTestCase
             ],
         ]));
 
-        $html = implode('', array_map(
-            static fn (array $block): string => render_block($block),
-            $this->forms->blocks($this->readForm($id))
-        ));
+        $html = $this->rendered($id);
 
         self::assertStringContainsString('id="kalaka-field-price_tier-description"', $html);
         self::assertStringContainsString('id="kalaka-field-price_tier-option-korai-description"', $html);
@@ -155,6 +197,60 @@ final class FieldDescriptionTest extends FormsTestCase
             )
         );
         self::assertArrayNotHasKey('description', $byKey['price_tier']->settings);
+    }
+
+    /** A `share_mode` subset: the form sets descriptions on the extension's options, which keep theirs. */
+    public function testAShareModeSubsetCarriesTheFormsOptionDescriptions(): void
+    {
+        $this->declareExtensionChoice('share_mode', 'Gyülekezeti hozzájárulás', [
+            ['value' => 'none', 'label' => 'Nem'],
+            ['value' => 'shared', 'label' => 'Megosztott'],
+            ['value' => 'full', 'label' => 'Teljes'],
+        ]);
+
+        $id = $this->insertChecked($this->slotFields() . $this->block('kalaka/choice-field', [
+            'key' => 'share_mode',
+            'label' => 'Hozzájárulás',
+            'options' => [
+                [
+                    'value' => 'shared',
+                    'label' => '44 500 Ft – Megosztott ár',
+                    'description' => 'A díj egy részét a küldő közösséged fizeti.',
+                ],
+                [
+                    'value' => 'full',
+                    'label' => '49 000 Ft – Teljes ár',
+                    'description' => 'A díj teljes összegét te fizeted.',
+                ],
+            ],
+        ]));
+
+        $html = $this->rendered($id);
+        self::assertStringContainsString('id="kalaka-field-share_mode-option-shared-description"', $html);
+        self::assertStringContainsString('A díj egy részét a küldő közösséged fizeti.', $html);
+        self::assertStringContainsString('id="kalaka-field-share_mode-option-full-description"', $html);
+        self::assertStringContainsString('A díj teljes összegét te fizeted.', $html);
+        // The form's own label, with the label text as the control's accessible name.
+        self::assertStringContainsString(
+            'aria-labelledby="kalaka-field-share_mode-option-shared-label"',
+            $html
+        );
+
+        $byKey = [];
+        foreach ((new ParticipantFields())->of(self::EVENT) as $field) {
+            $byKey[$field->key] = $field;
+        }
+        self::assertSame(
+            [
+                ['value' => 'none', 'label' => 'Nem'],
+                ['value' => 'shared', 'label' => 'Megosztott'],
+                ['value' => 'full', 'label' => 'Teljes'],
+            ],
+            array_map(
+                static fn (array $option): array => ['value' => $option['value'], 'label' => $option['label']],
+                $byKey['share_mode']->options
+            )
+        );
     }
 
     /** The re-fetch's `parts` render the choice field again; their options keep their descriptions. */

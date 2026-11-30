@@ -138,7 +138,8 @@ export function SetPicker({ sets, value, setAttributes, conditions }) {
 /**
  * The options' source: the own options, or a set. `set` absent is own options, so a block saved before sets
  * existed reads as that, with no migration. Switching changes only `set`: the other source's options stay.
- * The own options are edited by core's options editor (`window.kalakaFieldEditor.Options`, the choice's own).
+ * The own options are edited by core's options editor (`window.kalakaFieldEditor.Options`, the choice's own),
+ * with its description input hidden: a ranking's own options render no description.
  */
 export function Source({ sets, attributes, setAttributes, commit }) {
 	const bySet = Number.isInteger(attributes.set);
@@ -165,7 +166,7 @@ export function Source({ sets, attributes, setAttributes, commit }) {
 		),
 		bySet
 			? el(SetPicker, { sets, value: attributes.set, setAttributes, conditions: attributes.optionConditions })
-			: el(Options, { options, setAttributes, commit })
+			: el(Options, { options, setAttributes, commit, showDescription: false })
 	);
 }
 

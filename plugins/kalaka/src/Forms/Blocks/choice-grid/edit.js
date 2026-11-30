@@ -215,7 +215,22 @@ export default function Edit({ name, attributes, setAttributes, clientId, isSele
 					null,
 					el('th', null),
 					options.map((option, index) =>
-						el('th', { key: index, scope: 'col' }, option?.label || `${index + 1}. lehetőség`)
+						el(
+							'th',
+							{ key: index, scope: 'col' },
+							el(
+								'span',
+								{ className: 'kalaka-field__option-label' },
+								option?.label || `${index + 1}. lehetőség`
+							),
+							typeof option?.description === 'string' && option.description.trim() !== ''
+								? el(
+										'span',
+										{ className: 'kalaka-field__option-description' },
+										option.description
+								  )
+								: null
+						)
 					)
 				)
 			),
@@ -236,14 +251,7 @@ export default function Edit({ name, attributes, setAttributes, clientId, isSele
 									null,
 									preview('input', { type: 'radio', name: `kalaka-grid-row-${index}` }),
 									' ',
-									el('span', { className: 'kalaka-field__option-label' }, option?.label || ''),
-									typeof option?.description === 'string' && option.description.trim() !== ''
-										? el(
-												'span',
-												{ className: 'kalaka-field__option-description' },
-												option.description
-										  )
-										: null
+									el('span', { className: 'kalaka-field__option-label' }, option?.label || '')
 								)
 							)
 						)

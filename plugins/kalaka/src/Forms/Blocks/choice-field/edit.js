@@ -10,9 +10,10 @@ import { OptionDescription } from './option-description';
  * set once from its label (when the label first loses focus, or the block is deselected) and never changes
  * after; it is shown only in the key panel. Adding an option, by the button or Enter in a label, moves the
  * focus to the new label. The description is the form's own text under the option's label; the placeholder is
- * proposed text, not yet approved by the owner.
+ * proposed text, not yet approved by the owner. A block whose options render no description (the ranking's own
+ * options) hides the input with `showDescription: false`.
  */
-export function Options({ options, setAttributes, commit }) {
+export function Options({ options, setAttributes, commit, showDescription = true }) {
 	const inputs = useRef([]);
 	const [focus, setFocus] = useState(null);
 	useEffect(() => {
@@ -65,7 +66,9 @@ export function Options({ options, setAttributes, commit }) {
 						__next40pxDefaultSize: true,
 						__nextHasNoMarginBottom: true,
 					}),
-					el(OptionDescription, { options, index, name, setAttributes })
+					showDescription
+						? el(OptionDescription, { options, index, name, setAttributes })
+						: null
 				),
 				el(Button, {
 					icon: 'arrow-up-alt2',
