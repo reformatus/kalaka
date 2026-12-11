@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Kalaka\Pricing\Api;
 
+use Kalaka\Events\Api\Event;
 use Kalaka\Foundation\Api\Money\Money;
+use Kalaka\Pricing\CoreFeeComponents;
 use Kalaka\Registrations\Api\RegistrationFacts;
+use Kalaka\Registrations\Api\RegistrationKey;
+use Kalaka\Registrations\Api\Registrations;
 
 /**
- * The one read of a registration-wide confirmation threshold (money.md, "Confirmation";): the fee
+ * The one read of a registration-wide confirmation threshold (money.md, "Confirmation"): the fee
  * components implementing `ConfirmationThreshold` are asked, and the lowest non-null answer wins, held between zero
  * and what the registration owes in total. No component setting one means core's per-payer rule (null). A plain
  * read: it composes nothing and writes nothing.
@@ -52,18 +56,33 @@ final class ConfirmationThresholds
     }
 
     /**
-     * Whether any of the components sets a threshold for the registration: the fact the status page, the transfer
-     * block, the card and the mail read to tell "an event with a deposit" from one without.
+     * The threshold the components registered now set (the status page, the transfer block, the card and the mail
+     * read here), or null when none does. A plain read.
      *
-     * @param list<FeeComponent> $components
      * @throws \Throwable anything a component throws
      */
-    public static function applies(
-        array $components,
+    public static function registered(
         RegistrationFacts $facts,
         Money $owed,
         \DateTimeImmutable $now,
-    ): bool {
-        return self::of($components, $facts, $owed, $now) !== null;
+    ): ?Money {
+        return self::of((new CoreFeeComponents())->list(), $facts, $owed, $now);
+    }
+
+    /**
+     * The threshold the components registered now set for the registration, read from the registration's facts, or
+     * null when none does. A plain read for a caller that holds no facts of its own.
+     *
+     * @throws \Throwable anything a component throws
+     */
+    public static function forRegistration(
+        RegistrationKey $key,
+        Event $event,
+        Money $owed,
+        \DateTimeImmutable $now,
+    ): ?Money {
+        $facts = (new Registrations())->factsOf($key, $event, $now);
+
+        return $facts === null ? null : self::registered($facts, $owed, $now);
     }
 }

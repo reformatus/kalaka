@@ -117,6 +117,14 @@ final class FeeComposition
             return $composed;
         }
         $rule ??= $this->retention->ruleOf($facts->registration->eventId);
+        // A component in the given list that is the event's rule replaces it, so a preview composes the proposed
+        // amount (its own component) rather than the stored one.
+        foreach ($components as $component) {
+            if ($component instanceof RetentionRule && $component->id() === $rule->id()) {
+                $rule = $component;
+                break;
+            }
+        }
         $paid = [];
         foreach ($this->ledger->paymentFactsOf($facts->registration) as $fact) {
             $paid[$fact->payer] = ($paid[$fact->payer] ?? Money::zero($currency))->minus($fact->amount);

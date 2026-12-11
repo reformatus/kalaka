@@ -30,7 +30,6 @@ use Kalaka\Portal\WithdrawRefusalState;
 use Kalaka\Pricing\Api\ConfirmationRule;
 use Kalaka\Pricing\Api\ConfirmationThresholds;
 use Kalaka\Pricing\Api\Confirmations;
-use Kalaka\Pricing\CoreFeeComponents;
 use Kalaka\Registrations\Api\RegistrationFacts;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\Registrations;
@@ -75,7 +74,6 @@ final class StatusRead
         private readonly PaymentProviders $providers = new PaymentProviders(),
         private readonly PaymentsInFlight $inFlight = new PaymentsInFlight(),
         private readonly PayerKinds $payerKinds = new PayerKinds(),
-        private readonly CoreFeeComponents $components = new CoreFeeComponents(),
     ) {
         $this->money = $money ?? new MoneyRead(labels: $labels);
     }
@@ -410,8 +408,7 @@ final class StatusRead
         \DateTimeImmutable $now,
     ): ?Money {
         try {
-            return ConfirmationThresholds::of(
-                $this->components->list(),
+            return ConfirmationThresholds::registered(
                 $facts,
                 self::charged($summary, $event->currency),
                 $now

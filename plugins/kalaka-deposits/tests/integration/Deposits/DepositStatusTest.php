@@ -251,7 +251,10 @@ final class DepositStatusTest extends PortalTestCase
         $block = $this->statusBlock();
         self::assertSame(2, substr_count($block, 'class="kalaka-pay-card"'));
         self::assertStringContainsString('name="amount" value="6000.00000000"', $block);
-        self::assertStringContainsString('Foglaló befizetése bankkártyával (6 000 Ft)', str_replace("\u{00A0}", ' ', $block));
+        self::assertStringContainsString(
+            'Foglaló befizetése bankkártyával (6 000 Ft)',
+            str_replace("\u{00A0}", ' ', $block)
+        );
         self::assertStringContainsString(
             'Teljes összeg befizetése bankkártyával (16 000 Ft)',
             str_replace("\u{00A0}", ' ', $block)
@@ -284,7 +287,11 @@ final class DepositStatusTest extends PortalTestCase
         $transfer = $this->read()->transfer;
         self::assertNotNull($transfer);
         self::assertSame(
-            [['Foglaló (te fizeted)', '6000'], ['Teljes összeg (te fizeted)', '16000'], ['Összeg (Gyülekezet fizeti)', '7500']],
+            [
+                ['Foglaló (te fizeted)', '6000'],
+                ['Teljes összeg (te fizeted)', '16000'],
+                ['Összeg (Gyülekezet fizeti)', '7500'],
+            ],
             array_map(
                 static fn (array $row): array => [$row[0], rtrim(rtrim($row[1]->amount(), '0'), '.')],
                 MoneyWords::transferAmounts($transfer)

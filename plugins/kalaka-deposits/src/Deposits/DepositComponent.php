@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kalaka\Deposits;
 
 use Kalaka\Deposits\Api\Deposits;
+use Kalaka\Deposits\Retention\DepositRetention;
 use Kalaka\Foundation\Api\Error\InvalidInput;
 use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Pricing\Api\ConfigurableFeeComponent;
@@ -14,6 +15,8 @@ use Kalaka\Pricing\Api\FeeComponentInput;
 use Kalaka\Pricing\Api\FeeStage;
 use Kalaka\Pricing\Api\FeeTargets;
 use Kalaka\Pricing\Api\ProposedComponentSettings;
+use Kalaka\Pricing\Api\RetentionInput;
+use Kalaka\Pricing\Api\RetentionRule;
 
 /**
  * The deposit's fee component: the money settings file of `wp kalaka money-settings` carries the event's
@@ -26,7 +29,7 @@ use Kalaka\Pricing\Api\ProposedComponentSettings;
  * or an apply's settings, `ProposedDeposit::component()`) replaces the stored one everywhere; a proposed removal
  * (null) means no deposit, not a read of the stored row.
  */
-final class DepositComponent implements ConfigurableFeeComponent, ConfirmationThreshold
+final class DepositComponent implements ConfigurableFeeComponent, ConfirmationThreshold, RetentionRule
 {
     public const ID = 'deposit';
 
@@ -62,6 +65,15 @@ final class DepositComponent implements ConfigurableFeeComponent, ConfirmationTh
         $amount = $this->amountOf($input->facts->registration->eventId);
 
         return $amount === null ? null : Money::of($amount, $input->owed->currency());
+    }
+
+    /**
+     * The deposit as the event's retention rule: min(paid, deposit), the participant counted first, the rest of the
+     * deposit shared by the other payers in key order; no deposit row keeps nothing. A plain read.
+     */
+    public function kept(RetentionInput $input): array
+    {
+        return (new DepositRetention($this->proposedAmount, $this->proposed, $this->settings))->kept($input);
     }
 
     public function settingsToArray(int $eventId): array

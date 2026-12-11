@@ -30,10 +30,8 @@ use Kalaka\Pricing\Api\Confirmations;
 use Kalaka\Pricing\Api\ConfirmationThresholds;
 use Kalaka\Pricing\Api\FeeComponentFailed;
 use Kalaka\Pricing\Api\ManualConfirmations;
-use Kalaka\Pricing\CoreFeeComponents;
 use Kalaka\Registrations\Api\FieldCorrections;
 use Kalaka\Registrations\Api\RegistrationKey;
-use Kalaka\Registrations\Api\Registrations;
 use Kalaka\Registrations\Api\RequestKind;
 use Kalaka\Registrations\Api\RequestState;
 use Kalaka\Registrations\Api\Requests;
@@ -68,8 +66,6 @@ final class RegistrationDetail
         private readonly StatusActs $statusActs = new StatusActs(),
         private readonly FieldEditing $editing = new FieldEditing(),
         private readonly FieldCorrections $corrections = new FieldCorrections(),
-        private readonly Registrations $registrations = new Registrations(),
-        private readonly CoreFeeComponents $components = new CoreFeeComponents(),
     ) {
     }
 
@@ -142,7 +138,12 @@ final class RegistrationDetail
             $read['registration']['unconfirm_reconfirms'] = $reconfirms === null ? null
                 : ($viewMoney ? $reconfirms : 'yes');
             $depositApplies = $reconfirms === 'payments' && $viewMoney && $this->depositApplies($key, $event);
-            $read['registration']['unconfirm_warning'] = $this->unconfirmWarning($key, $viewMoney, $reconfirms, $depositApplies);
+            $read['registration']['unconfirm_warning'] = $this->unconfirmWarning(
+                $key,
+                $viewMoney,
+                $reconfirms,
+                $depositApplies
+            );
         }
         if ($viewMoney) {
             $read['registration']['manual_confirmation'] = $this->manualConfirmationPart($key);
@@ -386,17 +387,13 @@ final class RegistrationDetail
     {
         try {
             $now = Runner::current()->clock()->now();
-            $facts = $this->registrations->factsOf($key, $event, $now);
-            if ($facts === null) {
-                return false;
-            }
             $summary = $this->ledger->summaryOf($key);
             $owed = Money::zero($event->currency);
             foreach ($summary->payers() as $payer) {
                 $owed = $owed->plus($payer->charged);
             }
 
-            return ConfirmationThresholds::of($this->components->list(), $facts, $owed, $now) !== null;
+            return ConfirmationThresholds::forRegistration($key, $event, $owed, $now) !== null;
         } catch (\Throwable) {
             return false;
         }
