@@ -167,6 +167,7 @@ export const MANUAL = {
 	unknown: 'Ismeretlen kód:',
 	reason_withdrawn: 'lemondott', // status words, lowercase after a code; „lemondott” per the owner's rename (lektor 1, J9)
 	reason_removed: 'törölt',
+	reason_waitlisted: 'várólistás',
 	tooMany: 'Egyszerre legfeljebb 1000 jelentkezőnek küldhető levél.',
 	send: 'Küldés',
 	sending: 'Küldés…',

@@ -1,6 +1,6 @@
 /**
- * The registrations a send skips (withdrawn or removed), in the dialog and in its answer: only the per-status totals
- * („Kihagyva: 1 törölt, 1 lemondott”), and a text button that opens their list in a popup of its own. The button's label
+ * The registrations a send skips (withdrawn, removed or waitlisted), in the dialog and in its answer: only the per-status
+ * totals („Kihagyva: 1 törölt, 1 lemondott”), and a text button that opens their list in a popup of its own. The button's label
  * never changes with the state.
  */
 import { useState } from '@wordpress/element';
