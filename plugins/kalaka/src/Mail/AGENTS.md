@@ -227,8 +227,9 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   carries the caller's warnings, `paused` and `held`, on every path: a grant
   holder cannot read the sender's state, so this is where they learn the mail waits. The
   optional `request_key` makes a repeat in the same event return the first
-  batch and queue nothing; the same key for another body or other codes (a view selection's included, as it
-  resolves now) is refused. A send's plan (which codes queue, which are skipped and why, which
+  batch and queue nothing: a view selection repeats on the same key, body and sender whatever the view
+  resolves to now, and the same key for another body, another sender or other codes (a listed selection's)
+  is refused. [UNAPPROVED R580] A send's plan (which codes queue, which are skipped and why, which
   are no registration of the event) is the one `SendManualMail::plan()`, which
   the use case runs and the command line's preview shows; a code that is no
   registration of the event refuses the batch (`UnknownRegistrationCode`). Any

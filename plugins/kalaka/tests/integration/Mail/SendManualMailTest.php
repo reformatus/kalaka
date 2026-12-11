@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Kalaka\Tests\Integration\Mail;
 
+use Kalaka\Foundation\Api\Actor\Actor;
 use Kalaka\Foundation\Api\Actor\CliActor;
 use Kalaka\Foundation\Api\Error\InvalidInput;
 use Kalaka\Foundation\Api\Error\SystemFailure;
@@ -19,7 +20,7 @@ use Kalaka\Registrations\Api\RegistrationStatus;
 final class SendManualMailTest extends MailBodyTestCase
 {
     /** @param array<string, mixed> $input */
-    private function send(array $input, ?CliActor $actor = null): array
+    private function send(array $input, ?Actor $actor = null): array
     {
         return (new ManualMails())->send($input, $actor ?? new CliActor(null), $this->runner);
     }
@@ -211,6 +212,16 @@ final class SendManualMailTest extends MailBodyTestCase
         $this->runner->run(new SendManualMail(), $this->input($event, $body, ['00A0']), new CliActor(null));
     }
 
+    /**
+     * @param array<string, mixed> $selection
+     * @param array<string, mixed> $more
+     * @return array<string, mixed>
+     */
+    private function viewInput(int $event, int $body, array $selection, array $more = []): array
+    {
+        return ['event_id' => $event, 'body_id' => $body, 'selection' => $selection] + $more;
+    }
+
     public function testTheSameRequestKeyIsARepeatThatQueuesNothing(): void
     {
         [$event, $body] = $this->ready();
@@ -255,6 +266,122 @@ final class SendManualMailTest extends MailBodyTestCase
                 self::assertCount(1, $this->deliveries());
             }
         }
+    }
+
+    public function testAViewRepeatIsAnsweredWhenTheMatchingSetGrewSinceTheFirstSend(): void
+    {
+        [$event, $body] = $this->ready();
+        $input = $this->viewInput($event, $body, ['view' => 0], ['request_key' => 'abcdefgh-1']);
+
+        $first = $this->send($input, $this->admin);
+        $this->registration($event, '00A5');
+        $again = $this->send($input, $this->admin);
+
+        self::assertFalse($first['repeat']);
+        self::assertSame(2, $first['queued']);
+        self::assertTrue($again['repeat']);
+        self::assertSame($first['batch_id'], $again['batch_id']);
+        self::assertSame(2, $again['queued']);
+        self::assertSame([], $again['skipped']);
+        self::assertCount(2, $this->deliveries());
+        self::assertSame(1, $this->batchCount());
+    }
+
+    public function testAViewRepeatIsAnsweredWhenTheViewMatchesNothingNow(): void
+    {
+        [$event, $body] = $this->ready();
+        $selection = ['view' => 0, 'filters' => [
+            ['field' => 'status', 'operator' => 'isAny', 'value' => ['registered']],
+        ]];
+        $input = $this->viewInput($event, $body, $selection, ['request_key' => 'abcdefgh-1']);
+        $first = $this->send($input, $this->admin);
+
+        global $wpdb;
+        $wpdb->update($wpdb->prefix . 'kalaka_registrations', ['status' => 'waitlisted'], ['event_id' => $event]);
+        $again = $this->send($input, $this->admin);
+
+        self::assertTrue($again['repeat']);
+        self::assertSame($first['batch_id'], $again['batch_id']);
+        self::assertSame(2, $again['queued']);
+        self::assertCount(2, $this->deliveries());
+        self::assertSame(1, $this->batchCount());
+    }
+
+    public function testAViewRepeatWithAnotherSenderOrAnotherBodyIsRefused(): void
+    {
+        [$event, $body] = $this->ready();
+        $input = $this->viewInput($event, $body, ['view' => 0], ['request_key' => 'abcdefgh-1']);
+        $this->send($input, $this->admin);
+        $other = $this->document($event, $this->paragraph('Más'));
+
+        foreach (
+            [
+                [$input, new CliActor(null)],
+                [$this->viewInput($event, $other, ['view' => 0], ['request_key' => 'abcdefgh-1']), $this->admin],
+            ] as [$retry, $actor]
+        ) {
+            try {
+                $this->send($retry, $actor);
+                self::fail('A key used for another request is refused.');
+            } catch (InvalidInput) {
+                self::assertCount(2, $this->deliveries());
+                self::assertSame(1, $this->batchCount());
+            }
+        }
+    }
+
+    public function testTwoSendsToOneViewWithoutTheSameKeyAfterTheSetChangedBothSend(): void
+    {
+        [$event, $body] = $this->ready();
+        $first = $this->send($this->viewInput($event, $body, ['view' => 0]), $this->admin);
+        $this->registration($event, '00A5');
+        $second = $this->send($this->viewInput($event, $body, ['view' => 0]), $this->admin);
+
+        self::assertFalse($first['repeat']);
+        self::assertFalse($second['repeat']);
+        self::assertSame(2, $first['queued']);
+        self::assertSame(3, $second['queued']);
+        self::assertNotSame($first['batch_id'], $second['batch_id']);
+        self::assertCount(5, $this->deliveries());
+        self::assertSame(2, $this->batchCount());
+    }
+
+    public function testARunThatLosesTheRaceForTheKeyAnswersAViewSelectionAsARepeat(): void
+    {
+        [$event, $body] = $this->ready();
+        $raced = false;
+        $competing = function (string $query) use (&$raced, $event, $body): string {
+            global $wpdb;
+            if (!$raced && str_contains($query, 'INSERT IGNORE INTO `' . $wpdb->prefix . 'kalaka_mail_batches`')) {
+                $raced = true;
+                // The other run committed first, with the set of rows it had then: one code, not the two the view
+                // has now.
+                $wpdb->insert($wpdb->prefix . 'kalaka_mail_batches', [
+                    'event_id' => $event, 'version' => 1, 'body_id' => $body,
+                    'request_key' => 'abcdefgh-1', 'created_at' => '2026-11-30 09:00:00.000000',
+                    'created_by' => $this->admin->userId, 'queued' => 1, 'skipped' => 0,
+                ]);
+                $wpdb->insert($wpdb->prefix . 'kalaka_mail_batch_members', [
+                    'batch_id' => $wpdb->insert_id, 'code' => '00A0', 'event_id' => $event, 'outcome' => 'queued',
+                ]);
+            }
+
+            return $query;
+        };
+        add_filter('query', $competing);
+        try {
+            $result = $this->send(
+                $this->viewInput($event, $body, ['view' => 0], ['request_key' => 'abcdefgh-1']),
+                $this->admin
+            );
+        } finally {
+            remove_filter('query', $competing);
+        }
+
+        self::assertTrue($raced);
+        self::assertTrue($result['repeat']);
+        self::assertSame([], $this->deliveries());
+        self::assertSame(1, $this->batchCount());
     }
 
     public function testARequestKeyIsPerEvent(): void

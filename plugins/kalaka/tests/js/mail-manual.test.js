@@ -56,6 +56,30 @@ describe( 'request keys', () => {
 		keys.spend( first );
 		expect( keys.keyFor( 6, { codes: [ 'A' ] } ) ).toBe( second );
 	} );
+
+	test( 'an unanswered attempt keeps its key while another send goes in between', () => {
+		const keys = createKeys( counting() );
+		const a = keys.keyFor( 5, { codes: [ 'A' ] } );
+		keys.lost( a );
+		const b = keys.keyFor( 6, { codes: [ 'A' ] } );
+		keys.spend( b );
+		expect( keys.keyFor( 5, { codes: [ 'A' ] } ) ).toBe( a );
+	} );
+
+	test( 'a refusal spends a key that never lost an answer', () => {
+		const keys = createKeys( counting() );
+		const first = keys.keyFor( 5, ALL );
+		keys.refuse( first );
+		expect( keys.keyFor( 5, ALL ) ).not.toBe( first );
+	} );
+
+	test( 'a refusal after a lost answer keeps the key: the lost attempt may have queued its batch', () => {
+		const keys = createKeys( counting() );
+		const first = keys.keyFor( 5, ALL );
+		keys.lost( first );
+		keys.refuse( first );
+		expect( keys.keyFor( 5, ALL ) ).toBe( first );
+	} );
 } );
 
 describe( 'a refusal', () => {

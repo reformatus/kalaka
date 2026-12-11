@@ -1,6 +1,7 @@
 /**
  * The manual mail form (piece 4): what the preview shows, that nothing is chosen for the user, that a double click and
- * a retry of an attempt without an answer is the same request (one request key), that a success, a refusal or a changed body is another, what each answer
+ * a retry of an attempt without an answer is the same request (one request key), that a success, or a refusal of an
+ * attempt that never lost an answer, or a changed body is another, what each answer
  * says (queued, skipped, repeat, paused, held), and that a refusal keeps the dialog with the server's own text.
  *
  * The real form, with small stand-ins for wp-components; `api.js` stays real, so what is asserted is the REST call.
@@ -297,7 +298,28 @@ describe( 'the send', () => {
 		expect( keys[ 1 ] ).not.toBe( keys[ 0 ] );
 	} );
 
-	test( 'a network retry after the matching set changed is refused and shown as an ordinary refusal; the next send is new again', async () => {
+	test( 'a network retry after the matching set changed is answered as a repeat of the first batch', async () => {
+		let attempt = 0;
+		const repeat = { ...SENT, repeat: true };
+		route( {
+			send: () => {
+				attempt++;
+				return attempt === 1 ? Promise.reject( new TypeError( 'Failed to fetch' ) ) : Promise.resolve( repeat );
+			},
+		} );
+		await render( { selection: { view: 3, grant: 0 } } );
+		await choose( '20' );
+		await submit();
+		expect( notices( 'error' ) ).toHaveLength( 1 );
+		await submit();
+		// The server answers the first batch: the same request key, nothing queued twice.
+		expect( notices( 'info' ) ).toEqual( [ 'Ez a levél korábban már a küldési sorba került (2 levél), ezért újabb levél nem került a sorba.' ] );
+		const keys = calls( 'send-manual-mail' ).map( ( c ) => c.data.input.request_key );
+		expect( keys ).toHaveLength( 2 );
+		expect( keys[ 1 ] ).toBe( keys[ 0 ] );
+	} );
+
+	test( 'a refusal after a lost answer keeps the key: the next press retries the same request, never a second batch', async () => {
 		let attempt = 0;
 		const text = 'A kérés adatai nem egyeznek.';
 		route( {
@@ -322,7 +344,8 @@ describe( 'the send', () => {
 		const keys = calls( 'send-manual-mail' ).map( ( c ) => c.data.input.request_key );
 		expect( keys ).toHaveLength( 3 );
 		expect( keys[ 1 ] ).toBe( keys[ 0 ] );
-		expect( keys[ 2 ] ).not.toBe( keys[ 1 ] );
+		// The lost attempt may have queued its batch, so the key stays until one answer arrives.
+		expect( keys[ 2 ] ).toBe( keys[ 0 ] );
 	} );
 
 	test( 'a changed body is another request: another key', async () => {

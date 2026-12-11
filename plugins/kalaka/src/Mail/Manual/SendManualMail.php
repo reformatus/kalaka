@@ -49,7 +49,9 @@ use Kalaka\Registrations\Api\Registrations;
  * - A code that is no registration of the event refuses the whole batch (`UnknownRegistrationCode`); a selection
  *   that matches no row is refused (`InvalidInput`).
  * - The optional `request_key` is the repeat guard: the same key in the same event returns the first batch and
- *   queues nothing; the same key with another body or other codes is refused, never merged.
+ *   queues nothing; the same key with another body, another sender or other codes (a listed selection's) is
+ *   refused, never merged. A view selection's codes are read again at every send, so its repeat is decided by the
+ *   key, the body and the sender alone, whatever the view resolves to now ([UNAPPROVED N2080]).
  * - It runs no evaluation: it writes no registration, and a delivery maps to no registration lock.
  */
 final class SendManualMail implements AdminUseCase
@@ -225,7 +227,7 @@ final class SendManualMail implements AdminUseCase
      * @throws NotFound no such event
      * @throws UnknownRegistrationCode a code is no registration of the event
      * @throws InvalidInput the selection matches no row, the body is of another event, or the request key was
-     *   used with another body or codes
+     *   used with another body, another sender or other codes
      * @throws BodyUnpublished the body is not published
      * @throws SystemFailure the body's facts were not read before the run
      */
@@ -234,9 +236,6 @@ final class SendManualMail implements AdminUseCase
         $eventId = (int) $input['event_id'];
         $bodyId = (int) $input['body_id'];
         $codes = $this->codesOf($input);
-        if ($codes === []) {
-            throw new InvalidInput();
-        }
         $requestKey = isset($input['request_key']) ? (string) $input['request_key'] : null;
 
         $event = $this->events->find($eventId) ?? throw new NotFound();
@@ -248,12 +247,16 @@ final class SendManualMail implements AdminUseCase
         if ($body->eventId !== $eventId) {
             throw new InvalidInput();
         }
-        // A repeat is answered as one even when the body was unpublished since the first send.
-        if ($requestKey !== null) {
-            $stored = $this->query->ofRequestKey($eventId, $requestKey);
-            if ($stored !== null) {
-                return $this->repeat($stored, $bodyId, $codes, $warnings);
-            }
+        // A repeat is answered as one even when the body was unpublished since the first send, and, for a view
+        // selection, even when the view matches other rows or no row now: the key names the attempt, and that
+        // attempt queued its batch already ([UNAPPROVED N2080]). The lookup therefore comes before the refusal of
+        // a selection that matches nothing.
+        $repeat = $this->repeatOf($input, $requestKey, $bodyId, $codes, $warnings, self::userOf($context->actor()));
+        if ($repeat !== null) {
+            return $repeat;
+        }
+        if ($codes === []) {
+            throw new InvalidInput();
         }
         if (!$body->published) {
             throw new BodyUnpublished();
@@ -277,7 +280,9 @@ final class SendManualMail implements AdminUseCase
             // The same key in a run that finished first (the unique key made this insert wait for it).
             $stored = $requestKey === null ? null : $this->query->ofRequestKey($eventId, $requestKey);
 
-            return $stored === null ? throw new NotFound() : $this->repeat($stored, $bodyId, $codes, $warnings);
+            return $stored === null
+                ? throw new NotFound()
+                : $this->repeat($stored, $input, $bodyId, $codes, $warnings, self::userOf($context->actor()));
         }
 
         $keys = [];
@@ -353,28 +358,77 @@ final class SendManualMail implements AdminUseCase
     }
 
     /**
+     * The first batch of this request key, when this call is a repeat of it: answered before the selection is
+     * judged, so a retry whose answer was lost still finds its batch ([UNAPPROVED N2080]).
+     *
+     * @param array<string, mixed> $input
+     * @param list<string> $codes
+     * @param array{paused: bool, held: bool} $warnings
+     * @return ?array{
+     *     batch_id: int, queued: int, skipped: list<array{code: string, reason: string}>, repeat: bool,
+     *     paused: bool, held: bool,
+     * }
+     * @throws InvalidInput when the same key was used for another request
+     */
+    private function repeatOf(
+        array $input,
+        ?string $requestKey,
+        int $bodyId,
+        array $codes,
+        array $warnings,
+        ?int $user,
+    ): ?array {
+        if ($requestKey === null) {
+            return null;
+        }
+        $stored = $this->query->ofRequestKey((int) $input['event_id'], $requestKey);
+
+        return $stored === null ? null : $this->repeat($stored, $input, $bodyId, $codes, $warnings, $user);
+    }
+
+    /**
      * The first batch of a request key, when this call asks for the same thing.
      *
+     * A listed selection must name the same codes as before. A view selection's codes are read again at every
+     * send, so its retry may find another set or none: it is a repeat when the key, the body and the sender are
+     * the same, whatever the view resolves to now ([UNAPPROVED N2080]).
+     *
+     * @param array<string, mixed> $input
      * @param list<string> $codes
      * @param array{paused: bool, held: bool} $warnings
      * @return array{
      *     batch_id: int, queued: int, skipped: list<array{code: string, reason: string}>, repeat: bool,
      *     paused: bool, held: bool,
      * }
-     * @throws InvalidInput when the body or the codes differ
+     * @throws InvalidInput when the body, the sender or the codes (of a listed selection) differ
      */
-    private function repeat(MailBatch $stored, int $bodyId, array $codes, array $warnings): array
-    {
+    private function repeat(
+        MailBatch $stored,
+        array $input,
+        int $bodyId,
+        array $codes,
+        array $warnings,
+        ?int $user,
+    ): array {
         $outcomes = [];
         foreach ($this->query->members($stored->id) as $member) {
             $outcomes[$member->code] = $member->outcome;
         }
-        $storedCodes = array_keys($outcomes);
-        sort($storedCodes);
-        $given = $codes;
-        sort($given);
-        if ($stored->bodyId !== $bodyId || $storedCodes !== $given) {
+        if ($stored->bodyId !== $bodyId) {
             throw new InvalidInput();
+        }
+        if (self::fromView($input)) {
+            if ($stored->createdBy !== $user) {
+                throw new InvalidInput();
+            }
+        } else {
+            $storedCodes = array_keys($outcomes);
+            sort($storedCodes);
+            $given = $codes;
+            sort($given);
+            if ($storedCodes !== $given) {
+                throw new InvalidInput();
+            }
         }
 
         return [
@@ -383,6 +437,18 @@ final class SendManualMail implements AdminUseCase
             'skipped' => self::skipped($outcomes),
             'repeat' => true,
         ] + $warnings;
+    }
+
+    /**
+     * Whether the selection is the rows of a held view rather than a list of codes.
+     *
+     * @param array<string, mixed> $input
+     */
+    private static function fromView(array $input): bool
+    {
+        $selection = (array) ($input['selection'] ?? []);
+
+        return !isset($selection['codes']) && isset($selection['view']);
     }
 
     /**

@@ -7,7 +7,7 @@
  * that do not exist (full access only), and the event's published bodies, which are the choice. Nothing is chosen
  * for the user. The send is the ability `kalaka/send-manual-mail` with a request key that names one send attempt: a
  * retry of an attempt without an answer (a lost answer, a double click) carries the same key and queues nothing
- * twice; a success or a refusal spends it and the next send gets a fresh one (`createKeys`); while a send runs a
+ * twice; a success, or a refusal of a key that never lost an answer, spends it (`createKeys`); while a send runs a
  * second submit is ignored. The answer is shown in the dialog
  * (queued, skipped, a repeat, `paused`, `held`) and the dialog then only closes. A refusal shows the server's own
  * text and keeps the dialog. More codes than one send may hold come back as the server's 400, shown as its own
@@ -117,10 +117,13 @@ export function ManualMailForm( { event, previewPath, selection, onClose, onSent
 				onSent( answer );
 			}
 		} catch ( error ) {
-			// A refusal ends the attempt (the server stored nothing), so the next send is a new one. A lost answer or a
-			// server error keeps the key, so pressing Küldés again is a retry, not a second send.
+			// A refusal ends the attempt only while no attempt of this key lost its answer (the server stored
+			// nothing then). After a lost answer or a server error the key is kept: the next press retries the same
+			// request, never a second batch, until one answer arrives.
 			if ( isRefusal( error ) ) {
-				keyFor.current.spend( key );
+				keyFor.current.refuse( key );
+			} else {
+				keyFor.current.lost( key );
 			}
 			setFailed( problemText( error, COMMON.actFail ) );
 		}
