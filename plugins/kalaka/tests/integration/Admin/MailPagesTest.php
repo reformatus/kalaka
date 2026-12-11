@@ -7,6 +7,8 @@ namespace Kalaka\Tests\Integration\Admin;
 use Kalaka\Admin\Api\Access;
 use Kalaka\Admin\Grid\GridPage;
 use Kalaka\Admin\Mail\MailPages;
+use Kalaka\Admin\Mail\TemplateEditor;
+use Kalaka\Admin\Mail\Texts;
 
 /**
  * The mail screens' pages (prototype): the event's „Levelek” submenu item and the site's „Levelezés” page exist for
@@ -63,6 +65,44 @@ final class MailPagesTest extends GrantTestCase
         self::assertSame('kalaka-mail', $GLOBALS['menu']['4.001'][2]);
         self::assertSame('none', $GLOBALS['menu']['4.001'][6]);
         self::assertContains(sprintf('kalaka-event-%d-mail', $event), $this->submenu(GridPage::slug($event)));
+    }
+
+    public function testTheTemplateEditorsBackLabelFollowsItsLink(): void
+    {
+        $event = $this->createEvent();
+        wp_set_current_user($this->admin->userId);
+        $template = wp_insert_post([
+            'post_type' => 'kalaka_mail',
+            'post_status' => 'draft',
+            'post_title' => 'Sablon',
+            'meta_input' => ['kalaka_event_id' => $event],
+        ]);
+
+        $label = (string) wp_json_encode(Texts::EDITOR_BACK);
+        self::assertStringContainsString($label, $this->editorScript((int) $template));
+
+        // An event that is gone: the link falls back to the site's page, as it does for an archived one.
+        update_post_meta((int) $template, 'kalaka_event_id', $event + 1000);
+
+        $script = $this->editorScript((int) $template);
+        self::assertStringContainsString((string) wp_json_encode(Texts::EDITOR_BACK_SITE), $script);
+        self::assertStringNotContainsString($label, $script);
+    }
+
+    /** What the template editor's page adds after the editor's own script. */
+    private function editorScript(int $template): string
+    {
+        set_current_screen('kalaka_mail');
+        $GLOBALS['post'] = get_post($template);
+        wp_scripts()->add_data('wp-edit-post', 'after', []);
+        try {
+            TemplateEditor::editorAssets();
+
+            return implode("\n", (array) wp_scripts()->get_data('wp-edit-post', 'after'));
+        } finally {
+            unset($GLOBALS['post']);
+            set_current_screen('front');
+        }
     }
 
     public function testAGrantHolderGetsNeitherPage(): void

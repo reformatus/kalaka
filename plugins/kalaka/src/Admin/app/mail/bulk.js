@@ -53,8 +53,7 @@ function BulkDialog( { event, previewPath, items, selection, closeModal, onSent,
 
 export function manualMailAction( { eligible, event, previewPath, onSent } ) {
 	// The event's request keys for the page load (not for this action object, which the grid rebuilds when the tab
-	// changes): the dialog is opened and closed on the same rows and body as often as the admin likes and that stays
-	// one request.
+	// changes), so an attempt without an answer stays one request when the dialog is closed and opened again.
 	const keys = pageKeys( event );
 	return {
 		id: 'kalaka-manual-mail',
