@@ -1,7 +1,8 @@
 /**
  * The manual mail form (piece 4): what the preview shows, that nothing is chosen for the user, that a double click and
- * a retry of an attempt without an answer is the same request (one request key), that a success, or a refusal of an
- * attempt that never lost an answer, or a changed body is another, what each answer
+ * a retry of an attempt without an answer is the same request (one request key), also after a success that came when
+ * the dialog was already closed; that a success the dialog showed, or a refusal of an attempt that never lost an
+ * answer, or a changed body is another; what each answer
  * says (queued, skipped, repeat, paused, held), and that a refusal keeps the dialog with the server's own text.
  *
  * The real form, with small stand-ins for wp-components; `api.js` stays real, so what is asserted is the REST call.
@@ -446,6 +447,57 @@ describe( 'sends across reopenings', () => {
 		await submit();
 		expect( sentKeys() ).toHaveLength( 2 );
 		expect( sentKeys()[ 1 ] ).toBe( sentKeys()[ 0 ] );
+	} );
+
+	/** A send the test answers itself, so the dialog can be closed while it runs. */
+	const held = () => {
+		let answer;
+		const promise = new Promise( ( resolve ) => {
+			answer = () => resolve( SENT );
+		} );
+		return { promise, answer };
+	};
+
+	test( 'a success after the dialog was closed was seen by nobody: the next press is the same request', async () => {
+		const first = held();
+		let attempt = 0;
+		route( { send: () => ( ++attempt === 1 ? first.promise : Promise.resolve( { ...SENT, repeat: true } ) ) } );
+		const keys = createKeys();
+		await render( { keys } );
+		await choose( '20' );
+		await submit();
+		await reopen( { keys } );
+		await act( async () => first.answer() );
+		await choose( '20' );
+		await submit();
+		expect( sentKeys() ).toHaveLength( 2 );
+		expect( sentKeys()[ 1 ] ).toBe( sentKeys()[ 0 ] );
+		expect( notices( 'info' ) ).toHaveLength( 1 );
+	} );
+
+	test( 'two requests on one key: a lost second answer, then the first succeeding unseen, keeps the key', async () => {
+		const first = held();
+		let attempt = 0;
+		route( {
+			send: () => {
+				attempt++;
+				if ( attempt === 1 ) {
+					return first.promise;
+				}
+				return attempt === 2 ? Promise.reject( new TypeError( 'Failed to fetch' ) ) : Promise.resolve( SENT );
+			},
+		} );
+		const keys = createKeys();
+		await render( { keys } );
+		await choose( '20' );
+		await submit();
+		await reopen( { keys } );
+		await choose( '20' );
+		await submit();
+		await act( async () => first.answer() );
+		await submit();
+		expect( sentKeys() ).toHaveLength( 3 );
+		expect( new Set( sentKeys() ).size ).toBe( 1 );
 	} );
 
 	test( 'the same body to the same rows after a success is a new send: a new key', async () => {

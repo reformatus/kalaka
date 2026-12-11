@@ -7,8 +7,8 @@
  * that do not exist (full access only), and the event's published bodies, which are the choice. Nothing is chosen
  * for the user. The send is the ability `kalaka/send-manual-mail` with a request key that names one send attempt: a
  * retry of an attempt without an answer (a lost answer, a double click) carries the same key and queues nothing
- * twice; a success, or a refusal of a key that never lost an answer, spends it (`createKeys`); while a send runs a
- * second submit is ignored. The answer is shown in the dialog
+ * twice; a success the open dialog showed, or a refusal of a key that never lost an answer, spends it
+ * (`createKeys`); while a send runs a second submit is ignored. The answer is shown in the dialog
  * (queued, skipped, a repeat, `paused`, `held`) and the dialog then only closes. A refusal shows the server's own
  * text and keeps the dialog. More codes than one send may hold come back as the server's 400, shown as its own
  * sentence. [UNAPPROVED N291]
@@ -48,6 +48,14 @@ export function ManualMailForm( { event, previewPath, selection, onClose, onSent
 	if ( ! keyFor.current ) {
 		keyFor.current = keys || pageKeys( event );
 	}
+	// Whether this dialog is still there to show an answer: × and Esc close it while a send runs.
+	const shown = useRef( false );
+	useEffect( () => {
+		shown.current = true;
+		return () => {
+			shown.current = false;
+		};
+	}, [] );
 	// Whether sending is paused and whether the event is held, before anything is queued. Full access's reads: a
 	// refusal leaves the answer as the only place to learn it.
 	const [ standing, setStanding ] = useState( { paused: false, held: false } );
@@ -106,12 +114,16 @@ export function ManualMailForm( { event, previewPath, selection, onClose, onSent
 		setNoBody( false );
 		sending.current = true;
 		setBusy( true );
-		// The attempt's key: the pending one while the last attempt has no answer, else a fresh one.
+		// The attempt's key: the pending one while the last attempt has no answer the user saw, else a fresh one.
 		const id = parseInt( bodyId, 10 );
 		const key = keyFor.current.keyFor( id, selection );
 		try {
 			const answer = await api.sendManual( event, id, selection, key );
-			keyFor.current.spend( key );
+			// A success nobody saw does not end the attempt: the next press is the same request, and the server
+			// answers it with this batch.
+			if ( shown.current ) {
+				keyFor.current.spend( key );
+			}
 			setResult( answer );
 			if ( onSent ) {
 				onSent( answer );
