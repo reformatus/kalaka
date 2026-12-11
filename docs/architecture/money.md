@@ -197,8 +197,9 @@ reports and invoices can always be rebuilt from the lines.
   a new record if it qualifies; the old one and the flag are never revived.
 - **Deposit payment request** (with the deposit extension): max(0, threshold −
   all payers' payments so far), rounded up to the payable unit and capped at
-  the participant's remaining balance; none for waitlisted registrations, once
-  the registration is confirmed, or while a request awaits an answer.
+  the participant's remaining balance, itself read as a payable amount (rounded
+  up to the same unit); none for waitlisted registrations, once the
+  registration is confirmed, or while a request awaits an answer.
 
 **What follows:** "confirmed" means "this person is coming", decided once and
 kept, not "paid in full now".

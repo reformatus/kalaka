@@ -28,8 +28,9 @@ confirmation threshold, the status page's deposit payment request and the retent
   (`Api\Deposits::propose()` with `Pricing\Api\MoneySettings`): preview, then apply. Turning it off deletes
   the row only.
 - The component `deposit` is a `Pricing\Api\ConfigurableFeeComponent`: the money settings file of
-  `wp kalaka money-settings` reads and writes it through `settingsToArray()` and `settingsFromArray()`, which
-  only call `Api\Deposits`. It composes last (the extras stage) and writes no fee line.
+  `wp kalaka money-settings` reads and writes it through `settingsToArray()` and `settingsFromArray()`: the
+  first reads the stored row, the second proposes through `Api\Deposits`. It composes last (the extras stage)
+  and writes no fee line.
 - The same instance is contributed as the fee component and as the retention rule `deposit`
   (`Contributions::feeComponent()` and `retentionRule()`). It implements `Pricing\Api\ConfirmationThreshold`:
   the event's deposit as the amount every payer's payments together must reach, or null without a row (core's
