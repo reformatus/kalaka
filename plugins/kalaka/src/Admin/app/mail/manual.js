@@ -17,14 +17,15 @@ export function newRequestKey( random = Math.random ) {
 
 /**
  * The request key of a send attempt. A key names one attempt: it is made when a send starts (the Küldés press) and
- * is reused only while that attempt has no answer (a double press while the request runs, a retry after a network
- * failure or a server error, also from a reopened dialog), so the server answers the first batch and nothing is
- * queued twice. Attempts are told apart by their signature (the body and the selection), so an unanswered attempt
- * keeps its key while another send goes in between. `spend` ends an attempt for good: a success, or a refusal of a
- * key that never lost an answer. A refusal of a key that lost an answer proves nothing (the lost attempt may have
- * committed), so `lost` marks the key and `refuse` keeps it; only a success ends such an attempt. An edit between
- * attempts (another body or selection) is another request and gets a key of its own. The levélkeret is the
- * template's own property (walkthrough 8), so it is no input of the send and no part of the key.
+ * is reused only while the user has seen no answer to that attempt (a double press while the request runs, a retry
+ * after a network failure or a server error, a dialog closed while the send ran, also from a reopened dialog), so the
+ * server answers the first batch and nothing is queued twice. Attempts are told apart by their signature (the body
+ * and the selection), so an unanswered attempt keeps its key while another send goes in between. `spend` ends an
+ * attempt for good: a success the dialog showed, or a refusal of a key that never lost an answer. A refusal of a key
+ * that lost an answer proves nothing (the lost attempt may have committed), so `lost` marks the key and `refuse`
+ * keeps it; only a success ends such an attempt. An edit between attempts (another body or selection) is another
+ * request and gets a key of its own. The levélkeret is the template's own property (walkthrough 8), so it is no
+ * input of the send and no part of the key.
  *
  * `keyFor( bodyId, selection )` answers the pending attempt's key, or makes a new one; `spend( key )` ends it;
  * `lost( key )` marks its answer as lost; `refuse( key )` ends it unless an answer was lost.
