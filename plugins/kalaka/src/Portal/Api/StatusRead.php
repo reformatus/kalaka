@@ -19,6 +19,7 @@ use Kalaka\Ledger\Api\Ledger;
 use Kalaka\Ledger\Api\Payer;
 use Kalaka\Ledger\Api\PayerKinds;
 use Kalaka\Ledger\Api\PayerSummary;
+use Kalaka\Ledger\Api\Summary;
 use Kalaka\Payments\Api\CardAmountLimits;
 use Kalaka\Payments\Api\PaymentProviderInput;
 use Kalaka\Payments\Api\PaymentProviders;
@@ -27,9 +28,11 @@ use Kalaka\Portal\CardRefusalState;
 use Kalaka\Portal\LineLabels;
 use Kalaka\Portal\WithdrawRefusalState;
 use Kalaka\Pricing\Api\ConfirmationRule;
+use Kalaka\Pricing\Api\ConfirmationThresholds;
 use Kalaka\Pricing\Api\Confirmations;
+use Kalaka\Pricing\CoreFeeComponents;
+use Kalaka\Registrations\Api\RegistrationFacts;
 use Kalaka\Registrations\Api\RegistrationKey;
-use Kalaka\Registrations\Api\RegistrationRead;
 use Kalaka\Registrations\Api\Registrations;
 use Kalaka\Registrations\Api\RegistrationStatus;
 use Kalaka\Registrations\Api\StatusAct;
@@ -72,6 +75,7 @@ final class StatusRead
         private readonly PaymentProviders $providers = new PaymentProviders(),
         private readonly PaymentsInFlight $inFlight = new PaymentsInFlight(),
         private readonly PayerKinds $payerKinds = new PayerKinds(),
+        private readonly CoreFeeComponents $components = new CoreFeeComponents(),
     ) {
         $this->money = $money ?? new MoneyRead(labels: $labels);
     }
@@ -110,6 +114,8 @@ final class StatusRead
         $can = new RegistrationCan();
         $card = null;
         $amounts = null;
+        $depositApplies = false;
+        $depositMissing = null;
         $others = $registration->status->showsDetails() ? $this->otherPayerMoney($key, $event->currency) : [];
         if ($registration->status->isLive()) {
             $now = Runner::current()->clock()->now();
@@ -121,12 +127,31 @@ final class StatusRead
             );
             $facts = $this->registrations->factsOf($key, $event, $now);
             $awaits = $facts !== null && $facts->awaitsAnswer === true;
-            $payment = $this->payment($registration, $event, $confirmed, $awaits, $now, $facts?->paymentDue());
+            $summary = $this->ledger->summaryOf($key);
+            $payment = $this->payment($event, $confirmed, $awaits, $now, $facts?->paymentDue(), $summary);
             // One balance read per status read: the rule's input is the balance, never the display summary.
             $balances = $this->ledger->balancesOf($key);
             $balance = $balances->of(Payer::PARTICIPANT, $event->currency);
-            $transfer = $this->transfer($key, $event, $availability, $payment, $balances, $others);
-            [$can, $card, $amounts] = $this->card($key, $event, $availability, $payment, $balance);
+            $threshold = $facts === null ? null : $this->threshold($facts, $summary, $event, $now);
+            $depositApplies = $availability === Availability::Open && $threshold !== null;
+            $depositMissing = $this->missingDeposit(
+                $threshold,
+                $summary,
+                $event->currency,
+                $confirmed,
+                $awaits,
+                $availability
+            );
+            $transfer = $this->transfer(
+                $key,
+                $event,
+                $availability,
+                $payment,
+                $balances,
+                $others,
+                $depositMissing
+            );
+            [$can, $card, $amounts] = $this->card($key, $event, $availability, $payment, $balance, $depositMissing);
         }
         $can = $this->withdrawCan($registration->status, $event, $can);
 
@@ -146,6 +171,8 @@ final class StatusRead
             $cardRefusal,
             $amounts,
             $withdrawRefusal,
+            $depositApplies,
+            $depositMissing,
         );
     }
 
@@ -226,6 +253,7 @@ final class StatusRead
         Availability $availability,
         PaymentView $payment,
         Money $balance,
+        ?Money $missingDeposit,
     ): array {
         $provider = $this->providers->active();
         if ($provider === null) {
@@ -242,9 +270,15 @@ final class StatusRead
             $can = new RegistrationCan($payable && $idle && $provider->accepts($lookup));
             $amounts = null;
             if ($can->payCard && $full !== null) {
-                // One rule for the page and the endpoint; `advance` stays null until the deposit extension fills it.
+                // One rule for the page and the endpoint; the advance is the missing deposit while it is smaller
+                // than what is payable and at least the minimum.
                 $limits = CardAmountLimits::of($full);
-                $amounts = new CardAmountsView($full, null, $limits->min, $limits->max);
+                $advance = $missingDeposit !== null
+                    && $missingDeposit->isLessThan($full)
+                    && !$missingDeposit->isLessThan($limits->min)
+                        ? $missingDeposit
+                        : null;
+                $amounts = new CardAmountsView($full, $advance, $limits->min, $limits->max);
             }
 
             return [$can, $latest === null ? null : new CardPaymentView($latest->state, $latest->since), $amounts];
@@ -275,14 +309,13 @@ final class StatusRead
     }
 
     private function payment(
-        RegistrationRead $registration,
         Event $event,
         bool $confirmed,
         bool $awaits,
         \DateTimeImmutable $now,
         ?\DateTimeImmutable $due,
+        Summary $summary,
     ): PaymentView {
-        $summary = $this->ledger->summaryOf($registration->key);
         $participant = self::amounts($summary->of(Payer::PARTICIPANT, $event->currency));
         $others = [];
         foreach ($summary->payers() as $payer => $amounts) {
@@ -303,6 +336,9 @@ final class StatusRead
      * zero after rounding up. Each payer is rounded on its own, so one payer's overpayment never lowers what another
      * owes. Wider than `PayableNow`, which stays the participant's: online payment covers its lines only.
      *
+     * While a missing deposit is smaller than the participant's balance, the details carry it too, and
+     * `MoneyWords::transferAmounts()` shows the participant's row as „Foglaló" and „Teljes összeg".
+     *
      * @param list<OtherPayerMoney> $others
      */
     private function transfer(
@@ -312,6 +348,7 @@ final class StatusRead
         PaymentView $payment,
         Balances $balances,
         array $others,
+        ?Money $missingDeposit,
     ): ?TransferDetails {
         $beneficiary = trim((string) $event->transferBeneficiary);
         $account = trim((string) $event->transferAccount);
@@ -332,18 +369,98 @@ final class StatusRead
         if ($amounts === []) {
             return null;
         }
+        $balance = $balances->of(Payer::PARTICIPANT, $event->currency);
+        $advance = $missingDeposit !== null && $missingDeposit->isLessThan($balance) ? $missingDeposit : null;
         $prefix = trim((string) $event->transferReferencePrefix);
 
         return new TransferDetails(
             $beneficiary,
             $account,
             $amounts,
-            $prefix === '' ? $key->code : $prefix . ' ' . $key->code
+            $prefix === '' ? $key->code : $prefix . ' ' . $key->code,
+            $advance,
         );
     }
 
     private static function amounts(PayerSummary $summary): PayerAmounts
     {
         return new PayerAmounts($summary->payer, $summary->charged, $summary->paid, $summary->balance);
+    }
+
+    /** What every payer was charged together, from the ledger's summary. */
+    private static function charged(Summary $summary, Currency $currency): Money
+    {
+        $charged = Money::zero($currency);
+        foreach ($summary->payers() as $payer) {
+            $charged = $charged->plus($payer->charged);
+        }
+
+        return $charged;
+    }
+
+    /**
+     * The registration-wide threshold the components set, or null when none does. A component is inside code: one
+     * that throws is reported and read as absent, so the page never breaks on it (the evaluation flags it as any
+     * failing component).
+     */
+    private function threshold(
+        RegistrationFacts $facts,
+        Summary $summary,
+        Event $event,
+        \DateTimeImmutable $now,
+    ): ?Money {
+        try {
+            return ConfirmationThresholds::of(
+                $this->components->list(),
+                $facts,
+                self::charged($summary, $event->currency),
+                $now
+            );
+        } catch (\Throwable $failure) {
+            Boundary::report('Confirmation threshold of the status read', $failure);
+
+            return null;
+        }
+    }
+
+    /** What every payer paid together, from the ledger's summary. */
+    private static function paid(Summary $summary, Currency $currency): Money
+    {
+        $paid = Money::zero($currency);
+        foreach ($summary->payers() as $payer) {
+            $paid = $paid->plus($payer->paid);
+        }
+
+        return $paid;
+    }
+
+    /**
+     * The missing deposit (AC6): what the threshold still needs of every payer's payments together, rounded up to
+     * the payable unit, capped at the participant's balance (none when that is not positive). None when no
+     * threshold applies, the registration is confirmed or awaits an answer, the event is not open, or nothing is
+     * missing. The owed total is the ledger summary's, never a fee composition: the page reads no composition.
+     */
+    private function missingDeposit(
+        ?Money $threshold,
+        Summary $summary,
+        Currency $currency,
+        bool $confirmed,
+        bool $awaits,
+        Availability $availability,
+    ): ?Money {
+        if ($threshold === null || $confirmed || $awaits || $availability !== Availability::Open) {
+            return null;
+        }
+        $missing = $threshold->minus(self::paid($summary, $currency));
+        if (!$missing->isPositive()) {
+            return null;
+        }
+        $missing = $missing->roundedUpToPayableUnit();
+        $balance = $summary->of(Payer::PARTICIPANT, $currency)->balance;
+        if (!$balance->isPositive()) {
+            return null;
+        }
+
+        return $missing->isGreaterThan($balance) ? $balance : $missing;
     }
 }

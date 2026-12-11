@@ -59,6 +59,10 @@ use Kalaka\Registrations\Api\SecretLinks;
  * `RegistrationStatusView::paymentDeadlineDay()`, through `Portal\Api\MailMoney`, and made only for a body that
  * mentions the key (an inline value or a condition), so a mail that never reads it costs no status read.
  * [UNAPPROVED N1800]
+ *
+ * The amount still needed, `registration.amount_needed`: a number with its money text (D3), the missing deposit on
+ * an event with a deposit and otherwise the participant's balance rounded up, and none where the page offers
+ * nothing. Made through `Portal\Api\MailMoney` too, and only for a body that mentions it.
  */
 final class MailValues
 {
@@ -70,6 +74,12 @@ final class MailValues
 
     /** [UNAPPROVED N1800] the status page's shown payment deadline, a date, or none where it shows no deadline. */
     public const PAYMENT_DUE = 'registration.payment_due';
+
+    /**
+     * What the registration still needs to pay now, a number with its money text (D3): the missing deposit on an
+     * event with a deposit, otherwise the participant's balance; none where the page offers nothing.
+     */
+    public const AMOUNT_NEEDED = 'registration.amount_needed';
     public const ACCOUNT_UNVERIFIED = 'account.unverified';
     public const ACCOUNT_PASSWORD_LINK = 'account.password_link';
 
@@ -163,6 +173,7 @@ final class MailValues
             self::STATUS => ValueType::Choice,
             self::LINK => ValueType::Text,
             self::PAYMENT_DUE => ValueType::Date,
+            self::AMOUNT_NEEDED => ValueType::Number,
             self::FROM_WAITLIST => ValueType::Choice,
             self::AWAITS_ANSWER => ValueType::Choice,
             self::ACCOUNT_UNVERIFIED => ValueType::Choice,
@@ -226,6 +237,8 @@ final class MailValues
      * @param ?int $lineId the ledger line that caused a "payment recorded" mail: the `payment.*` keys read it
      * @param bool $paymentDue whether the body mentions `registration.payment_due`: only then is the status page's
      *        deadline read (one `StatusRead`), else the key is none and no read runs
+     * @param bool $amountNeeded whether the body mentions `registration.amount_needed`: only then is the status
+     *        page's read made, else the key is none and no read runs
      * @throws SystemFailure no such registration (`no_registration`) or event (`no_event`), a slot form that
      *         is not usable now, or a field of a type no longer contributed
      */
@@ -236,6 +249,7 @@ final class MailValues
         array $pages = [],
         ?int $lineId = null,
         bool $paymentDue = false,
+        bool $amountNeeded = false,
     ): ValueContext {
         $record = $this->read($key);
         $link = $this->links->url($key, home_url('/'));
@@ -290,6 +304,9 @@ final class MailValues
             self::STATUS => $facts->get(RegistrationFacts::STATUS),
             self::LINK => self::text($link),
             self::PAYMENT_DUE => $paymentDue ? $this->paymentDue($key) : Value::none(ValueType::Date),
+            self::AMOUNT_NEEDED => $amountNeeded
+                ? $this->amountNeeded($key)
+                : Value::none(ValueType::Number),
             self::FROM_WAITLIST => Value::choice([$fromWaitlist ? 'yes' : 'no'], ''),
             self::AWAITS_ANSWER => $facts->get(RegistrationFacts::AWAITS_ANSWER),
             self::ACCOUNT_UNVERIFIED => $unverified === null
@@ -310,6 +327,20 @@ final class MailValues
         $day = $this->money->paymentDeadlineDay($key);
 
         return $day === null ? Value::none(ValueType::Date) : Value::date($day, DateText::of($day));
+    }
+
+    /**
+     * The `registration.amount_needed` value: the missing deposit or the participant's balance as the status page
+     * reads it, a number with its money text, or none wherever the page offers nothing to pay (D3). Read only for
+     * a body that mentions the key.
+     */
+    private function amountNeeded(RegistrationKey $key): Value
+    {
+        $amount = $this->money->amountNeeded($key);
+
+        return $amount === null
+            ? Value::none(ValueType::Number)
+            : Value::number($amount->amount(), MoneyText::of($amount));
     }
 
     /**
