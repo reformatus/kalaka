@@ -208,14 +208,18 @@ final class MoneySettings
 
     /**
      * The registrations an apply of the proposed settings re-evaluates, and the preview shows: the open ones, and,
-     * when a new retention rule is proposed, the withdrawn and removed ones too, since it changes what they owe.
+     * when a new retention rule is proposed, or new settings of the component that is the event's rule (the
+     * deposit amount), the withdrawn and removed ones too, since that changes what they owe.
      *
      * @return list<RegistrationKey>
      */
     private function keysOf(int $eventId, ProposedMoneySettings $proposed): array
     {
         $keys = $this->registrations->openOf($eventId);
-        if ($proposed->retention !== null) {
+        if (
+            $proposed->retention !== null
+            || $proposed->forComponent($this->retentionId($eventId))?->component() instanceof RetentionRule
+        ) {
             $keys = [...$keys, ...$this->registrations->leftOf($eventId)];
         }
 

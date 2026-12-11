@@ -111,7 +111,8 @@ retention and the materializer
   confirmed now, whether it would be confirmed under the proposed composition
   (`ConfirmationRule::wouldConfirm()`, a dry run that reads payment facts and
   the manual flag and writes nothing) and whether the event's "confirmed" mail
-  would go; a confirmed one is never counted. A proposed retention rule adds the withdrawn and removed registrations
+  would go; a confirmed one is never counted. A proposed retention rule, or proposed settings of the component that
+  is the event's rule (the deposit amount), adds the withdrawn and removed registrations
   to the preview and to the apply, and retention is applied in one place, `FeeComposition::withRetention()`, which
   the materializer's composition and the preview share.
 - A fee component can also be a `Api\ConfigurableFeeComponent`: it writes its settings

@@ -143,6 +143,31 @@ final class DepositLeaveTest extends ConfirmationTestCase
         );
     }
 
+    /** A new amount changes what is kept of those who left, so a deposit-only change previews and applies it. */
+    public function testADepositOnlyChangeReachesThoseWhoLeft(): void
+    {
+        $this->setPrice('30000');
+        $this->deposit('5000');
+        $this->retention();
+        $key = $this->register('00A0');
+        $this->payOn($key, '30000', '2026-11-20');
+        $this->setStatus($key, RegistrationStatus::Withdrawn);
+
+        $proposed = new ProposedMoneySettings(components: [(new Deposits())->propose($this->event, '10000')]);
+        $rows = $this->settings->preview($this->event, $proposed, new CliActor(null));
+        self::assertSame(['00A0'], array_map(static fn (PreviewRow $row): string => $row->registration->code, $rows));
+        self::assertSame('10000', rtrim(rtrim($rows[0]->after['participant']->amount(), '0'), '.'));
+
+        $this->settings->apply($this->event, $proposed, new CliActor(null));
+        self::assertSame(
+            [
+                'retention participant 5000 charge:retention:participant:1',
+                'retention participant 5000 charge:retention:participant:2',
+            ],
+            $this->retentionLines($key)
+        );
+    }
+
     public function testARestoreReversesTheRetention(): void
     {
         $this->setPrice('20000');

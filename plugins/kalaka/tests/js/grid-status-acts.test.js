@@ -400,6 +400,7 @@ describe( 'each dialog', () => {
 		expect( section.textContent ).toContain( STATUS_ACTS.noAutomaticRefund );
 		expect( section.textContent ).toContain( STATUS_ACTS.retentionAll );
 		expect( retentionLineOf( { retention: 'nothing' } ) ).toBe( STATUS_ACTS.retentionNone );
+		expect( retentionLineOf( { retention: 'deposit' } ) ).toBe( STATUS_ACTS.retentionDeposit );
 		expect( retentionLineOf( { retention: null } ) ).toBe( '' );
 		expect( retentionLineOf( {} ) ).toBe( '' );
 		expect( retentionLineOf( null ) ).toBe( '' );

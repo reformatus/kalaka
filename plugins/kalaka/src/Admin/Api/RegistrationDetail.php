@@ -380,7 +380,8 @@ final class RegistrationDetail
     }
 
     /**
-     * Whether a deposit applies to the registration now: a registered fee component sets a threshold for it. A plain
+     * Whether a deposit applies to the registration now: a registered fee component sets a threshold below what it
+     * owes (at the full amount the payments reach what is due, not only the deposit). A plain
      * read of the components, the facts and the ledger summary; false when nothing sets one or a component throws.
      */
     private function depositApplies(RegistrationKey $key, Event $event): bool
@@ -393,7 +394,9 @@ final class RegistrationDetail
                 $owed = $owed->plus($payer->charged);
             }
 
-            return ConfirmationThresholds::forRegistration($key, $event, $owed, $now) !== null;
+            $threshold = ConfirmationThresholds::forRegistration($key, $event, $owed, $now);
+
+            return $threshold !== null && $threshold->isLessThan($owed);
         } catch (\Throwable) {
             return false;
         }

@@ -135,6 +135,7 @@ final class StatusRead
             $depositMissing = $this->missingDeposit(
                 $threshold,
                 $summary,
+                $balance,
                 $event->currency,
                 $registration->status,
                 $confirmed,
@@ -434,7 +435,8 @@ final class StatusRead
 
     /**
      * The missing deposit (AC6): what the threshold still needs of every payer's payments together, rounded up to
-     * the payable unit, capped at the participant's balance (none when that is not positive). None when no
+     * the payable unit, capped at the participant's balance rounded up the same way (none when that is not
+     * positive), so it is always an amount a card payment accepts. None when no
      * threshold applies, the registration is not `registered`, is confirmed or awaits an answer, the event is not
      * open, or nothing is missing. The owed total is the ledger summary's, never a fee composition: the page reads no
      * composition.
@@ -442,6 +444,7 @@ final class StatusRead
     private function missingDeposit(
         ?Money $threshold,
         Summary $summary,
+        Money $balance,
         Currency $currency,
         RegistrationStatus $status,
         bool $confirmed,
@@ -462,7 +465,7 @@ final class StatusRead
             return null;
         }
         $missing = $missing->roundedUpToPayableUnit();
-        $balance = $summary->of(Payer::PARTICIPANT, $currency)->balance;
+        $balance = $balance->roundedUpToPayableUnit();
         if (!$balance->isPositive()) {
             return null;
         }

@@ -88,9 +88,9 @@ export function seatLinesOf( preview ) {
 }
 
 /**
- * The retention sentence of a leaving act's money section: the preview's `retention` (`everything_paid` or
- * `nothing`) and nothing else; '' for any other value (admit, restore, no money view: the server sends none).
- * [UNAPPROVED N717]
+ * The retention sentence of a leaving act's money section: the preview's `retention` (`everything_paid`, `nothing`
+ * or the deposit extension's `deposit`, [UNAPPROVED N2001]) and nothing else; '' for any other value (admit,
+ * restore, no money view: the server sends none). [UNAPPROVED N717]
  */
 export function retentionLineOf( preview ) {
 	switch ( preview && preview.retention ) {
@@ -98,6 +98,8 @@ export function retentionLineOf( preview ) {
 			return STATUS_ACTS.retentionAll;
 		case 'nothing':
 			return STATUS_ACTS.retentionNone;
+		case 'deposit':
+			return STATUS_ACTS.retentionDeposit;
 		default:
 			return '';
 	}

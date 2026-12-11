@@ -286,6 +286,8 @@ export const STATUS_ACTS = {
 	// (the earlier prototype's S18 and S17). [UNAPPROVED T721] [UNAPPROVED T722]
 	retentionAll: 'Az esemény a befizetett összeget teljes egészében megtartja.',
 	retentionNone: 'Az esemény nem tartja meg a befizetett összeget.',
+	// The deposit extension's rule `deposit`: at most the deposit of what was paid.
+	retentionDeposit: '[UNAPPROVED T1531] Az esemény a befizetett összegből legfeljebb a foglaló összegét tartja meg.',
 };
 
 /**

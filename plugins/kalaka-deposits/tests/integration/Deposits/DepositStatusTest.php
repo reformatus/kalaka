@@ -11,6 +11,8 @@ use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Ledger\Api\PayerKind;
 use Kalaka\Ledger\Api\PayerKindInput;
 use Kalaka\Ledger\Api\PayerKindSource;
+use Kalaka\Payments\Api\CardPayments;
+use Kalaka\Payments\Api\PaymentProviders;
 use Kalaka\Portal\Api\MailMoney;
 use Kalaka\Portal\Api\StatusRead;
 use Kalaka\Portal\MoneyWords;
@@ -270,6 +272,37 @@ final class DepositStatusTest extends PortalTestCase
             'Teljes összeg befizetése bankkártyával (16 000 Ft)',
             str_replace("\u{00A0}", ' ', $block)
         );
+    }
+
+    /** The amount the deposit button posts is one a card payment accepts, and what it asks the provider for. */
+    public function testTheDepositButtonsAmountStartsAPaymentOfExactlyThat(): void
+    {
+        $this->declare();
+        $this->deposit('10000');
+        $key = $this->stored('12A3');
+        $this->charge($key, '20000');
+        $this->pay($key, '4000');
+        $this->activate($key);
+        $provider = (new PaymentProviders())->active();
+        self::assertInstanceOf(FakeProvider::class, $provider);
+
+        (new CardPayments())->start($key, null, $this->read()->cardAmounts?->advance?->amount());
+
+        self::assertSame('6000', self::plain($provider->requests[0]->lines[0]->amount));
+    }
+
+    /** A balance with a fraction is rounded up as the whole amount is, so only one button shows. */
+    public function testABalanceWithAFractionIsOfferedAsAPayableAmount(): void
+    {
+        $this->declare();
+        $this->deposit('10000');
+        $key = $this->stored('12A3');
+        $this->charge($key, '5000.50');
+        $this->activate($key);
+
+        self::assertSame('5001', self::plain($this->read()->depositMissing));
+        self::assertNull($this->read()->cardAmounts?->advance);
+        self::assertSame('5001', self::plain((new MailMoney())->amountNeeded($key)));
     }
 
     public function testTheCardButtonStaysAsTodayWithoutADeposit(): void

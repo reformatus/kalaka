@@ -69,6 +69,13 @@ final class DepositUnconfirmWarningTest extends RegistrationDetailTestCase
         self::assertSame(self::DEPOSIT_WARNING, $this->warning('10000'));
     }
 
+    public function testADepositNotBelowWhatIsOwedKeepsTodaysText(): void
+    {
+        $this->deposit('25000');
+
+        self::assertSame(self::TODAY, $this->warning('20000'));
+    }
+
     public function testWithoutADepositTheWarningKeepsTodaysText(): void
     {
         self::assertSame(self::TODAY, $this->warning('20000'));
