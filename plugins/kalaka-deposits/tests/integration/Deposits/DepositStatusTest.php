@@ -141,6 +141,17 @@ final class DepositStatusTest extends PortalTestCase
         self::assertFalse($this->read()->depositApplies);
     }
 
+    public function testThereIsNoMissingDepositOnTheWaitlistEvenWithACharge(): void
+    {
+        $this->deposit('10000');
+        $key = $this->stored('12A3', \Kalaka\Registrations\Api\RegistrationStatus::Waitlisted);
+        $this->charge($key, '20000');
+        $this->activate($key);
+
+        self::assertNull($this->read()->depositMissing);
+        self::assertNull((new MailMoney())->amountNeeded($key));
+    }
+
     public function testThereIsNoMissingDepositWhenConfirmed(): void
     {
         $this->deposit('10000');
