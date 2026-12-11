@@ -6,6 +6,7 @@ namespace Kalaka\Tests\Integration\Forms;
 
 use Kalaka\Events\Api\Events;
 use Kalaka\Extras\Charges\SetExtraCharges;
+use Kalaka\Extras\Donation\DonationComponent;
 use Kalaka\Forms\Api\FormCaching;
 use Kalaka\Forms\Api\PricePreview;
 use Kalaka\Forms\Api\Value;
@@ -22,6 +23,7 @@ use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Foundation\Api\UseCase\Context;
 use Kalaka\Foundation\Api\UseCase\Runner;
 use Kalaka\Ledger\Api\Payer;
+use Kalaka\ParticipantFields\Api\ParticipantField;
 use Kalaka\ParticipantFields\Api\ParticipantFields;
 use Kalaka\Pricing\Api\ComposedFee;
 use Kalaka\Pricing\Api\DraftFee;
@@ -253,6 +255,33 @@ final class PricePreviewTest extends FormsTestCase
 
         self::assertContains('tamogatas', $this->forms->definition($this->readForm($with))->triggers);
         self::assertNotContains('tamogatas', $this->forms->definition($this->readForm($without))->triggers);
+    }
+
+    /**
+     * A form-made donation field drives the preview on an event whose extras were never saved: the donation is
+     * charged by the key alone, and its component declares that key, so the trigger is there before any field row
+     * has claimed it money relevant.
+     */
+    public function testTheDonationKeyJoinsTheTriggersWithoutSavedExtras(): void
+    {
+        $form = $this->openForm(
+            $this->page($this->slotFields() . $this->field('number', DonationComponent::KEY) . self::PREVIEW)
+        );
+        $eventId = $this->readForm($form)->eventId;
+
+        $donation = array_values(array_filter(
+            (new ParticipantFields())->of($eventId),
+            static fn (ParticipantField $field): bool => $field->key === DonationComponent::KEY
+        ));
+        self::assertCount(1, $donation);
+        // The form declared it (no extras' save): a form field a stored claim never marked money relevant.
+        self::assertSame(ParticipantField::SOURCE_FORM, $donation[0]->source);
+        self::assertFalse($donation[0]->moneyRelevant);
+
+        self::assertContains(
+            DonationComponent::KEY,
+            $this->forms->definition($this->readForm($form))->triggers
+        );
     }
 
     /**

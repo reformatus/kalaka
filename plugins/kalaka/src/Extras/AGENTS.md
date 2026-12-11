@@ -89,7 +89,10 @@ plugin. It holds two fee components at the extras stage and is core money
   own: the key alone decides, and the extras' save declares the field. Its line
   is named with that participant field's own title (read by event through
   `ParticipantFields\Api\ParticipantFields`), and left unnamed — „Díj” — while
-  the event has no such field or its title is empty.
+  the event has no such field or its title is empty. The key is also declared
+  as one the component charges whatever the event's settings say
+  (`Pricing\Api\ChargesFixedKeys`), so a form's price preview refreshes on it
+  before that save has declared the field. [UNAPPROVED R550]
 - Whether a field a charge or the donation meets is money-relevant is N5's
   open question; the lock is S60's.
 - The extra charges change only through `kalaka/set-extra-charges`, the save

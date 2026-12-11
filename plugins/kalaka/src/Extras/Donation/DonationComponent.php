@@ -8,6 +8,7 @@ use Kalaka\Foundation\Api\Error\SystemFailure;
 use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Ledger\Api\Payer;
 use Kalaka\ParticipantFields\Api\ParticipantFields;
+use Kalaka\Pricing\Api\ChargesFixedKeys;
 use Kalaka\Pricing\Api\FeeComponent;
 use Kalaka\Pricing\Api\FeeComponentInput;
 use Kalaka\Pricing\Api\FeeStage;
@@ -29,7 +30,7 @@ use Kalaka\Registrations\Api\RegistrationKey;
  * with that participant field's own title (`NamedFeeComponent`), read by event; without the field, or with a
  * title that is empty, the line is left unnamed and reads as any other unnamed line.
  */
-final class DonationComponent implements FeeComponent, NamedFeeComponent
+final class DonationComponent implements FeeComponent, NamedFeeComponent, ChargesFixedKeys
 {
     public const ID = 'donation';
 
@@ -51,6 +52,17 @@ final class DonationComponent implements FeeComponent, NamedFeeComponent
     public function stage(): FeeStage
     {
         return FeeStage::Extras;
+    }
+
+    /**
+     * The fixed key, whatever the event's settings say: the form's price preview refreshes on `adomany` before the
+     * extras' save has declared the field (`ChargesFixedKeys`).
+     *
+     * @return list<string>
+     */
+    public function fixedFieldKeys(): array
+    {
+        return [self::KEY];
     }
 
     public function targets(FeeComponentInput $input): FeeTargets
