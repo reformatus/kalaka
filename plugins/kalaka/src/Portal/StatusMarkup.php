@@ -140,20 +140,41 @@ final class StatusMarkup
             $state = self::box('<p><strong>Visszaigazolva.</strong></p>', 'light-green-cyan');
         } else {
             $state = '<p><strong>Fizetésre vár.</strong></p>';
+            if ($view->depositMissing !== null) {
+                $state .= '<p>A jelentkezésed a foglaló befizetésével válik véglegessé.</p>';
+            }
         }
 
         return $html . $state . self::moneySection($view, true) . self::withdraw($withdraw) . '</section>';
     }
 
     /**
-     * A bare link to pay by card, only while `can.payCard`: a form that posts to the card payment route, with
-     * no look of its own. [UNAPPROVED T81] It exists so the flow can be tried; the button is the UX prototype's.
+     * The card payment forms, only while `can.payCard`: a bare form with no look of its own. [UNAPPROVED T81] It
+     * exists so the flow can be tried; the button is the UX prototype's.
+     *
+     * While a missing deposit is offered (D5), a second form comes first, posting that amount as a hidden
+     * `amount`, and today's form's button names the whole amount (D10). Otherwise today's form is as it was.
      */
     private static function payByCard(RegistrationStatusView $view): string
     {
         if (!$view->can->payCard) {
             return '';
         }
+        $advance = $view->cardAmounts?->advance;
+        $html = $advance === null
+            ? ''
+            : self::cardForm($advance, sprintf('Foglaló befizetése bankkártyával (%s)', MoneyText::of($advance)));
+        $full = $view->cardAmounts?->full;
+        $label = $advance !== null && $full !== null
+            ? sprintf('Teljes összeg befizetése bankkártyával (%s)', MoneyText::of($full))
+            : 'Fizetés bankkártyával';
+
+        return $html . self::cardForm(null, $label);
+    }
+
+    /** One bare card payment form; `$amount` null asks for the whole payable amount. */
+    private static function cardForm(?Money $amount, string $label): string
+    {
         $back = is_singular() ? get_permalink() : false;
         // WordPress's own cookie check reads `_wpnonce` as a `wp_rest` nonce: with a valid one it keeps a signed-in
         // person, with none it signs the request out, and the card nonce, which is bound to the person, then fails.
@@ -164,9 +185,11 @@ final class StatusMarkup
             . '<input type="hidden" name="_wpnonce" value="' . esc_attr($restNonce) . '">'
             . '<input type="hidden" name="' . esc_attr(CardPaymentRoute::NONCE_FIELD) . '" value="'
             . esc_attr(wp_create_nonce(CardPaymentRoute::NONCE_ACTION)) . '">'
+            . ($amount === null ? '' : '<input type="hidden" name="amount" value="'
+                . esc_attr($amount->amount()) . '">')
             . ($back === false ? '' : '<input type="hidden" name="return_url" value="' . esc_attr($back) . '">')
             . '<button type="submit" class="' . esc_attr(ThemeStyle::buttonClass()) . '">'
-            . 'Fizetés bankkártyával</button></form>';
+            . esc_html($label) . '</button></form>';
     }
 
     /**
@@ -190,7 +213,10 @@ final class StatusMarkup
         $own = self::table($view->money);
         $day = $view->paymentDeadlineDay();
         if ($day !== null) {
-            $own .= '<p class="kalaka-deadline">Fizetési határidő: ' . esc_html(DateText::of($day)) . '</p>';
+            $label = $view->depositMissing !== null
+                ? 'Foglaló befizetési határideje: '
+                : 'Fizetési határidő: ';
+            $own .= '<p class="kalaka-deadline">' . esc_html($label . DateText::of($day)) . '</p>';
         }
         $note = '<p>Az átutalásokat kézzel rögzítjük, ezért néhány napba is telhet, mire itt megjelennek.</p>';
         if ($view->otherPayerMoney === []) {

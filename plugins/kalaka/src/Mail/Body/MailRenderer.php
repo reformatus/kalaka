@@ -109,7 +109,8 @@ final class MailRenderer
             MailValues::readsPasswordLink($body->content),
             MailValues::pageLinks($body->content),
             $lineId,
-            str_contains($body->content, MailValues::PAYMENT_DUE)
+            str_contains($body->content, MailValues::PAYMENT_DUE),
+            str_contains($body->content, MailValues::AMOUNT_NEEDED)
         );
         MailInProgress::push($registration);
         try {

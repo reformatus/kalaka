@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kalaka\Admin\Api;
 
 use Kalaka\Admin\FieldEdit\FieldEditInput;
+use Kalaka\Events\Api\Event;
 use Kalaka\Events\Api\Events;
 use Kalaka\Forms\Api\FieldEditing;
 use Kalaka\Forms\Api\FieldKind;
@@ -26,6 +27,7 @@ use Kalaka\ParticipantFields\Api\ParticipantField;
 use Kalaka\Pricing\Api\LineName;
 use Kalaka\Pricing\Api\LineNames;
 use Kalaka\Pricing\Api\Confirmations;
+use Kalaka\Pricing\Api\ConfirmationThresholds;
 use Kalaka\Pricing\Api\FeeComponentFailed;
 use Kalaka\Pricing\Api\ManualConfirmations;
 use Kalaka\Registrations\Api\FieldCorrections;
@@ -135,7 +137,13 @@ final class RegistrationDetail
             $reconfirms = $this->unconfirmReconfirms($key);
             $read['registration']['unconfirm_reconfirms'] = $reconfirms === null ? null
                 : ($viewMoney ? $reconfirms : 'yes');
-            $read['registration']['unconfirm_warning'] = $this->unconfirmWarning($key, $viewMoney, $reconfirms);
+            $depositApplies = $reconfirms === 'payments' && $viewMoney && $this->depositApplies($key, $event);
+            $read['registration']['unconfirm_warning'] = $this->unconfirmWarning(
+                $key,
+                $viewMoney,
+                $reconfirms,
+                $depositApplies
+            );
         }
         if ($viewMoney) {
             $read['registration']['manual_confirmation'] = $this->manualConfirmationPart($key);
@@ -341,16 +349,24 @@ final class RegistrationDetail
      * The warning to show before staff's unconfirm: the text when confirmation would decide `confirmed` again
      * at once, null otherwise. A holder with money-view gets the reason, payments or nothing due; a holder
      * without it gets one text that names neither a reason nor money, so the read never tells them what the
-     * payments are. It says nothing of the mail that may follow (owner 2026-11-27: T6 is not part of the
+     * payments are. With a deposit and payments as the cause, the money-view text names the deposit instead of
+     * the full amount. It says nothing of the mail that may follow (owner 2026-11-27: T6 is not part of the
      * warning). It reads and writes nothing else. [UNAPPROVED N11, Q4, T5a, T5b, T5c]
      */
-    private function unconfirmWarning(RegistrationKey $key, bool $viewMoney, ?string $reconfirms): ?string
-    {
+    private function unconfirmWarning(
+        RegistrationKey $key,
+        bool $viewMoney,
+        ?string $reconfirms,
+        bool $depositApplies,
+    ): ?string {
         if ($reconfirms === null) {
             return null;
         }
         if (!$viewMoney) {
             $text = 'A jelentkezés a visszavonás után azonnal újra visszaigazolt lesz.'; // [UNAPPROVED T5c]
+        } elseif ($reconfirms === 'payments' && $depositApplies) {
+            $text = 'A befizetések már elérik a foglaló összegét, ezért a jelentkezés a visszavonás után azonnal '
+                . 'újra visszaigazolt lesz.';
         } elseif ($reconfirms === 'payments') {
             // [UNAPPROVED T5a]
             $text = 'A befizetések már elérik a fizetendő összeget, ezért a jelentkezés a visszavonás után azonnal '
@@ -361,6 +377,29 @@ final class RegistrationDetail
         }
 
         return $text;
+    }
+
+    /**
+     * Whether a deposit applies to the registration now: a registered fee component sets a threshold below what it
+     * owes (at the full amount the payments reach what is due, not only the deposit). A plain
+     * read of the components, the facts and the ledger summary; false when nothing sets one or a component throws.
+     */
+    private function depositApplies(RegistrationKey $key, Event $event): bool
+    {
+        try {
+            $now = Runner::current()->clock()->now();
+            $summary = $this->ledger->summaryOf($key);
+            $owed = Money::zero($event->currency);
+            foreach ($summary->payers() as $payer) {
+                $owed = $owed->plus($payer->charged);
+            }
+
+            $threshold = ConfirmationThresholds::forRegistration($key, $event, $owed, $now);
+
+            return $threshold !== null && $threshold->isLessThan($owed);
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**

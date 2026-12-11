@@ -15,6 +15,10 @@ use Kalaka\Ledger\RecordDiscount;
 use Kalaka\Pricing\Api\ConfirmationThreshold;
 use Kalaka\Pricing\Api\Confirmations;
 use Kalaka\Pricing\Api\ConfirmationThresholdInput;
+use Kalaka\Pricing\Api\FeeComponent;
+use Kalaka\Pricing\Api\FeeComponentInput;
+use Kalaka\Pricing\Api\FeeStage;
+use Kalaka\Pricing\Api\FeeTargets;
 use Kalaka\Pricing\Api\ManualConfirmations;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\RegistrationStatus;
@@ -231,17 +235,10 @@ final class ConfirmationTest extends ConfirmationTestCase
         $this->payOn($anna, '4000', '2026-11-20');
         self::assertSame('unconfirmed', $this->confirmationState($anna));
 
-        $this->threshold = new class implements ConfirmationThreshold {
-            public function threshold(ConfirmationThresholdInput $input): Money
-            {
-                return Money::of('3000', $input->target->currency());
-            }
-        };
-        $this->useComponents();
+        $this->useComponents(self::thresholdComponent('3000'));
         $this->evaluate($anna);
         self::assertSame(['confirmed 2026-11-19 23:00:00 ledger_line'], $this->confirmations($anna));
 
-        $this->threshold = null;
         $this->useComponents();
         $this->evaluate($anna);
         self::assertSame('confirmed', $this->confirmationState($anna), 'A higher threshold changes nothing.');
@@ -249,19 +246,63 @@ final class ConfirmationTest extends ConfirmationTestCase
 
     public function testAThresholdAboveTheTargetIsHeldToTheTarget(): void
     {
-        $this->threshold = new class implements ConfirmationThreshold {
-            public function threshold(ConfirmationThresholdInput $input): Money
+        $this->useComponents(new class implements FeeComponent, ConfirmationThreshold {
+            public function id(): string
             {
-                return $input->target->plus(Money::of('5000', $input->target->currency()));
+                return 'test_threshold';
             }
-        };
-        $this->useComponents();
+
+            public function stage(): FeeStage
+            {
+                return FeeStage::Extras;
+            }
+
+            public function targets(FeeComponentInput $input): FeeTargets
+            {
+                return FeeTargets::none();
+            }
+
+            public function threshold(ConfirmationThresholdInput $input): ?Money
+            {
+                return $input->owed->plus(Money::of('5000', $input->owed->currency()));
+            }
+        });
         $this->setPrice('10000');
         $anna = $this->register('00A0');
 
         $this->payOn($anna, '10000', '2026-11-20');
 
         self::assertSame('confirmed', $this->confirmationState($anna));
+    }
+
+    /** A fee component setting one registration-wide threshold. */
+    private static function thresholdComponent(string $amount): FeeComponent
+    {
+        return new class ($amount) implements FeeComponent, ConfirmationThreshold {
+            public function __construct(private readonly string $amount)
+            {
+            }
+
+            public function id(): string
+            {
+                return 'test_threshold';
+            }
+
+            public function stage(): FeeStage
+            {
+                return FeeStage::Extras;
+            }
+
+            public function targets(FeeComponentInput $input): FeeTargets
+            {
+                return FeeTargets::none();
+            }
+
+            public function threshold(ConfirmationThresholdInput $input): ?Money
+            {
+                return Money::of($this->amount, $input->owed->currency());
+            }
+        };
     }
 
     /** D14: the batch answers as `isConfirmed()` does for each registration. */

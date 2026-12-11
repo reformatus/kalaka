@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Kalaka\Portal\Api;
 
 use Kalaka\Ledger\Api\Ledger;
+use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Mail\Api\PaymentRecordedLines;
 use Kalaka\Portal\MailMarkup;
 use Kalaka\Portal\MoneyWords;
 use Kalaka\Registrations\Api\RegistrationKey;
+use Kalaka\Registrations\Api\RegistrationStatus;
 
 /**
  * What a mail reads of the money (mail.md, "Content"): the money tables — the participant's and each other payer's —
@@ -55,6 +57,33 @@ final class MailMoney
     public function paymentDeadlineDay(RegistrationKey $key): ?string
     {
         return $this->status->of($key)?->paymentDeadlineDay();
+    }
+
+    /**
+     * What the registration still needs to pay now, for the mail key `registration.amount_needed` (D3): the missing
+     * deposit on an event with a deposit, otherwise the participant's balance rounded up to the payable unit. None
+     * where the page offers nothing: not `registered`, confirmed, an answer awaited, the event not open, or nothing
+     * to pay. The same status read as the page, so the mail and the page agree.
+     */
+    public function amountNeeded(RegistrationKey $key): ?Money
+    {
+        $view = $this->status->of($key);
+        if (
+            $view === null
+            || !$view->showsMoney()
+            || $view->status !== RegistrationStatus::Registered
+            || ($view->confirmation !== null && $view->confirmation->confirmed)
+            || $view->payment === null
+            || $view->payment->awaitsAnswer
+        ) {
+            return null;
+        }
+        if ($view->depositApplies) {
+            return $view->depositMissing;
+        }
+        $amount = $view->payment->participant->balance->roundedUpToPayableUnit();
+
+        return $amount->isPositive() ? $amount : null;
     }
 
     /**

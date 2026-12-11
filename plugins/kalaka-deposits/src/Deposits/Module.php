@@ -41,7 +41,9 @@ SQL;
 
     public function contribute(Contributions $to): void
     {
-        $to->feeComponent(new DepositComponent());
+        $component = new DepositComponent();
+        $to->feeComponent($component);
+        $to->retentionRule($component);
     }
 
     public function boot(): void

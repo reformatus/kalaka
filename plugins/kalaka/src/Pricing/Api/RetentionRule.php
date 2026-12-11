@@ -12,7 +12,7 @@ use Kalaka\Foundation\Api\Money\Money;
  * was removed. It gets every payer's net payments together with the fee the registration would owe if it were
  * still registered (null if a fee component cannot say) and returns the kept amount per payer; the kept amount
  * is held to the payer's own payments, and nothing is ever refunded. Core offers
- * `everything_paid` and `nothing`; the deposit extension adds "keep up to the deposit" later, which needs the
+ * `everything_paid` and `nothing`; the deposit extension adds "keep up to the deposit", which needs the
  * payers together. The stored value of an event's rule is the ID. It reads its own current settings and writes
  * nothing.
  */

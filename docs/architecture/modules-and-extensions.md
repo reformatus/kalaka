@@ -24,7 +24,7 @@ title: Modules and extensions
   |---|---|
   | `kalaka-woocommerce` | card payments on core's payments port ([Money](money.md#payments)) |
   | `kalaka-price-ladder` | price tiers and their quotas ([Money](money.md#core-money-scope)) |
-  | `kalaka-deposits` | the per-event deposit amount (the threshold and retention that read it: not built yet) |
+  | `kalaka-deposits` | the per-event deposit: the confirmation threshold, the deposit payment request and the retention rule that read it |
   | `kalaka-aid` | adjudicated aid ([Money](money.md#core-money-scope)) |
   | `kalaka-support` | the organization directory, the congregation picker and the support offers ([Money](money.md#sponsor-and-church-support)) |
   | `kalaka-share` | the congregation share ([Money](money.md#congregation-share)) |
@@ -281,7 +281,7 @@ flowchart LR
   REG -.-> FS
   subgraph FS["Foreseen, not built"]
     direction TB
-    FI["Inside: decision · confirmation threshold ·<br/>date type · condition · ledger line source ·<br/>action-mail act · assignment proposer"]
+    FI["Inside: decision · date type · condition ·<br/>ledger line source · action-mail act ·<br/>assignment proposer"]
     FO["Outside: portal / admin section · view ·<br/>view column · filterable fact"]
   end
   style FS stroke-dasharray: 5 5
@@ -300,7 +300,9 @@ flowchart LR
   field, made by the one "answer a request" act (below).
 - **The points on `main`:**
   - **fee component** (inside): what a registration owes at its stage
-    ([Money](money.md#materializer));
+    ([Money](money.md#materializer)), and, when it implements the
+    confirmation-threshold point, how much of it the payments of every payer
+    together must reach ([Money](money.md#confirmation));
   - **retention rule** (inside): what a payer keeps owing on leaving
     ([Money](money.md#withdrawal-removal-and-substitution));
   - **request source** (inside): a module's requests that need an answer (an
@@ -326,8 +328,8 @@ flowchart LR
   - **block host** (a declaration): which Kaláka blocks another editor may
     insert, and its own blocks no other editor offers.
 - **Foreseen points, not built yet:** decision (an extension's transition
-  rule, first the late fee; core writes the records), confirmation threshold
-  (the deposit), date type (one immutable input of the registration's facts
+  rule, first the late fee; core writes the records), date type (one
+  immutable input of the registration's facts
   and the event's points, a date or nothing out, no database access; today
   payment due is core's own), condition, ledger line source (only the
   wallet's), action-mail act (a check-in that causes an action mail, keyed by

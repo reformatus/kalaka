@@ -91,15 +91,16 @@ retention and the materializer
   re-evaluating anything.
 - Only a `registered` registration composes; every other status owes zero
   except retention: a `withdrawn` or `removed` registration owes, per payer, what the event's rule
-  (a `RetentionRule`, a typed inside point like `ConfirmationThreshold`: core's `everything_paid` (the default) and
+  (a `RetentionRule`, a typed inside point: core's `everything_paid` (the default) and
   `nothing`, others contributed through `Contributions::retentionRule()` and listed by `Api\RetentionRules`; its ID
   is stored in `kalaka_retention`, set by `kalaka/set-retention` or a money settings apply, an unknown ID refused)
   keeps of that payer's own net payments, asked once for every payer together with the net payments (read from
   payment facts only) and the fee the registration would owe if it were still registered, from its own
   registration time (`fee`; null when a fee component cannot say, which does not fail the leaving), by
   `Api\FeeComposition`, as one `retention` line per payer (label
-  `Retention::LABEL`). The kept amount is held to the payer's own payments: it never owes more than was paid and
-  refunds nothing. A restore makes the line read zero and the materializer reverses it; a
+  `Retention::LABEL`). A component in the composed list that is the event's rule replaces it, so a preview composes
+  the proposed settings' own component. The kept amount is held to the payer's own payments: it never owes more
+  than was paid and refunds nothing. A restore makes the line read zero and the materializer reverses it; a
   change of the rule re-evaluates the registrations that left too.
 - The money phase runs first in the evaluation, before the decision rules,
   with the registration's row lock held.
@@ -114,7 +115,8 @@ retention and the materializer
   confirmed now, whether it would be confirmed under the proposed composition
   (`ConfirmationRule::wouldConfirm()`, a dry run that reads payment facts and
   the manual flag and writes nothing) and whether the event's "confirmed" mail
-  would go; a confirmed one is never counted. A proposed retention rule adds the withdrawn and removed registrations
+  would go; a confirmed one is never counted. A proposed retention rule, or proposed settings of the component that
+  is the event's rule (the deposit amount), adds the withdrawn and removed registrations
   to the preview and to the apply, and retention is applied in one place, `FeeComposition::withRetention()`, which
   the materializer's composition and the preview share.
 - A fee component can also be a `Api\ConfigurableFeeComponent`: it writes its settings
@@ -146,8 +148,11 @@ retention and the materializer
   manual flag, never charge lines.
 - Confirmation (`Api\ConfirmationRule`, kind `confirmation`) is a core rule
   that reads every payer's target: every payer with something owed must reach its own
-  threshold (core: the full target; `Api\ConfirmationThreshold` may lower it,
-  held between zero and the target). It decides only for a `registered`
+  full target, unless a fee component implements `Api\ConfirmationThreshold`: then
+  `Api\ConfirmationThresholds` takes the lowest non-null answer, held between zero and
+  the total owed, and the payments of every payer together must reach it (the deposit).
+  The threshold resolver reads the components registered now; the preview passes its
+  proposed list. It decides only for a `registered`
   registration and writes no first record: its declared base state
   (`defaultState()`) makes no record read `unconfirmed` for a `registered`
   registration and no state for any other. Leaving `registered` closes a

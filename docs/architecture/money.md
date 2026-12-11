@@ -160,12 +160,14 @@ reports and invoices can always be rebuilt from the lines.
   `registered` registrations only. The evaluation writes its records; **nobody
   sets it directly;** it is not a status. It is checked once after money in
   every pass, whatever caused it.
-- **The threshold is a target per payer:** each payer with something owed must
-  reach its own. In core it is the full amount; the deposit extension is meant
-  to lower it (not built yet). A target is what the composition says the payer
-  owes now, manual charges and discounts included; **nothing is due** when
-  every target is zero or below. Confirmation reads payment facts, never charge
-  lines; a request awaiting an answer does not block it.
+- **The threshold is a target per payer in core:** each payer with something
+  owed must reach its own full amount. A fee component may instead set one
+  registration-wide threshold (the deposit extension does): then the payments
+  of every payer together must reach it, held between zero and the total owed.
+  A target is what the composition says the payer owes now, manual charges and
+  discounts included; **nothing is due** when every target is zero or below.
+  Confirmation reads payment facts, never charge lines; a request awaiting an
+  answer does not block it.
 - **The manual flag** ("may come without paying") is a fact, with an optional
   reason and its own set time.
 - **Staff's unconfirm** („Visszaigazolás visszavonása”) is the one way to take a
@@ -180,8 +182,9 @@ reports and invoices can always be rebuilt from the lines.
 | → unconfirmed | staff unconfirm it; the registration leaves `registered` |
 
 - **Effective time:** the value date of the payment that reached the last
-  target (the paid time online), the flag's set time, or the moment of the
-  check when nothing is due, the earliest of them; never before a
+  target (the paid time online; with a registration-wide threshold, the one
+  that brought all payers' payments to it), the flag's set time, or the moment
+  of the check when nothing is due, the earliest of them; never before a
   preceding unconfirm.
 - **Once confirmed, it stays confirmed** while `registered` (owner rulings
   2026-11-14 and 2026-11-19): a later charge, a refund or a higher threshold
@@ -192,9 +195,11 @@ reports and invoices can always be rebuilt from the lines.
 - **Leaving closes the sequence:** a confirmed registration gets an
   `unconfirmed` record and loses its manual flag. A restore or admission writes
   a new record if it qualifies; the old one and the flag are never revived.
-- **Deposit payment request** (with the deposit extension, not built yet):
-  max(0, threshold − payments so far), capped at the remaining balance; none for
-  waitlisted registrations.
+- **Deposit payment request** (with the deposit extension): max(0, threshold −
+  all payers' payments so far), rounded up to the payable unit and capped at
+  the participant's remaining balance, itself read as a payable amount (rounded
+  up to the same unit); none for waitlisted registrations, once the
+  registration is confirmed, or while a request awaits an answer.
 
 **What follows:** "confirmed" means "this person is coming", decided once and
 kept, not "paid in full now".
@@ -241,9 +246,9 @@ Tier places and support-offer places are seats under the one seat rule
   payer keeps owing what the event's retention rule keeps of its own payments,
   as one retention line, **never more than it paid,** so nobody owes more after
   leaving. Core offers "retain everything paid" (the default) and "retain
-  nothing"; the deposit extension is meant to add "retain up to the deposit",
-  counted against the participant first (not built yet). A surplus is an
-  overpayment; **refunds are never automatic.** A restore takes the line back.
+  nothing"; the deposit extension adds "retain up to the deposit", counted
+  against the participant first. A surplus is an overpayment; **refunds are
+  never automatic.** A restore takes the line back.
 - **Moving a payment is not handled in code** (a substitute takes someone's
   place): staff record a refund, remove the registration and record the payment
   on the other. A transfer helper is deferred.

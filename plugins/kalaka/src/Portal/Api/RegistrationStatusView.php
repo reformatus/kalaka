@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kalaka\Portal\Api;
 
 use Kalaka\Events\Api\Phase;
+use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\RegistrationStatus;
 
@@ -26,6 +27,10 @@ use Kalaka\Registrations\Api\RegistrationStatus;
  * by the active registration's page (null otherwise); `withdrawRefusal` is the same for a refused no-script
  * withdrawal post (`can.withdraw` is what the registrant may do now). `cardAmounts` is what a card payment may ask
  * for, set only while `can.payCard`. [UNAPPROVED N660]
+ *
+ * `depositApplies` says the event has a deposit (a threshold applies to this registration, confirmed or not);
+ * `depositMissing` is the missing deposit the page offers and may be paid, null when there is none. Both are false
+ * or null on a site without the deposit extension or on an event without a deposit, so every block reads as it did.
  */
 final readonly class RegistrationStatusView
 {
@@ -46,6 +51,8 @@ final readonly class RegistrationStatusView
         public ?string $cardRefusal = null,
         public ?CardAmountsView $cardAmounts = null,
         public ?string $withdrawRefusal = null,
+        public bool $depositApplies = false,
+        public ?Money $depositMissing = null,
     ) {
     }
 
@@ -65,7 +72,8 @@ final readonly class RegistrationStatusView
      * table must show (an open event, not a waitlisted registration), the payment read must exist, something must
      * be due, no request may await an answer and the event must have a payment-due N (`paymentDue` is already null
      * while an answer is awaited). The one rule of the page's line and of the mail key
-     * `registration.payment_due`. [UNAPPROVED N1800]
+     * `registration.payment_due`. On an event with a deposit a confirmed registration shows no
+     * deadline line (D8).
      */
     public function paymentDeadlineDay(): ?string
     {
@@ -76,6 +84,7 @@ final readonly class RegistrationStatusView
             || $this->payment->paymentDue === null
             || $this->money->due === null
             || !$this->money->due->isPositive()
+            || ($this->depositApplies && $this->confirmation !== null && $this->confirmation->confirmed)
         ) {
             return null;
         }

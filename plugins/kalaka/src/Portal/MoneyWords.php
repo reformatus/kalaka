@@ -29,6 +29,10 @@ final class MoneyWords
      * owes, every row says who pays, „Összeg (te fizeted)” and „Összeg (Gyülekezet fizeti)” with the payer's own
      * label (owner words, 2026-11-30).
      *
+     * While the details carry a missing deposit, the participant's single row becomes two, „Foglaló” and „Teljes
+     * összeg”, or „Foglaló (te fizeted)” and „Teljes összeg (te fizeted)” when another payer owes too; the other
+     * payers' rows stay as they are. (D6, D11)
+     *
      * @return list<array{string, Money}>
      */
     public static function transferAmounts(TransferDetails $transfer): array
@@ -36,6 +40,11 @@ final class MoneyWords
         $named = array_filter($transfer->amounts, static fn ($row) => $row->payerLabel !== null) !== [];
         $rows = [];
         foreach ($transfer->amounts as $row) {
+            if ($row->payerLabel === null && $transfer->depositMissing !== null) {
+                $rows[] = [$named ? 'Foglaló (te fizeted)' : 'Foglaló', $transfer->depositMissing];
+                $rows[] = [$named ? 'Teljes összeg (te fizeted)' : 'Teljes összeg', $row->amount];
+                continue;
+            }
             $label = match (true) {
                 !$named => 'Összeg',
                 $row->payerLabel === null => 'Összeg (te fizeted)',
