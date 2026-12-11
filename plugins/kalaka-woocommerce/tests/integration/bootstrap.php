@@ -55,3 +55,9 @@ tests_add_filter('muplugins_loaded', static function () use ($woocommerce): void
 });
 
 require $testsDir . '/includes/bootstrap.php';
+
+// WooCommerce installed itself while WordPress booted above. add_cap() stores its capabilities but leaves
+// the loaded WP_Role objects as they were, so the administrator has no product or order capabilities until
+// the roles are read again, as the next request of a real site does. Until WordPress 7.2 the test installer
+// hid this by writing the previous install's roles back.
+wp_roles()->for_site();
