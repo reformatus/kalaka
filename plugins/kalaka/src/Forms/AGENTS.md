@@ -188,8 +188,10 @@ values and conditions, prefill and form links
   none; a limited offer reads the form's `seats_left` value, 0 while the event
   is full. While a form
   holds it, its triggers take every field whose participant field is an
-  extension's or money relevant, from `FormHost::moneyRelevantKeys()`, never a
-  hand list.
+  extension's or money relevant, and every key a fee component charges whatever
+  the event's settings say (`Pricing\Api\ChargesFixedKeys`: the donation's
+  `adomany`, before any save declared its field), from
+  `FormHost::moneyRelevantKeys()`, never a hand list. [UNAPPROVED R550]
 - Every form in the registration slot has exactly one contact email and one
   display name; additional forms have neither. A registration form also holds every participant field an
   extension requires of its event (`Api\SlotRequirement`, asked through `FormHost::slotRequiredKeys()`: the

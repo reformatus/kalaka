@@ -43,6 +43,7 @@ use Kalaka\Foundation\Api\Module\Contributions;
 use Kalaka\ParticipantFields\Api\ParticipantField;
 use Kalaka\ParticipantFields\Api\ParticipantFields;
 use Kalaka\Portal\Api\ActiveRegistration;
+use Kalaka\Pricing\Api\ChargesFixedKeys;
 use Kalaka\Pricing\Api\DraftFee;
 use Kalaka\Pricing\Api\FeeComponentFailed;
 use Kalaka\Pricing\Api\FeeRefusal;
@@ -752,7 +753,9 @@ final class EventFormHost implements FormHost
 
     /**
      * The event's field keys that drive money (S75): an `extension` field's, or one whose value is money relevant
-     * (the stored claim, or its block type's capability, `lockedAfterFirstWrite()`).
+     * (the stored claim, or its block type's capability, `lockedAfterFirstWrite()`), and the keys a fee component
+     * charges whatever the event's settings say (`ChargesFixedKeys`: the donation's `adomany`, before any save has
+     * declared its field).
      *
      * @return list<string>
      */
@@ -765,8 +768,23 @@ final class EventFormHost implements FormHost
                 $keys[] = $field->key;
             }
         }
+        foreach (Contributions::current()->feeComponents() as $component) {
+            if (!$component instanceof ChargesFixedKeys) {
+                continue;
+            }
+            // Only the preview's triggers are read here, outside any use case: a throwing component is logged
+            // and skipped, never the page, as `slotRequiredKeys()` treats a requirement. Composing still fails.
+            $fixed = [];
+            Boundary::background(
+                'fixed keys of fee component ' . $component->id(),
+                static function () use ($component, &$fixed): void {
+                    $fixed = $component->fixedFieldKeys();
+                }
+            );
+            array_push($keys, ...$fixed);
+        }
 
-        return $keys;
+        return array_values(array_unique($keys));
     }
 
     /**

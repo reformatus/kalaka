@@ -81,6 +81,10 @@ retention and the materializer
   price is the base only without a ladder: it is charged only when no
   component provides the event's base (`Api\ProvidesBase`, which a ladder
   with tiers does), whatever that component owes a registration.
+- A component that charges a field key whatever the event's settings say
+  declares it (`Api\ChargesFixedKeys`: the donation's `adomany`), so a form's
+  price preview refreshes on it before any save declared the field.
+  [UNAPPROVED R550]
 - A module's settings reach a preview and an apply as
   `Api\ProposedComponentSettings`: the preview composes its `component()` in
   place of the registered one; the apply runs its `save()` use case before
