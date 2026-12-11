@@ -65,7 +65,7 @@ export function moment( instant, zone ) {
 /** The status word of a skipped registration, in the lowercase the manual mail writes it; an unknown reason as it is. */
 export const reasonWord = ( reason ) => MANUAL[ 'reason_' + reason ] || reason;
 
-const REASON_ORDER = [ 'removed', 'withdrawn' ];
+const REASON_ORDER = [ 'removed', 'withdrawn', 'waitlisted' ];
 
 /**
  * The skipped registrations as per-status totals: „1 törölt, 1 lemondott”. A known status comes in a fixed order, any

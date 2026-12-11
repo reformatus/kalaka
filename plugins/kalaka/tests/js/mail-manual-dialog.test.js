@@ -560,4 +560,16 @@ describe( 'the totals of the skipped', () => {
 		expect( skippedTotals( [ { code: 'A', reason: 'other' }, { code: 'B', reason: 'removed' } ] ) ).toBe( '1 törölt, 1 other' );
 		expect( skippedTotals( [] ) ).toBe( '' );
 	} );
+
+	test( 'a waitlisted registration counts as várólistás, after the withdrawn and the removed ones', () => {
+		// Every reason MailBatchMember::reasonOf() returns has its word here: withdrawn, removed, waitlisted.
+		expect(
+			skippedTotals( [
+				{ code: 'A', reason: 'waitlisted' },
+				{ code: 'B', reason: 'removed' },
+				{ code: 'C', reason: 'withdrawn' },
+				{ code: 'D', reason: 'waitlisted' },
+			] )
+		).toBe( '1 törölt, 1 lemondott, 2 várólistás' );
+	} );
 } );
