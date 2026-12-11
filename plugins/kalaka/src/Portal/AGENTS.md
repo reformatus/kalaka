@@ -40,8 +40,11 @@ page, and the account area
   above them, the deadline line and the overdue box reading the participant
   only, and the card payment link under the participant's table only; a mail
   stacks them, each other payer's under its label. The transfer details carry
-  one amount for each payer that owes, each other payer's under its label.
-  A balance below zero shows as an
+  one amount for each payer that owes, each other payer's under its label;
+  while a missing deposit is smaller than the participant's balance, the
+  participant's row becomes a „Foglaló” row and a „Teljes összeg” row, and the
+  same two rows say „(te fizeted)” when another payer owes too. A balance below
+  zero shows as an
   overpayment, never as a negative amount to pay. Only the last row is bold:
   „Még fizetendő”, or „Túlfizetés” when overpaid, whether or not anything is payable now. [R530]
 - The money table is built from `ParticipantMoney` alone (`StatusMarkup`; the mail look is `MailMarkup`, reached
@@ -53,13 +56,16 @@ page, and the account area
   mark and of a shortened note, never a popover. Whether a money table shows is one rule, `RegistrationStatusView::showsMoney()`, read by the page
   and by the mail's money block: none for a waitlisted registration. The deadline line is one rule too,
   `RegistrationStatusView::paymentDeadlineDay()`, read by the page and by the mail's `registration.payment_due`
-  key, so the deadline line and the mail cannot diverge. [UNAPPROVED N1800]
+  key, so the deadline line and the mail cannot diverge; on an event with a deposit a confirmed registration shows
+  no deadline. [UNAPPROVED N1800]
 - The transfer block renders nothing unless the registration is `registered`,
   its event is published, no request awaits an answer, some payer's balance is
   above zero after rounding up to the payable unit, and the event's bank
   details are set. Each payer is rounded on its own, from its balance in
   `Ledger::balancesOf()`, never from the display summary, and one payer's
-  overpayment never lowers another's amount. Card payment keeps the narrower
+  overpayment never lowers another's amount. A missing deposit splits the
+  participant's row (the deposit and the whole balance) only while it is smaller
+  than the participant's balance. Card payment keeps the narrower
   rule, `Api\PayableNow` on the participant's balance alone, which starting a
   card payment (Payments) reads through `StatusRead::payableNow()`.
 - What the registrant can do is decided on the server and carried by the status read: `can.payCard` is `PayableNow`
@@ -96,8 +102,9 @@ page, and the account area
   `kalaka_card_return_bare` is true; every answer is noindex), which posts `{type: 'kalaka-card-return'}` to
   its same-origin opener and tries `window.close()`, and shows a line, a close button and a link to the status page.
 - `RegistrationStatusView::cardAmounts` is non-null only while `can.payCard`: `full` is the payable now, `max` the same,
-  `min` is `Payments\Api\CardAmountLimits::of($full)->min` (one rule for the page and the endpoint), and `advance` stays
-  null until the deposit extension fills it with money.md's deposit payment request.
+  `min` is `Payments\Api\CardAmountLimits::of($full)->min` (one rule for the page and the endpoint), and `advance` is
+  the missing deposit while it is smaller than `full` and at least `min`: the page then offers a second form that
+  posts that amount, and today's form's button names the whole amount (money.md's deposit payment request).
 - Payment due and overdue are computed on every read, never stored. Payment
   due is Events' date type (`Events\Api\Event::paymentDue()`), read through the
   registration's fact source (`RegistrationFacts::paymentDue()`), which holds
