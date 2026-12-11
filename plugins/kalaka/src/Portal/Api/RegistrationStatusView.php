@@ -72,7 +72,7 @@ final readonly class RegistrationStatusView
      * table must show (an open event, not a waitlisted registration), the payment read must exist, something must
      * be due, no request may await an answer and the event must have a payment-due N (`paymentDue` is already null
      * while an answer is awaited). The one rule of the page's line and of the mail key
-     * `registration.payment_due`. [UNAPPROVED N1800] On an event with a deposit a confirmed registration shows no
+     * `registration.payment_due`. On an event with a deposit a confirmed registration shows no
      * deadline line (D8).
      */
     public function paymentDeadlineDay(): ?string

@@ -57,7 +57,7 @@ page, and the account area
   and by the mail's money block: none for a waitlisted registration. The deadline line is one rule too,
   `RegistrationStatusView::paymentDeadlineDay()`, read by the page and by the mail's `registration.payment_due`
   key, so the deadline line and the mail cannot diverge; on an event with a deposit a confirmed registration shows
-  no deadline. [UNAPPROVED N1800]
+  no deadline.
 - The transfer block renders nothing unless the registration is `registered`,
   its event is published, no request awaits an answer, some payer's balance is
   above zero after rounding up to the payable unit, and the event's bank
