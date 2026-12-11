@@ -414,14 +414,10 @@ final class SendManualMail implements AdminUseCase
         foreach ($this->query->members($stored->id) as $member) {
             $outcomes[$member->code] = $member->outcome;
         }
-        if ($stored->bodyId !== $bodyId) {
+        if ($stored->bodyId !== $bodyId || $stored->createdBy !== $user) {
             throw new InvalidInput();
         }
-        if (self::fromView($input)) {
-            if ($stored->createdBy !== $user) {
-                throw new InvalidInput();
-            }
-        } else {
+        if (!self::fromView($input)) {
             $storedCodes = array_keys($outcomes);
             sort($storedCodes);
             $given = $codes;

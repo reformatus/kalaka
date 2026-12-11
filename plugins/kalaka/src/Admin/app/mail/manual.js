@@ -36,10 +36,15 @@ export function createKeys( make = newRequestKey ) {
 	return {
 		keyFor( bodyId, selection ) {
 			const signature = [ bodyId, selectionSignature( selection ) ].join( '|' );
-			if ( ! pending.has( signature ) ) {
-				pending.set( signature, { key: make(), lost: false } );
+			const attempt = pending.get( signature );
+			if ( attempt ) {
+				// Still pending: an earlier press has no answer, so a refusal of this one proves nothing either.
+				attempt.lost = true;
+				return attempt.key;
 			}
-			return pending.get( signature ).key;
+			const key = make();
+			pending.set( signature, { key, lost: false } );
+			return key;
 		},
 		spend( key ) {
 			const found = find( key );

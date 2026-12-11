@@ -384,6 +384,21 @@ final class SendManualMailTest extends MailBodyTestCase
         self::assertSame(1, $this->batchCount());
     }
 
+    public function testAListedRepeatByAnotherSenderIsRefused(): void
+    {
+        [$event, $body] = $this->ready();
+        $input = $this->input($event, $body, ['00A0'], ['request_key' => 'abcdefgh-1']);
+        $this->send($input, $this->admin);
+
+        try {
+            $this->send($input, new CliActor(null));
+            self::fail('A key used by another sender is refused.');
+        } catch (InvalidInput) {
+            self::assertCount(1, $this->deliveries());
+            self::assertSame(1, $this->batchCount());
+        }
+    }
+
     public function testARequestKeyIsPerEvent(): void
     {
         [$event, $body] = $this->ready();

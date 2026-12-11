@@ -73,6 +73,14 @@ describe( 'request keys', () => {
 		expect( keys.keyFor( 5, ALL ) ).not.toBe( first );
 	} );
 
+	test( 'a second press while the first has no answer yet: its refusal keeps the key', () => {
+		const keys = createKeys( counting() );
+		const first = keys.keyFor( 5, ALL );
+		expect( keys.keyFor( 5, ALL ) ).toBe( first );
+		keys.refuse( first );
+		expect( keys.keyFor( 5, ALL ) ).toBe( first );
+	} );
+
 	test( 'a refusal after a lost answer keeps the key: the lost attempt may have queued its batch', () => {
 		const keys = createKeys( counting() );
 		const first = keys.keyFor( 5, ALL );
