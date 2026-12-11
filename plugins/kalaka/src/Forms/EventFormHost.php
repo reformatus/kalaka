@@ -772,8 +772,8 @@ final class EventFormHost implements FormHost
             if (!$component instanceof ChargesFixedKeys) {
                 continue;
             }
-            // An outside contribution point: a throwing component is logged and skipped, never the page
-            // (modules-and-extensions.md, "Failure isolation"), as `slotRequiredKeys()` treats a requirement.
+            // Only the preview's triggers are read here, outside any use case: a throwing component is logged
+            // and skipped, never the page, as `slotRequiredKeys()` treats a requirement. Composing still fails.
             $fixed = [];
             Boundary::background(
                 'fixed keys of fee component ' . $component->id(),

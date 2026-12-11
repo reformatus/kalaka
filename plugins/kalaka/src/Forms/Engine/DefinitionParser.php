@@ -208,8 +208,8 @@ final class DefinitionParser
                 throw new SystemFailure('unknown_placeholder ' . implode(', ', $unknown));
             }
             // The keys that drive money join the triggers while the form holds a preview (S75): every field
-            // whose participant field is an extension's or is money relevant, from the one declaration
-            // (`ParticipantField::$moneyRelevant`, `FormHost::moneyRelevantKeys()`), never a hand list.
+            // whose participant field is an extension's or is money relevant, and every key a fee component
+            // declares as fixed, all from `FormHost::moneyRelevantKeys()`, never a hand list.
             $money = $this->pricePreview && $this->host !== null && $this->form !== null
                 ? array_flip($this->host->moneyRelevantKeys($this->form))
                 : [];

@@ -173,8 +173,9 @@ interface FormHost
     /**
      * The field keys of the event that drive money: extension-declared fields and money-relevant ones (the
      * price tier, the share's two answers, offer consents, extra charges, the donation, the congregation
-     * field). The keys a form holds join its triggers while it holds the price preview block (S75), from this
-     * one declaration, never a hand list.
+     * field), and the keys a fee component charges whatever the event's settings say
+     * (`Pricing\Api\ChargesFixedKeys`), whether or not a field holds them yet. The keys a form holds join its
+     * triggers while it holds the price preview block (S75), from these declarations, never a hand list.
      *
      * @return list<string>
      */
