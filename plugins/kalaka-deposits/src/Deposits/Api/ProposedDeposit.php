@@ -25,7 +25,7 @@ final readonly class ProposedDeposit implements ProposedComponentSettings
 
     public function component(): FeeComponent
     {
-        return new DepositComponent();
+        return new DepositComponent($this->amount, true);
     }
 
     public function save(): SettingsSave

@@ -18,7 +18,6 @@ use Kalaka\Ledger\Api\NewLine;
 use Kalaka\Ledger\Api\Payer;
 use Kalaka\Pricing\Api\Confirmations;
 use Kalaka\Pricing\Api\ConfirmationRule;
-use Kalaka\Pricing\Api\ConfirmationThreshold;
 use Kalaka\Pricing\Api\FeeComponent;
 use Kalaka\Pricing\Api\Materializer;
 use Kalaka\Pricing\Api\MoneySettings;
@@ -36,8 +35,6 @@ use Kalaka\Tests\Integration\Foundation\TestClock;
 abstract class ConfirmationTestCase extends PricingTestCase
 {
     protected DecisionRules $rules;
-
-    protected ?ConfirmationThreshold $threshold = null;
 
     private int $lineCount = 0;
 
@@ -66,7 +63,7 @@ abstract class ConfirmationTestCase extends PricingTestCase
         $money = new Materializer($components);
         $this->rules = new DecisionRules();
         $also($this->rules);
-        $this->rules->add(new ConfirmationRule($money->composition(), $this->threshold), true);
+        $this->rules->add(new ConfirmationRule($money->composition(), $components), true);
         $this->runner = new Runner(
             new TestClock($this->utc('2026-11-30 08:00:00'), true),
             true,
@@ -75,7 +72,7 @@ abstract class ConfirmationTestCase extends PricingTestCase
         $this->settings = new MoneySettings(
             $this->runner,
             $components,
-            confirmation: new ConfirmationRule($money->composition(), $this->threshold),
+            confirmation: new ConfirmationRule($money->composition(), $components),
             confirmations: new Confirmations(new Decisions(rules: $this->rules))
         );
     }

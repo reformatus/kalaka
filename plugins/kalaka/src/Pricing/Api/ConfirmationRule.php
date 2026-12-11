@@ -12,7 +12,7 @@ use Kalaka\Foundation\Api\Decision\Transition;
 use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Ledger\Api\Ledger;
 use Kalaka\Ledger\Api\PaymentFact;
-use Kalaka\Pricing\FullAmountThreshold;
+use Kalaka\Pricing\CoreFeeComponents;
 use Kalaka\Pricing\ManualConfirmationRecord;
 use Kalaka\Pricing\ManualConfirmationRepository;
 use Kalaka\Pricing\UnconfirmationRepository;
@@ -22,8 +22,10 @@ use Kalaka\Registrations\Api\RegistrationStatus;
 /**
  * Confirmation, a core decision (money.md, "Confirmation"), defined only for `registered` registrations.
  *
- * Each payer with something owed must reach its own threshold: core's is the payer's full target, and a
- * `ConfirmationThreshold` may lower it. The target comes from the one fee composition, run read-only inside the
+ * Each payer with something owed must reach its own threshold: core's is the payer's full target. A fee
+ * component may set a registration-wide threshold instead (`ConfirmationThreshold`, through
+ * `ConfirmationThresholds`), and then every payer's payments together must reach it. The target comes from the one
+ * fee composition, run read-only inside the
  * decision (never from charge lines); the payments come from the Ledger's payment facts. The composition
  * includes the manual charges and discounts (the `manual` fee component), so a payer's target is what it owes
  * now, a discount lowering it. Every payer counts,
@@ -55,7 +57,7 @@ final class ConfirmationRule implements DecisionRule
 
     public function __construct(
         private readonly FeeComposition $composition = new FeeComposition(),
-        private readonly ?ConfirmationThreshold $threshold = null,
+        private readonly CoreFeeComponents $components = new CoreFeeComponents(),
         private readonly Ledger $ledger = new Ledger(),
         private readonly ManualConfirmationRepository $flags = new ManualConfirmationRepository(),
         private readonly UnconfirmationRepository $unconfirmations = new UnconfirmationRepository(),
@@ -110,7 +112,13 @@ final class ConfirmationRule implements DecisionRule
             return null;
         }
         $below = [];
-        $reached = $this->reached($composed, $this->ledger->paymentFactsOf($key), $now, $below);
+        $reached = $this->reached(
+            $composed,
+            $this->components->list(),
+            $this->ledger->paymentFactsOf($key),
+            $now,
+            $below
+        );
 
         return match (true) {
             $reached instanceof PaymentFact => 'payments',
@@ -124,11 +132,13 @@ final class ConfirmationRule implements DecisionRule
      * proposed one): whether a `registered` registration that is not confirmed now would be confirmed, by its
      * payments or its manual flag, by the same check `decide()` makes (`qualifiesBy()`). It reads payment facts
      * and the flag, writes nothing and never looks at the current confirmation state: the caller leaves out a
-     * registration that is confirmed already.
+     * registration that is confirmed already. The components are the ones the composition was made with (the
+     * preview's proposed list), so a proposed threshold counts.
      *
+     * @param list<FeeComponent> $components
      * @throws FeeComponentFailed when a component throws or returns something invalid
      */
-    public function wouldConfirm(ComposedFee $composed, \DateTimeImmutable $now): bool
+    public function wouldConfirm(ComposedFee $composed, array $components, \DateTimeImmutable $now): bool
     {
         if ($composed->facts->status !== RegistrationStatus::Registered) {
             return false;
@@ -136,7 +146,7 @@ final class ConfirmationRule implements DecisionRule
         $key = $composed->facts->registration;
         $flag = $this->flags->find($key);
         $below = [];
-        $reached = $this->reached($composed, $this->ledger->paymentFactsOf($key), $now, $below);
+        $reached = $this->reached($composed, $components, $this->ledger->paymentFactsOf($key), $now, $below);
 
         return self::qualifiesBy($reached, $flag !== null && $flag->isSet() ? $flag : null);
     }
@@ -195,7 +205,13 @@ final class ConfirmationRule implements DecisionRule
     {
         $flag = $this->flags->find($key);
         $below = [];
-        $reached = $this->reached($composed, $this->ledger->paymentFactsOf($key), $input->now, $below);
+        $reached = $this->reached(
+            $composed,
+            $this->components->list(),
+            $this->ledger->paymentFactsOf($key),
+            $input->now,
+            $below
+        );
 
         $confirmed = $this->confirmation(
             $key,
@@ -209,24 +225,46 @@ final class ConfirmationRule implements DecisionRule
 
     /**
      * Whether the payments reach every required threshold: the payment fact that reached the last one, true
-     * when nothing is due, false when a payer is below its threshold.
+     * when nothing is due, false when a payer is below its threshold. A registration-wide threshold sums every
+     * payer's payments; without one, each payer with something owed reaches its own target.
      *
+     * @param list<FeeComponent> $components
      * @param list<PaymentFact> $facts
      * @param array<string, true> $below gets the payers below their threshold
      */
     private function reached(
         ComposedFee $composed,
+        array $components,
         array $facts,
         \DateTimeImmutable $now,
         array &$below,
     ): PaymentFact|bool {
-        $last = true;
-        foreach ($composed->targets() as $payer => $target) {
-            $threshold = $this->thresholdOf($composed, $payer, $target, $now);
+        $targets = $composed->targets();
+        $owed = Money::zero($composed->currency);
+        foreach ($targets as $target) {
+            $owed = $owed->plus($target);
+        }
+        $threshold = ConfirmationThresholds::of($components, $composed->facts, $owed, $now);
+        if ($threshold !== null) {
             if ($threshold->countsAsZero() || $threshold->isNegative()) {
+                return true;
+            }
+            $reachedBy = self::reachedBy($facts, null, $threshold);
+            if ($reachedBy === null) {
+                $below['*'] = true;
+
+                return false;
+            }
+
+            return $reachedBy;
+        }
+
+        $last = true;
+        foreach ($targets as $payer => $target) {
+            if ($target->countsAsZero() || $target->isNegative()) {
                 continue;
             }
-            $reachedBy = self::reachedBy($facts, $payer, $threshold);
+            $reachedBy = self::reachedBy($facts, $payer, $target);
             if ($reachedBy === null) {
                 $below[$payer] = true;
             } elseif ($last === true || $reachedBy->valueAt() > $last->valueAt()) {
@@ -237,30 +275,19 @@ final class ConfirmationRule implements DecisionRule
         return $below === [] ? $last : false;
     }
 
-    /** The payer's threshold, held between zero and its target. */
-    private function thresholdOf(ComposedFee $composed, string $payer, Money $target, \DateTimeImmutable $now): Money
-    {
-        $threshold = ($this->threshold ?? new FullAmountThreshold())
-            ->threshold(new ConfirmationThresholdInput($composed->facts, $payer, $target, $now));
-        if ($threshold->isGreaterThan($target)) {
-            return $target;
-        }
-
-        return $threshold->isNegative() ? Money::zero($target->currency()) : $threshold;
-    }
-
     /**
      * The payment fact after which the payer's payments, in value order, reach the threshold and stay there;
-     * null when they do not reach it now.
+     * null when they do not reach it now. A null payer sums every payer's payments in the same order, for a
+     * registration-wide threshold.
      *
      * @param list<PaymentFact> $facts ordered by `valueAt()`, then ID
      */
-    private static function reachedBy(array $facts, string $payer, Money $threshold): ?PaymentFact
+    private static function reachedBy(array $facts, ?string $payer, Money $threshold): ?PaymentFact
     {
         $paid = Money::zero($threshold->currency());
         $reachedBy = null;
         foreach ($facts as $fact) {
-            if ($fact->payer !== $payer) {
+            if ($payer !== null && $fact->payer !== $payer) {
                 continue;
             }
             $paid = $paid->minus($fact->amount);

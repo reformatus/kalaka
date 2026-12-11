@@ -135,6 +135,7 @@ final class MoneySettings
                     && !($confirmed[$key->code] ?? false)
                     && $this->confirmation->wouldConfirm(
                         new ComposedFee($facts, $event->currency, $composedAfter),
+                        $next,
                         $now
                     );
                 $rows[] = new PreviewRow($key, $facts->status, $before, $after, null, $confirms, $confirms && $mailed);
