@@ -51,7 +51,7 @@ use Kalaka\Registrations\Api\Registrations;
  * - The optional `request_key` is the repeat guard: the same key in the same event returns the first batch and
  *   queues nothing; the same key with another body, another sender or other codes (a listed selection's) is
  *   refused, never merged. A view selection's codes are read again at every send, so its repeat is decided by the
- *   key, the body and the sender alone, whatever the view resolves to now ([UNAPPROVED N2080]).
+ *   key, the body and the sender alone, whatever the view resolves to now.
  * - It runs no evaluation: it writes no registration, and a delivery maps to no registration lock.
  */
 final class SendManualMail implements AdminUseCase
@@ -249,7 +249,7 @@ final class SendManualMail implements AdminUseCase
         }
         // A repeat is answered as one even when the body was unpublished since the first send, and, for a view
         // selection, even when the view matches other rows or no row now: the key names the attempt, and that
-        // attempt queued its batch already ([UNAPPROVED N2080]). The lookup therefore comes before the refusal of
+        // attempt queued its batch already. The lookup therefore comes before the refusal of
         // a selection that matches nothing.
         $repeat = $this->repeatOf($input, $requestKey, $bodyId, $codes, $warnings, self::userOf($context->actor()));
         if ($repeat !== null) {
@@ -359,7 +359,7 @@ final class SendManualMail implements AdminUseCase
 
     /**
      * The first batch of this request key, when this call is a repeat of it: answered before the selection is
-     * judged, so a retry whose answer was lost still finds its batch ([UNAPPROVED N2080]).
+     * judged, so a retry whose answer was lost still finds its batch.
      *
      * @param array<string, mixed> $input
      * @param list<string> $codes
@@ -391,7 +391,7 @@ final class SendManualMail implements AdminUseCase
      *
      * A listed selection must name the same codes as before. A view selection's codes are read again at every
      * send, so its retry may find another set or none: it is a repeat when the key, the body and the sender are
-     * the same, whatever the view resolves to now ([UNAPPROVED N2080]).
+     * the same, whatever the view resolves to now.
      *
      * @param array<string, mixed> $input
      * @param list<string> $codes
