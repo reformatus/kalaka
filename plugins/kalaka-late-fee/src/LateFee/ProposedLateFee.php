@@ -11,8 +11,9 @@ use Kalaka\Pricing\Api\SettingsSave;
 
 /**
  * Proposed late fee settings for an event, for a money settings preview and apply (`LateFee::propose()`). Its
- * component composes the caller in preview mode: the charge it points at is counted when the judgement would be
- * `late` now, so the preview shows every fee that appears or goes before anything is written.
+ * component carries the proposed setting; the preview's own hook makes the component's apply-time version, whose
+ * caller judges exactly as the apply's re-evaluation will, so the preview shows every fee that appears or goes
+ * before anything is written.
  */
 final readonly class ProposedLateFee implements ProposedComponentSettings
 {
@@ -30,7 +31,7 @@ final readonly class ProposedLateFee implements ProposedComponentSettings
 
     public function component(): FeeComponent
     {
-        return new ExtraChargeComponent(new LateFeeCaller(proposed: $this->setting, preview: true));
+        return new ExtraChargeComponent(new LateFeeCaller(proposed: $this->setting));
     }
 
     public function save(): SettingsSave

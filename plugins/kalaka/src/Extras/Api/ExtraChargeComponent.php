@@ -17,6 +17,7 @@ use Kalaka\Pricing\Api\FeeTargets;
 use Kalaka\Pricing\Api\LineName;
 use Kalaka\Pricing\Api\NamedFeeComponent;
 use Kalaka\Pricing\Api\OwesShareable;
+use Kalaka\Pricing\Api\PreviewableFeeComponent;
 use Kalaka\Pricing\Api\ProposedComponentSettings;
 use Kalaka\Registrations\Api\RegistrationFacts;
 use Kalaka\Registrations\Api\RegistrationKey;
@@ -30,10 +31,40 @@ use Kalaka\Registrations\Api\RegistrationKey;
  * calls it wins and this component adds nothing (the precedence `CallerCharges::owners()` holds). A caller with
  * settings carries them through `Pricing\Api\ConfigurableFeeComponent`, delegated to `ExtraChargeSettings`.
  */
-final class ExtraChargeComponent implements ConfigurableFeeComponent, NamedFeeComponent, OwesShareable
+final class ExtraChargeComponent implements
+    ConfigurableFeeComponent,
+    NamedFeeComponent,
+    OwesShareable,
+    PreviewableFeeComponent
 {
-    public function __construct(private readonly ExtraChargeCaller $caller)
+    /** @param ?list<Charge> $proposedCharges the charges a preview composes with, in place of the stored ones */
+    public function __construct(
+        private readonly ExtraChargeCaller $caller,
+        private readonly ?array $proposedCharges = null,
+    ) {
+    }
+
+    /**
+     * The preview's apply-time version: the caller answers as the apply's re-evaluation will, and the charges
+     * are the proposed list (so an amount, payer or `shareable` flag the file changes is the one the apply
+     * saves). The proposed component list is where the extras component tells its charges.
+     *
+     * @param list<\Kalaka\Pricing\Api\FeeComponent> $components
+     */
+    public function forPreview(int $eventId, array $components): \Kalaka\Pricing\Api\FeeComponent
     {
+        $caller = $this->caller instanceof ExtraChargePreviewCaller
+            ? $this->caller->previewCaller($components)
+            : $this->caller;
+        $charges = null;
+        foreach ($components as $component) {
+            if ($component->id() === \Kalaka\Extras\ExtrasComponent::ID && $component instanceof ProvidesCharges) {
+                $charges = $component->charges($eventId);
+                break;
+            }
+        }
+
+        return new self($caller, $charges);
     }
 
     public function id(): string
@@ -80,8 +111,10 @@ final class ExtraChargeComponent implements ConfigurableFeeComponent, NamedFeeCo
     {
         $asked = array_map(static fn (?string $item): string => (string) $item, $items);
         $names = [];
+        // Any charge of the event that is asked for, not only the one pointed at now: a line written before the
+        // caller was switched off or re-pointed keeps its label.
         foreach ($this->chargesOf($registration->eventId) as $key => $charge) {
-            if (in_array($key, $asked, true) && in_array($key, $this->ownedKeys($registration->eventId), true)) {
+            if (in_array($key, $asked, true)) {
                 $names[$key] = new LineName(LineName::COMPONENT, $charge->label);
             }
         }
@@ -127,16 +160,12 @@ final class ExtraChargeComponent implements ConfigurableFeeComponent, NamedFeeCo
     }
 
     /**
-     * The keys this caller owns for the facts, or for the event when no registration is given (the names read):
-     * the first caller's in contribution order, no key a form calls.
+     * The keys this caller owns for the facts: the first caller's in contribution order, no key a form calls.
      *
      * @return list<string>
      */
-    private function ownedKeys(int $eventId, ?RegistrationFacts $facts = null): array
+    private function ownedKeys(int $eventId, RegistrationFacts $facts): array
     {
-        if ($facts === null) {
-            return $this->caller->pointedKeys($eventId);
-        }
         $owners = CallerCharges::owners($facts, $this->callersWithProposed());
         $mine = [];
         foreach ($owners as $key => $owner) {
@@ -173,11 +202,11 @@ final class ExtraChargeComponent implements ConfigurableFeeComponent, NamedFeeCo
         return $callers;
     }
 
-    /** @return array<string, Charge> by key */
+    /** @return array<string, Charge> by key, the proposed ones in a preview */
     private function chargesOf(int $eventId): array
     {
         $charges = [];
-        foreach ((new Extras())->charges($eventId) as $charge) {
+        foreach ($this->proposedCharges ?? (new Extras())->charges($eventId) as $charge) {
             $charges[$charge->key] = $charge;
         }
 

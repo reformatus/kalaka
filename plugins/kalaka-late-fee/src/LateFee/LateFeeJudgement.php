@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace Kalaka\LateFee;
 
 use Kalaka\Forms\Api\Facts;
-use Kalaka\Foundation\Api\Decision\CurrentDecision;
-use Kalaka\Foundation\Api\Decision\Decisions;
 use Kalaka\Pricing\Api\ConfirmationRule;
+use Kalaka\Pricing\Api\FeeComponent;
 use Kalaka\Pricing\Api\FeeComposition;
 use Kalaka\Pricing\Api\ManualConfirmations;
 use Kalaka\Registrations\Api\RegistrationFacts;
-use Kalaka\Registrations\Api\RegistrationStatus;
 
 /**
  * The late fee's one judgement (money.md, "Late fee"; D3, D4, D11, D14): exempt when the registration is
@@ -25,11 +23,15 @@ final class LateFeeJudgement
     /** The price ladder's declared field: the tier a registration chose (the ladder's `price_tier`). */
     public const TIER_FIELD = 'price_tier';
 
+    /**
+     * @param ?list<FeeComponent> $components the proposed component list a money settings preview judges with;
+     *     null reads the registered ones
+     */
     public function __construct(
         private readonly FeeComposition $composition = new FeeComposition(),
         private readonly ConfirmationRule $confirmation = new ConfirmationRule(),
         private readonly ManualConfirmations $manual = new ManualConfirmations(),
-        private readonly Decisions $decisions = new Decisions(),
+        private readonly ?array $components = null,
     ) {
     }
 
@@ -59,7 +61,15 @@ final class LateFeeJudgement
         ) {
             return true;
         }
-        $composed = $this->composition->ofExcluding($facts->registration, $now, [LateFeeCaller::ID]);
+        $components = $this->components === null
+            ? null
+            : array_values(array_filter(
+                $this->components,
+                static fn (FeeComponent $component): bool => $component->id() !== LateFeeCaller::ID
+            ));
+        $composed = $components === null
+            ? $this->composition->ofExcluding($facts->registration, $now, [LateFeeCaller::ID])
+            : $this->composition->ofComponents($facts->registration, $now, $components);
 
         return $composed !== null && $this->confirmation->onTimeBy($composed, $deadline, $now);
     }
@@ -83,33 +93,8 @@ final class LateFeeJudgement
         return $now >= $due ? LateFeeRule::LATE : LateFeeRule::OPEN;
     }
 
-    /**
-     * The dry run the money settings preview asks: whether the caller would add the charge now, by the same
-     * judgement `LateFeeRule` makes. It writes nothing.
-     */
-    public function wouldCharge(RegistrationFacts $facts, LateFeeSetting $setting): bool
-    {
-        if ($facts->status !== RegistrationStatus::Registered) {
-            return false;
-        }
-        if ($this->isExempt($facts, $setting)) {
-            return false;
-        }
-        $due = $facts->paymentDue();
-        if ($due === null) {
-            return false;
-        }
-        $now = self::nowOf($facts);
-        $confirmation = $this->decisions->currentOf($facts->registration)[ConfirmationRule::KIND] ?? null;
-        if ($this->isOnTime($facts, $setting, $due, $now, self::stateOf($confirmation), $confirmation?->effectiveAt)) {
-            return false;
-        }
-
-        return $now >= $due;
-    }
-
     /** The moment of the read, from the facts the caller received. */
-    private static function nowOf(RegistrationFacts $facts): \DateTimeImmutable
+    public static function nowOf(RegistrationFacts $facts): \DateTimeImmutable
     {
         $value = $facts->get(Facts::NOW);
         if (!is_string($value->data)) {
@@ -117,11 +102,6 @@ final class LateFeeJudgement
         }
 
         return new \DateTimeImmutable($value->data);
-    }
-
-    private static function stateOf(?CurrentDecision $decision): ?string
-    {
-        return $decision?->state;
     }
 
     private static function tierOf(RegistrationFacts $facts): ?string

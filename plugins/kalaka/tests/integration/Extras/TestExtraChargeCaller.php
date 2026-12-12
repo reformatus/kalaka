@@ -11,7 +11,8 @@ use Kalaka\Registrations\Api\RegistrationFacts;
 final class TestExtraChargeCaller implements ExtraChargeCaller
 {
     /** @param list<string> $keys */
-    public function __construct(private readonly string $id, private readonly array $keys)
+    /** @param list<string> $keys */
+    public function __construct(private readonly string $id, public array $keys)
     {
     }
 

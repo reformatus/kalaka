@@ -6,6 +6,7 @@ namespace Kalaka\Extras;
 
 use Kalaka\Extras\Api\Charge;
 use Kalaka\Extras\Api\Extras;
+use Kalaka\Extras\Api\ProvidesCharges;
 use Kalaka\Extras\Charges\ChargeRecord;
 use Kalaka\Extras\Charges\ChargeRepository;
 use Kalaka\Foundation\Api\Error\InvalidInput;
@@ -39,7 +40,12 @@ use Kalaka\Registrations\Api\RegistrationKey;
  * registration owes for the charges marked `shareable` (`shareableOwed()`, by the same rule as the lines); such a
  * charge is the participant's, and its line stays theirs.
  */
-final class ExtrasComponent implements ConfigurableFeeComponent, NamedFeeComponent, OwesShareable, NamesPayers
+final class ExtrasComponent implements
+    ConfigurableFeeComponent,
+    NamedFeeComponent,
+    OwesShareable,
+    NamesPayers,
+    ProvidesCharges
 {
     public const ID = 'extras';
 
@@ -178,6 +184,16 @@ final class ExtrasComponent implements ConfigurableFeeComponent, NamedFeeCompone
         }
 
         return (new Extras())->propose($eventId, $charges);
+    }
+
+    /**
+     * The event's charges in order: the proposed ones in a preview, the stored ones otherwise.
+     *
+     * @return list<Charge>
+     */
+    public function charges(int $eventId): array
+    {
+        return $this->chargesOf($eventId);
     }
 
     /**

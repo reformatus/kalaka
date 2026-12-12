@@ -40,12 +40,26 @@ final class LateFeeRule implements DecisionRule
     /** Manually confirmed, or a price tier the setting does not list; never charged. */
     public const EXEMPT = 'exempt';
 
+    /** The judgement, and the setting a preview injects instead of the stored one. */
+    private readonly LateFeeJudgement $judgement;
+
+    private readonly ?LateFeeSetting $proposedSetting;
+
+    /**
+     * @param ?LateFeeSetting $proposedSetting a money settings preview's setting, in place of the stored one
+     * @param ?list<\Kalaka\Pricing\Api\FeeComponent> $components the preview's proposed components, which its
+     *     on-time check composes with
+     */
     public function __construct(
         private readonly Events $events = new Events(),
         private readonly Registrations $registrations = new Registrations(),
         private readonly LateFeeSettingsRepository $settings = new LateFeeSettingsRepository(),
-        private readonly LateFeeJudgement $judgement = new LateFeeJudgement(),
+        ?LateFeeJudgement $judgement = null,
+        ?LateFeeSetting $proposedSetting = null,
+        ?array $components = null,
     ) {
+        $this->judgement = $judgement ?? new LateFeeJudgement(components: $components);
+        $this->proposedSetting = $proposedSetting;
     }
 
     public function kind(): string
@@ -53,13 +67,13 @@ final class LateFeeRule implements DecisionRule
         return self::KIND;
     }
 
-    /** Approved by the owner 2026-11-18. */
+    /** D21 of #371, approved by the owner 2026-12-12. */
     public function label(): string
     {
         return 'Késedelmi díj';
     }
 
-    /** Approved by the owner 2026-11-18. */
+    /** D21 of #371, approved by the owner 2026-12-12. */
     public function states(): array
     {
         return [
@@ -92,11 +106,18 @@ final class LateFeeRule implements DecisionRule
         if ($event === null) {
             return [];
         }
-        $stored = $this->settings->find($key->eventId);
-        if ($stored === null || $stored->chargeKey === null) {
+        if ($this->proposedSetting !== null) {
+            $setting = $this->proposedSetting;
+        } else {
+            $stored = $this->settings->find($key->eventId);
+            if ($stored === null || $stored->chargeKey === null) {
+                return [];
+            }
+            $setting = $stored->setting();
+        }
+        if ($setting->chargeKey === null) {
             return [];
         }
-        $setting = $stored->setting();
         $facts = $this->registrations->factsOf($key, $event, $input->now);
         if ($facts === null) {
             return [];

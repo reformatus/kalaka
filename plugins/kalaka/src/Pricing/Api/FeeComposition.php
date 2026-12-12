@@ -101,6 +101,22 @@ final class FeeComposition
     }
 
     /**
+     * The same composition over a given component list (a money settings preview's proposed one): the caller
+     * names the whole list, so a component that is not of the registered settings composes as it would. Nothing
+     * is written.
+     *
+     * @param list<FeeComponent> $components
+     * @throws FeeComponentFailed when a component throws, returns something invalid, or the event's money is blocked
+     */
+    public function ofComponents(
+        RegistrationKey $key,
+        \DateTimeImmutable $now,
+        array $components,
+    ): ?ComposedFee {
+        return $this->composeWith($key, $now, null, $components);
+    }
+
+    /**
      * @param list<FeeComponent> $components
      * @throws FeeComponentFailed when a component throws, returns something invalid, or the event's money is blocked
      */

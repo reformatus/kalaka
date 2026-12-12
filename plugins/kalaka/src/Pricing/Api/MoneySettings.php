@@ -107,6 +107,15 @@ final class MoneySettings
         $now = $this->runner()->clock()->now();
         $current = $this->components->list();
         $next = $this->components->list($proposed);
+        // A component whose preview differs from its stored version hands it over, so the preview shows what the
+        // apply's re-evaluation would do even when the file names none of its settings.
+        $next = array_map(
+            static fn (FeeComponent $component): FeeComponent
+                => $component instanceof PreviewableFeeComponent
+                    ? $component->forPreview($eventId, $next)
+                    : $component,
+            $next
+        );
 
         $keys = $this->keysOf($eventId, $proposed);
         $confirmed = $this->confirmations->confirmedOf($eventId, $keys);

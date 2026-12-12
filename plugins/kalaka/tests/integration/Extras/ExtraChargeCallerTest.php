@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Kalaka\Tests\Integration\Extras;
 
 use Kalaka\Extras\Api\ExtraChargeCaller;
+use Kalaka\Foundation\Api\Audit\Subject;
 use Kalaka\Foundation\Api\Module\Contributions;
+use Kalaka\Pricing\Api\LineNames;
+use Kalaka\Pricing\Api\Materializer;
 use Kalaka\Registrations\Api\RegistrationFacts;
 use Kalaka\Registrations\Api\RegistrationKey;
 
@@ -62,6 +65,27 @@ final class ExtraChargeCallerTest extends ExtrasTestCase
             $this->charges($key)
         );
         self::assertSame('5000', $this->balance($key));
+    }
+
+
+    public function testALineKeepsItsLabelAfterTheCallerIsSwitchedOff(): void
+    {
+        $caller = new TestExtraChargeCaller('test_caller', ['penalty']);
+        $with = clone Contributions::current();
+        $with->extraChargeCaller($caller);
+        Contributions::record($with);
+        $this->applyCharges([self::item('penalty', 'Büntetés', '5000')]);
+        $key = $this->registerWith('00A0', []);
+        self::assertSame(
+            ['test_caller:penalty participant 5000 charge:test_caller:penalty:participant:1'],
+            $this->charges($key)
+        );
+
+        $caller->keys = [];
+        $names = (new LineNames())->of($key, [
+            new Subject(Materializer::SOURCE, null, 'test_caller:penalty'),
+        ]);
+        self::assertSame('Büntetés', $names['test_caller:penalty']->label);
     }
 
     public function testTheChargeKeepsItsOwnPayer(): void

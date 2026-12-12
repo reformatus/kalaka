@@ -206,8 +206,9 @@ final class Registrations
      * Payment due is the event's own date type over the registration's facts (money.md, "Core money scope"): it
      * counts from the later of `registered_at` and the last changed answer, and has none while a request awaits
      * an answer, so those are left out. Free of any caller's terms, so the deposit reminder and the late fee
-     * share it. Two statements, whatever the number of registrations: the candidates (with the awaiting rule in
-     * SQL) and the event's answers; nothing is written.
+     * share it. Two statements whatever the number of registrations — the candidates (with the awaiting rule in
+     * SQL) and the event's answers — plus `Requests::lastAnsweredAt()` for each candidate that has an answer, so
+     * the last-changed-answer rule has one implementation; nothing is written.
      *
      * @return list<RegistrationKey>
      */
@@ -219,49 +220,28 @@ final class Registrations
         if ($event->paymentDueDays === null) {
             return [];
         }
-        $answers = $this->lastChangedAnswers($event->id);
+        // One answer read tells which candidates have any answer at all; only those ask the one exact
+        // last-changed-answer read (`Requests::lastAnsweredAt()`, which knows the requests the registration has
+        // now), so this window cannot drift from the facts a judgement reads.
+        $answered = [];
+        foreach ($this->answers->forEvent($event->id) as $answer) {
+            $answered[$answer->registration->code] = true;
+        }
         $keys = [];
         foreach ($this->list->registeredForDue($event->id) as $row) {
+            $key = new RegistrationKey($event->id, $row['code']);
             $due = $event->paymentDue(
                 Instant::fromStorage($row['registered_at']),
-                $answers[$row['code']] ?? null,
+                isset($answered[$row['code']]) ? $this->requests->lastAnsweredAt($key) : null,
                 false
             );
             if ($due === null || ($from !== null && $due <= $from) || $due > $to) {
                 continue;
             }
-            $keys[] = new RegistrationKey($event->id, $row['code']);
+            $keys[] = $key;
         }
 
         return $keys;
-    }
-
-    /**
-     * When each of an event's registrations was last answered by an answer that changed its yes or no, or amount,
-     * from the request's answer before it; a note added alone changes nothing (`Requests::lastAnsweredAt()`'s
-     * rule, over the event's answers in one read).
-     *
-     * @return array<string, \DateTimeImmutable> code → the last changed answer's time
-     */
-    private function lastChangedAnswers(int $eventId): array
-    {
-        $before = [];
-        $last = [];
-        foreach ($this->answers->forEvent($eventId) as $answer) {
-            $code = $answer->registration->code;
-            $previous = $before[$code][$answer->request] ?? null;
-            $before[$code][$answer->request] = $answer;
-            $changed = $previous === null
-                || $previous->approved !== $answer->approved
-                || ($previous->amount === null || $answer->amount === null
-                    ? $previous->amount !== $answer->amount
-                    : !$previous->amount->isEqualTo($answer->amount));
-            if ($changed && (!isset($last[$code]) || $answer->answeredAt > $last[$code])) {
-                $last[$code] = $answer->answeredAt;
-            }
-        }
-
-        return $last;
     }
 
     /**

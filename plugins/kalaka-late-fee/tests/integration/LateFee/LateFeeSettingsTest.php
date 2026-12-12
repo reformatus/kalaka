@@ -137,6 +137,69 @@ final class LateFeeSettingsTest extends LateFeeTestCase
         );
     }
 
+    public function testAFileThatNamesNoLateFeeStillPreviewsTheDeadlineChange(): void
+    {
+        $this->setPrice('20000');
+        $this->charge('keses');
+        $this->dueDays(3);
+        $key = $this->register('00A0');
+        $this->moveTo('2026-12-08 09:00:00');
+        $this->applyLateFee('keses');
+        self::assertSame('late', $this->lateState($key));
+        $this->dueDays(30);
+
+        $proposed = new ProposedMoneySettings(fixedPrice: $this->huf('20000'));
+        $rows = $this->settings->preview($this->event, $proposed, new CliActor(null));
+        self::assertSame('25000', self::amount($rows[0]->before));
+        self::assertSame('20000', self::amount($rows[0]->after), 'The apply will drop the fee; so must the preview.');
+
+        $this->settings->apply($this->event, $proposed, new CliActor(null));
+        self::assertSame('open', $this->lateState($key));
+        self::assertSame('20000', $this->balance($key));
+    }
+
+    public function testAnOnTimeRegistrationWhoseFeeGrowsPreviewsNoLateFee(): void
+    {
+        $this->setPrice('20000');
+        $this->charge('keses');
+        $this->setLateFee('keses');
+        $this->dueDays(7);
+        $key = $this->register('00A0');
+        $this->payOn($key, '20000', '2026-12-01');
+        $this->moveTo('2026-12-08 09:00:00');
+        $this->evaluate($key);
+        self::assertSame('on_time', $this->lateState($key));
+
+        $rows = $this->settings->preview(
+            $this->event,
+            new ProposedMoneySettings(fixedPrice: $this->huf('25000')),
+            new CliActor(null)
+        );
+        self::assertSame('20000', self::amount($rows[0]->before));
+        self::assertSame('25000', self::amount($rows[0]->after), 'On time stays on time; no late fee appears.');
+    }
+
+    public function testAChangedPointedChargeAmountIsTheProposedOne(): void
+    {
+        $this->setPrice('20000');
+        $this->charge('keses', '5000');
+        $this->dueDays(3);
+        $key = $this->register('00A0');
+        $this->moveTo('2026-12-08 09:00:00');
+        $this->applyLateFee('keses');
+
+        $charges = (new Extras())->propose($this->event, [
+            ['key' => 'keses', 'label' => 'Késedelmi díj', 'amount' => '7000'],
+        ]);
+        $rows = $this->settings->preview(
+            $this->event,
+            new ProposedMoneySettings(components: [$charges]),
+            new CliActor(null)
+        );
+        self::assertSame('25000', self::amount($rows[0]->before));
+        self::assertSame('27000', self::amount($rows[0]->after), 'The proposed charge amount is the previewed one.');
+    }
+
     public function testAChangedDeadlineWaitsForAnApplyWhosePreviewShowsTheFeeGoingAndItComesBack(): void
     {
         $this->setPrice('20000');
