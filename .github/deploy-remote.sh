@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
-# Runs on the IVK host over SSH, started by .github/workflows/deploy-ivk.yml.
-# Arguments: the release's commit SHA, and 1 for a dry run.
+# Runs on the Hostinger host over SSH, started by .github/workflows/deploy.yml.
+# Arguments: the site (ivk or refisz), the release's commit SHA, and 1 for a dry run.
 # Output stays terse: the run log of a public repository is public.
 set -euo pipefail
 
-sha="$1"
-dry_run="$2"
+site_id="$1"
+sha="$2"
+dry_run="$3"
 
-site="$HOME/domains/ifjusagepitok.com/public_html"
+case "$site_id" in
+    ivk) domain=ifjusagepitok.com ;;
+    refisz) domain=refisz.hu ;;
+    *) echo "Unknown site: $site_id"; exit 1 ;;
+esac
+url="https://$domain"
+site="$HOME/domains/$domain/public_html"
 plugins="$site/wp-content/plugins"
 php=/opt/alt/php83/usr/bin/php
 wp() { "$php" /usr/local/bin/wp --path="$site" "$@"; }
-deploy="$HOME/kalaka-deploy"
+# Each site keeps its own releases, live revision and previous copies: both sites share one home folder.
+deploy="$HOME/kalaka-deploy/$site_id"
 release="$deploy/releases/$sha"
 live_before="$(cat "$deploy/CURRENT" 2>/dev/null || echo initial)"
 # The folders this run replaces, kept per replaced revision so a retry never overwrites a good copy.
@@ -31,10 +39,10 @@ on_exit() {
         case "$phase" in
             switching)
                 echo "FAILED while switching: the site may be half-switched (some plugins new, some old)."
-                echo "Roll back by hand: move the folders from ~/kalaka-deploy/previous/$live_before/ back into wp-content/plugins/." ;;
+                echo "Roll back by hand: move the folders from ~/kalaka-deploy/$site_id/previous/$live_before/ back into wp-content/plugins/." ;;
             switched)
                 echo "FAILED after the switch: the new code is live."
-                echo "Roll back by hand if needed: move the folders from ~/kalaka-deploy/previous/$live_before/ back into wp-content/plugins/. A schema upgrade the new code ran is not undone by that." ;;
+                echo "Roll back by hand if needed: move the folders from ~/kalaka-deploy/$site_id/previous/$live_before/ back into wp-content/plugins/. A schema upgrade the new code ran is not undone by that." ;;
             *)
                 echo "FAILED before the switch: the site was not changed." ;;
         esac
@@ -44,6 +52,15 @@ on_exit() {
 trap on_exit EXIT
 
 [ "$(cat "$release/REVISION")" = "$sha" ] || { echo "The release does not match $sha."; exit 1; }
+
+# The checks below run on the command-line PHP, which may differ from the site's own PHP version (set per
+# site in hPanel). Kaláka needs 8.3, so the site's version is read from a page no cache serves.
+web_php="$(curl -sI "$url/wp-login.php" | tr -d '\r' | sed -n 's/^[Xx]-[Pp]owered-[Bb]y: PHP\/\([0-9]*\.[0-9]*\).*/\1/p' | head -n 1)"
+echo "Site PHP: ${web_php:-unknown}"
+case "$web_php" in
+    8.[3-9]|9.*) ;;
+    *) echo "The site does not run PHP 8.3 or later (or its version cannot be read): switch it in hPanel first."; exit 1 ;;
+esac
 
 slugs=()
 for dir in "$release"/plugins/*/; do
@@ -111,6 +128,6 @@ wp litespeed-purge all --quiet || echo "LiteSpeed purge failed."
 rm -rf "$site/wp-content/et-cache/"*
 echo "Caches emptied."
 
-code="$(curl -s -o /dev/null -w '%{http_code}' https://ifjusagepitok.com/)"
+code="$(curl -s -o /dev/null -w '%{http_code}' "$url/")"
 echo "Home page: HTTP $code"
 [ "$code" = "200" ]
