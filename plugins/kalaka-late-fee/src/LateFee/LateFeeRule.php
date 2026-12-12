@@ -112,8 +112,11 @@ final class LateFeeRule implements DecisionRule
 
         $due = $facts->paymentDue();
         if ($due === null) {
-            // No payment due (no days, or a request awaits an answer): not judged (D19).
-            return [];
+            // No payment due (no days, or a request awaits an answer): not judged (D19); a fee it had goes with
+            // the judgement back to `open`.
+            return $current !== null && $current->state !== self::OPEN
+                ? [new Transition(self::OPEN, $input->now, Subject::registration($key))]
+                : [];
         }
         $confirmation = $input->decisions[ConfirmationRule::KIND] ?? null;
         $confirmedState = $confirmation?->state;

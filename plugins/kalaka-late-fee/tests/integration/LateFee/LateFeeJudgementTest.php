@@ -234,6 +234,25 @@ final class LateFeeJudgementTest extends LateFeeTestCase
         self::assertSame('25000', $this->balance($key));
     }
 
+    public function testARegistrationAwaitingAnAnswerIsNotJudged(): void
+    {
+        $with = clone \Kalaka\Foundation\Api\Module\Contributions::current();
+        $with->requestSource(new \Kalaka\Tests\Integration\Registrations\TestRequestSource());
+        \Kalaka\Foundation\Api\Module\Contributions::record($with);
+
+        $this->setPrice('20000');
+        $this->charge('keses');
+        $this->setLateFee('keses');
+        $this->dueDays(7);
+        $key = $this->register('00A0');
+        $this->writeValue($key, 'support', 'church');
+        $this->moveTo('2026-12-10 09:00:00');
+        $this->evaluate($key);
+
+        self::assertSame('open', $this->lateState($key), 'An awaiting registration is not judged.');
+        self::assertSame([], $this->lateLines($key));
+    }
+
     public function testATickedFormFieldKeepsTheChargeOnTheExtrasLineAndTheCallerAddsNothing(): void
     {
         $this->declareField('keses', 'kalaka/consent-field', null, 6);
