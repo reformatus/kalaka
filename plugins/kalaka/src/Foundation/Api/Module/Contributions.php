@@ -9,6 +9,8 @@ use Kalaka\Forms\Api\FieldType;
 use Kalaka\Forms\Api\SlotRequirement;
 use Kalaka\Extras\Api\ExtraChargeCaller;
 use Kalaka\Extras\Api\ExtraChargeComponent;
+use Kalaka\Extras\Api\ExtraChargeSettings;
+use Kalaka\Extras\Api\SettingsExtraChargeComponent;
 use Kalaka\Forms\Api\ThemeAdapter;
 use Kalaka\Foundation\Api\Decision\DecisionRule;
 use Kalaka\Foundation\Api\Periodic\PeriodicStep;
@@ -22,6 +24,7 @@ use Kalaka\Ledger\Api\PayerKindInput;
 use Kalaka\Ledger\Api\PayerKindSource;
 use Kalaka\Payments\Api\OnlineRefs;
 use Kalaka\Payments\Api\PaymentProvider;
+use Kalaka\Pricing\Api\ConfirmationRule;
 use Kalaka\Pricing\Api\FeeComponent;
 use Kalaka\Registrations\Api\RequestSource;
 use Kalaka\Registrations\Api\SeatClaimSource;
@@ -236,6 +239,12 @@ final class Contributions
     {
         DecisionRules::assertDeclarable($rule);
         $kind = $rule->kind();
+        if ($kind === ConfirmationRule::KIND) {
+            // Core owns this kind; refusing it here fails the contributing module instead of the boot's
+            // extension-rule collection.
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a decision kind, never output
+            throw new \InvalidArgumentException('Decision kind is core\'s: ' . $kind . '.');
+        }
         if (isset($this->decisionRules[$kind])) {
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a decision kind, never output
             throw new \InvalidArgumentException('Decision kind already contributed: ' . $kind . '.');
@@ -304,7 +313,10 @@ final class Contributions
         $this->extraChargeCallers[$id] = $caller;
         // The component is registered in the same contribution: the composition and the blocked check see it
         // from the first evaluation on (a component ID that repeats another's refuses the module).
-        $this->feeComponent(new ExtraChargeComponent($caller));
+        $component = new ExtraChargeComponent($caller);
+        $this->feeComponent($caller instanceof ExtraChargeSettings
+            ? new SettingsExtraChargeComponent($component, $caller)
+            : $component);
     }
 
     /**

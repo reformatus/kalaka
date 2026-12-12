@@ -7,8 +7,8 @@ namespace Kalaka\Foundation\Decision;
 use Kalaka\Foundation\Api\Decision\DecisionRule;
 
 /**
- * The registered rules (foundation.md, "Facts, decisions and computed values"), declared core first; the
- * evaluation asks them in that order.
+ * The registered rules (foundation.md, "Facts, decisions and computed values": the evaluation asks the
+ * extension rules before money and the core rules after it; `all()` is their reading order, core first.
  */
 final class DecisionRules
 {

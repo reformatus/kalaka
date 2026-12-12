@@ -343,15 +343,18 @@ while cron runs.
 ### Evaluation
 
 **The evaluation is one core procedure, not an extension point.** It brings a
-registration's money, decisions and mail up to date with its facts.
+registration's extensions' judgements, money, core decisions and mail up to date
+with its facts.
 
 - **When:** the runner evaluates each registration a use case wrote to, once,
   at the outermost use case, inside its transaction, before the audit entry.
   The periodic run does the same for time, one transaction per registration.
   **Showing a registration never evaluates it.**
-- **Three phases, in order:** **money** (fee targets and the materializer,
-  [Money](money.md#materializer)); **decisions** (confirmation, then extension
-  decisions, [Money](money.md#confirmation)); **mail** ([Mail](mail.md)),
+- **Four steps, in order:** the **extensions' judgements** (each extension
+  decision rule, before money, reading composed amounts with its own charge
+  left out, [Money](money.md#late-fee)); **money** (fee targets and the
+  materializer, [Money](money.md#materializer)); **core decisions**
+  (confirmation, [Money](money.md#confirmation)); **mail** ([Mail](mail.md)),
   reading facts plus the decisions just recorded.
 - **Writes happen only on change.**
 - **Failure** rolls back the whole use case or, in the periodic run, just that

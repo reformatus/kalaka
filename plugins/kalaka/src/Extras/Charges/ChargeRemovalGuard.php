@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Kalaka\Extras\Charges;
 
+use Kalaka\Extras\Api\ChargePointed;
 use Kalaka\Foundation\Api\Module\Contributions;
 use Kalaka\Registrations\Api\ItemChosen;
 use Kalaka\Registrations\Api\Registrations;
@@ -28,7 +29,8 @@ final class ChargeRemovalGuard
      *
      * @param list<string> $stored the keys of the event's charges now
      * @param list<string> $proposed the keys the save keeps
-     * @throws ItemChosen when a removed charge is chosen on an open registration, or a caller points at it
+     * @throws ItemChosen when a removed charge is chosen on an open registration
+     * @throws ChargePointed when a contributed caller points at the removed charge
      */
     public function check(int $eventId, array $stored, array $proposed): void
     {
@@ -40,7 +42,8 @@ final class ChargeRemovalGuard
         }
         foreach (array_diff($stored, $proposed) as $key) {
             if (isset($pointed[$key])) {
-                throw new ItemChosen();
+                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a charge key, never output
+                throw new ChargePointed($key);
             }
             $this->registrations->refuseRemovingChosen($eventId, $key, null);
         }

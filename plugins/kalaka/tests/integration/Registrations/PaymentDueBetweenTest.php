@@ -13,7 +13,8 @@ use Kalaka\Tests\Integration\Foundation\PerEventCostTestCase;
 
 /**
  * The one payment-due window read (money.md, "Core money scope"; foundation.md, "Deferred work"): registrations
- * whose due falls in (`from`, `to`], with a nullable `from`; one event's rows only, in two statements.
+ * whose due falls in (`from`, `to`], with a nullable `from`; one event's rows only. Two statements without an
+ * answer, and two more for each candidate that has one (`Requests::lastAnsweredAt()`).
  */
 final class PaymentDueBetweenTest extends PerEventCostTestCase
 {
@@ -137,7 +138,7 @@ final class PaymentDueBetweenTest extends PerEventCostTestCase
         );
     }
 
-    public function testTheReadRunsTwoStatementsWhateverTheRegistrations(): void
+    public function testTheReadRunsTwoStatementsWithoutAnswers(): void
     {
         $this->seedEvent(1);
         $event = (new Events())->find(1);
@@ -153,6 +154,49 @@ final class PaymentDueBetweenTest extends PerEventCostTestCase
         });
 
         self::assertCount(2, $statements);
+    }
+
+
+    public function testAnAnsweredCandidateCostsTwoMoreStatements(): void
+    {
+        $this->seedEvent(1);
+        global $wpdb;
+        $wpdb->insert($wpdb->prefix . 'kalaka_answers', [
+            'event_id' => 1,
+            'code' => '00A0',
+            'request' => TestRequestSource::OFFER,
+            'approved' => 1,
+            'amount' => null,
+            'currency' => null,
+            'note' => null,
+            'answered_at' => '2026-12-05 08:00:00.000000',
+            'answered_by' => null,
+        ]);
+        foreach (['support' => 'church', 'support_answer' => 'approved'] as $field => $value) {
+            $wpdb->insert($wpdb->prefix . 'kalaka_field_values', [
+                'event_id' => 1,
+                'code' => '00A0',
+                'field_key' => $field,
+                'version' => 1,
+                'value' => $value,
+            ]);
+        }
+        $with = clone Contributions::current();
+        $with->requestSource(new TestRequestSource());
+        Contributions::record($with);
+        $event = (new Events())->find(1);
+        self::assertNotNull($event);
+        wp_timezone();
+
+        $statements = $this->statementsOf(function () use ($event): void {
+            (new Registrations())->paymentDueBetween(
+                $event,
+                null,
+                new \DateTimeImmutable(self::UNTIL, new \DateTimeZone('UTC'))
+            );
+        });
+
+        self::assertCount(4, $statements);
     }
 
     public function testTheReadStaysInsideItsEvent(): void

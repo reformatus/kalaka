@@ -21,7 +21,9 @@ public API ([Packaging](../../../../docs/architecture/modules-and-extensions.md#
 
 - The setting is one row per event in `kalaka_late_fee_settings`; only
   `LateFeeSettingsRepository` writes it. No row, or no charge key, means no
-  late fee: no record, no line, no column. The pointed key is one of the
+  late fee for the next evaluation: a registration never judged gets no record
+  or line; turning it off leaves the judgements and the grid column, and only
+  the line reverses. The pointed key is one of the
   event's consent-type extra charges; taking that charge out is refused
   (`ChargeRemovalGuard`), and a file that points at nothing valid is refused
   before any write.

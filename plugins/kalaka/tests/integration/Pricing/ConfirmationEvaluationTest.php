@@ -17,8 +17,8 @@ use Kalaka\Registrations\ReferenceCode;
 use Kalaka\Tests\Integration\Foundation\Evaluation\TestRule;
 
 /**
- * Confirmation inside the evaluation: money first, then the decision rules (core before extensions), then the
- * mail step, in the same pass; it reads the target through the read-only fee composition (no charge line, no
+ * Confirmation inside the evaluation: the extensions' judgements first, then money, then core's decision rules,
+ * then the mail step, in the same pass; it reads the target through the read-only fee composition (no charge line, no
  * write), declares its approved labels, and costs the same number of statements whatever the event holds.
  */
 final class ConfirmationEvaluationTest extends ConfirmationTestCase

@@ -86,6 +86,7 @@ final class Extras
      * @throws RuleViolation when a field another source defined holds a charge's key, or (`FieldDecimalsHeld`)
      *     when a form holds a number charge's key with decimals
      * @throws ItemChosen when a charge an open registration chose is taken out (`ChargeRemovalGuard`)
+     * @throws ChargePointed when a contributed caller points at the removed charge (`ChargeRemovalGuard`)
      * @throws InvalidInput when the charges are not valid; `kalaka/set-extra-charges` checks its schema again
      */
     public function propose(int $eventId, array $charges): ProposedExtras

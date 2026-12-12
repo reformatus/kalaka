@@ -210,13 +210,14 @@ kept, not "paid in full now".
 
 An extension decision for REFISZ
 ([Foundation](foundation.md#facts-decisions-and-computed-values)), in
-`plugins/kalaka-late-fee`: an event's money settings file carries
+`plugins/kalaka-late-fee`: the money settings file's `components` object carries
 `"late_fee": {"charge": "<extra charge key>", "tiers": ["<tier key>", …]}`.
 It is not a charge of its own: it points at an ordinary consent-type extra
 charge of the event and adds it when it applies, with that charge's amount,
 label, payer and `shareable` rule, as its own `late_fee:<charge key>` line. An
-event without the setting has no record, no column and no line. Nothing new is
-stored: the line's source is the caller's id, so the materializer's blocked
+event that never had the setting has no record, no column and no line; turning
+it off deletes only the setting, so its judgements and the grid column stay.
+Nothing new is stored: the line's source is the caller's id, so the materializer's blocked
 check follows it unchanged; a form field that calls the same charge wins and
 the line stays `extras:<charge key>`.
 

@@ -44,6 +44,9 @@ abstract class LateFeeTestCase extends ExtrasTestCase
 
     protected TestClock $clock;
 
+    /** @var list<FeeComponent> the test components added on top of the contributed ones, kept across a clock move */
+    protected array $more = [];
+
     // phpcs:ignore PSR1.Methods.CamelCapsMethodName.NotCamelCaps -- the WordPress test case names this hook in snake case
     public function set_up(): void
     {
@@ -53,7 +56,10 @@ abstract class LateFeeTestCase extends ExtrasTestCase
 
     protected function useComponents(FeeComponent ...$more): void
     {
-        $components = new CoreFeeComponents($more);
+        if ($more !== []) {
+            $this->more = $more;
+        }
+        $components = new CoreFeeComponents($this->more);
         $money = new Materializer($components);
         $this->rules = new DecisionRules();
         $this->rules->add(new LateFeeRule(), false);

@@ -19,7 +19,7 @@ proposed settings `ProposedLateFee` and the admin use case `SetLateFee`
 (`kalaka/set-late-fee`; full access only). `Api/LateFee.php` holds the plain
 read and `propose()` for `Pricing\Api\MoneySettings`.
 
-Entry points: none. The money settings file carries the setting as
+Entry points: none. The money settings file carries the setting under `components` as
 `"late_fee": {"charge": "<charge key>"|null, "tiers": ["<tier key>", …]|null}`,
 so `wp kalaka money-settings show`, `preview` and `apply` read, preview and
 save it. `charge: null` turns the late fee off; an absent `tiers` means every

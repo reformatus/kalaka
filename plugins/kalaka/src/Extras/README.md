@@ -24,11 +24,15 @@ participant for a row saved before that column). There is no tariff snapshot.
 and the save; a key holds at most 40 characters, a charge names one payer, and a `shareable` charge is the
 participant's), `ChargeField` (the check of the field a key already has: no other
 staff or system field, no other type, and a number multiplier takes whole numbers),
-`ChargeRemovalGuard` (no charge an open registration chose is taken out) and the admin use case `SetExtraCharges`
+`ChargeRemovalGuard` (no charge an open registration chose is taken out, and none a contributed caller points at: `ChargePointed`) and the admin use case `SetExtraCharges`
 (`kalaka/set-extra-charges`; full access only). `ExtrasComponent`
 and `Donation/DonationComponent` are the fee components.
 
 `Api/` holds `Extras` (`charges()`, `shareableOwed()`, and `propose()`, which gives a `ProposedExtras` for
-`Pricing\Api\MoneySettings::preview()` and `apply()`) and `Charge`.
+`Pricing\Api\MoneySettings::preview()` and `apply()`), `Charge`, the caller contract `ExtraChargeCaller` (a
+second caller of an extra charge) with `ExtraChargeSettings` (a caller whose settings the money settings file
+carries), `ExtraChargePreviewCaller` (its apply-time preview version) and `ProvidesCharges` (the component that
+says the charges a preview composes), and the wrapper components `ExtraChargeComponent` and
+`SettingsExtraChargeComponent`.
 
 Entry points: none of its own; the settings screen is S72's.

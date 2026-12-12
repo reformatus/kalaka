@@ -6,13 +6,15 @@ namespace Kalaka\Tests\Integration\LateFee;
 
 use Kalaka\Extras\Api\Extras;
 use Kalaka\Foundation\Api\Actor\CliActor;
+use Kalaka\Foundation\Api\Entry\CommandFailure;
 use Kalaka\Foundation\Api\Error\InvalidInput;
 use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Foundation\Api\UseCase\Runner;
 use Kalaka\Pricing\Api\PlainAmount;
 use Kalaka\Pricing\Api\ProposedMoneySettings;
 use Kalaka\Pricing\Api\ProposedComponentSettings;
-use Kalaka\Registrations\Api\ItemChosen;
+use Kalaka\Pricing\Cli\SettingsDocument;
+use Kalaka\Extras\Api\ChargePointed;
 use Kalaka\Registrations\Api\RegistrationKey;
 
 /**
@@ -70,7 +72,8 @@ final class LateFeeSettingsTest extends LateFeeTestCase
         try {
             (new Extras())->propose($this->event, []);
             self::fail('The preview removed the pointed charge.');
-        } catch (ItemChosen) {
+        } catch (ChargePointed $pointed) {
+            self::assertSame('keses', $pointed->chargeKey);
             self::assertNotNull($this->lateFee->setting($this->event));
         }
 
@@ -81,8 +84,25 @@ final class LateFeeSettingsTest extends LateFeeTestCase
                 new CliActor(null)
             );
             self::fail('The apply removed the pointed charge.');
-        } catch (ItemChosen) {
+        } catch (ChargePointed $pointed) {
+            self::assertSame('keses', $pointed->chargeKey);
             self::assertCount(1, (new Extras())->charges($this->event));
+        }
+    }
+
+
+    public function testTheCliNamesTheLateFeeWhenItRefusesRemovingThePointedCharge(): void
+    {
+        $this->charge('keses');
+        $this->setLateFee('keses');
+        $document = ['components' => ['extras' => ['charges' => []]]];
+
+        try {
+            (new SettingsDocument())->proposed($this->event, $document);
+            self::fail('The file removed the pointed charge.');
+        } catch (CommandFailure $failure) {
+            self::assertStringContainsString('pointed at by an extension', $failure->getMessage());
+            self::assertStringNotContainsString('an offer is selected', $failure->getMessage());
         }
     }
 
@@ -135,6 +155,51 @@ final class LateFeeSettingsTest extends LateFeeTestCase
             ],
             $this->lateLines($key)
         );
+    }
+
+
+    public function testAShortenedDeadlineAloneChargesNothingUntilAnApply(): void
+    {
+        $this->setPrice('20000');
+        $this->charge('keses');
+        $this->setLateFee('keses');
+        $this->dueDays(30);
+        $key = $this->register('00A0');
+        $this->dueDays(3);
+        $this->moveTo('2026-12-12 09:00:00');
+        $this->payOn($key, '1000', '2026-12-11');
+        $this->evaluate($key);
+
+        self::assertSame('open', $this->lateState($key), 'A shortened setting alone charges nothing.');
+        self::assertSame([], $this->lateLines($key));
+
+        $rows = $this->preview('keses');
+        self::assertSame('20000', self::amount($rows[0]->before));
+        self::assertSame('25000', self::amount($rows[0]->after), 'The apply previews the fee.');
+
+        $this->applyLateFee('keses');
+        self::assertSame('late', $this->lateState($key));
+        self::assertSame(
+            ['late_fee:keses participant 5000 charge:late_fee:keses:participant:1'],
+            $this->lateLines($key)
+        );
+    }
+
+    public function testAnExtendedDeadlineIsJudgedOnlyAtTheNewDue(): void
+    {
+        $this->setPrice('20000');
+        $this->charge('keses');
+        $this->setLateFee('keses');
+        $this->dueDays(3);
+        $key = $this->register('00A0');
+        $this->dueDays(30);
+        $this->moveTo('2026-12-05 09:00:00');
+        $this->evaluate($key);
+        self::assertSame('open', $this->lateState($key));
+
+        $this->moveTo('2026-12-31 09:00:00');
+        $this->evaluate($key);
+        self::assertSame('late', $this->lateState($key));
     }
 
     public function testAFileThatNamesNoLateFeeStillPreviewsTheDeadlineChange(): void

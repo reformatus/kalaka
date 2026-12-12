@@ -276,8 +276,8 @@ never our prefix.
 ```mermaid
 flowchart LR
   EP["Extension plugin<br/>Requires Plugins: kalaka"] -->|"registers its Module"| REG["Core registry"]
-  REG --> IN["Inside the transaction<br/>fee component · retention rule ·<br/>request source"]
-  REG --> OUT["Outside the transaction<br/>field type · payment provider ·<br/>slot requirement · seat claim source ·<br/>theme adapter · periodic step ·<br/>site warning · seeder"]
+  REG --> IN["Inside the transaction<br/>fee component · retention rule ·<br/>request source · decision ·<br/>extra charge caller"]
+  REG --> OUT["Outside the transaction<br/>field type · payment provider ·<br/>slot requirement · seat claim source ·<br/>theme adapter · periodic step · time rule ·<br/>site warning · seeder"]
   REG --> DECL["Declarations<br/>payer kind · block host"]
   REG -.-> FS
   subgraph FS["Foreseen, not built"]

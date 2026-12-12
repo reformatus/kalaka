@@ -6,11 +6,9 @@ namespace Kalaka\Extras\Api;
 
 use Kalaka\Extras\Api\Extras;
 use Kalaka\Extras\CallerCharges;
-use Kalaka\Foundation\Api\Error\InvalidInput;
 use Kalaka\Foundation\Api\Module\Contributions;
 use Kalaka\Foundation\Api\Money\Currency;
 use Kalaka\Foundation\Api\Money\Money;
-use Kalaka\Pricing\Api\ConfigurableFeeComponent;
 use Kalaka\Pricing\Api\FeeComponentInput;
 use Kalaka\Pricing\Api\FeeStage;
 use Kalaka\Pricing\Api\FeeTargets;
@@ -18,7 +16,6 @@ use Kalaka\Pricing\Api\LineName;
 use Kalaka\Pricing\Api\NamedFeeComponent;
 use Kalaka\Pricing\Api\OwesShareable;
 use Kalaka\Pricing\Api\PreviewableFeeComponent;
-use Kalaka\Pricing\Api\ProposedComponentSettings;
 use Kalaka\Registrations\Api\RegistrationFacts;
 use Kalaka\Registrations\Api\RegistrationKey;
 
@@ -29,10 +26,10 @@ use Kalaka\Registrations\Api\RegistrationKey;
  * the event's own: its amount, label and payer are read as they are now, and its `shareable` amount joins the
  * congregation share's base by the same rule as the extras lines. The charge is counted once: a form field that
  * calls it wins and this component adds nothing (the precedence `CallerCharges::owners()` holds). A caller with
- * settings carries them through `Pricing\Api\ConfigurableFeeComponent`, delegated to `ExtraChargeSettings`.
+ * settings is wrapped in `SettingsExtraChargeComponent`; a caller without settings stays this component and so
+ * never appears in the money settings file.
  */
 final class ExtraChargeComponent implements
-    ConfigurableFeeComponent,
     NamedFeeComponent,
     OwesShareable,
     PreviewableFeeComponent
@@ -120,22 +117,6 @@ final class ExtraChargeComponent implements
         }
 
         return $names;
-    }
-
-    public function settingsToArray(int $eventId): array
-    {
-        return $this->caller instanceof ExtraChargeSettings
-            ? $this->caller->settingsToArray($eventId)
-            : [];
-    }
-
-    public function settingsFromArray(int $eventId, array $settings): ProposedComponentSettings
-    {
-        if (!$this->caller instanceof ExtraChargeSettings) {
-            throw new InvalidInput();
-        }
-
-        return $this->caller->settingsFromArray($eventId, $settings);
     }
 
     /**

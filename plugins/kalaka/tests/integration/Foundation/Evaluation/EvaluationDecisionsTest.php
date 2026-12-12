@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Kalaka\Tests\Integration\Foundation\Evaluation;
 
 use Kalaka\Foundation\Api\Error\SystemFailure;
+use Kalaka\Foundation\Api\Module\Contributions;
 use Kalaka\Foundation\Api\UseCase\Context;
 use Kalaka\Foundation\Decision\DecisionRules;
 use Kalaka\Foundation\Evaluation\RuleFailed;
+use Kalaka\Pricing\Api\ConfirmationRule;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Tests\Integration\Foundation\AdminProbe;
 use Kalaka\Tests\Integration\Foundation\NamedProbe;
@@ -447,6 +449,13 @@ final class EvaluationDecisionsTest extends EvaluationTestCase
             static fn (string $sql): bool => str_contains($sql, 'kalaka_registrations')
                 && str_ends_with($sql, 'FOR UPDATE')
         ));
+    }
+
+
+    public function testAContributedKindThatCoreOwnsFailsTheContributingModule(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        (new Contributions())->decisionRule(new TestRule(ConfirmationRule::KIND));
     }
 
     private function rulesWith(TestRule $rule): DecisionRules

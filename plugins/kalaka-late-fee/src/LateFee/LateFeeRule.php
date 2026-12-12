@@ -11,6 +11,7 @@ use Kalaka\Foundation\Api\Decision\DecisionInput;
 use Kalaka\Foundation\Api\Decision\DecisionRule;
 use Kalaka\Foundation\Api\Decision\Transition;
 use Kalaka\Pricing\Api\ConfirmationRule;
+use Kalaka\Pricing\Api\FeeComponentFailed;
 use Kalaka\Registrations\Api\RegistrationFacts;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\Registrations;
@@ -99,7 +100,24 @@ final class LateFeeRule implements DecisionRule
         return null;
     }
 
+    /**
+     * A composition failure inside the judgement is the money phase's to report: the rule returns no transition,
+     * the money phase runs next, raises its own `money/<id>` error (with a `FeeRefusal`'s text) and the act rolls
+     * back. It must not surface here as a `decisions/late_fee` failure.
+     *
+     * @return list<Transition>
+     */
     public function decide(DecisionInput $input): array
+    {
+        try {
+            return $this->decideOrFail($input);
+        } catch (FeeComponentFailed) {
+            return [];
+        }
+    }
+
+    /** @return list<Transition> */
+    private function decideOrFail(DecisionInput $input): array
     {
         $key = $input->registration;
         $event = $this->events->find($key->eventId);
@@ -159,9 +177,10 @@ final class LateFeeRule implements DecisionRule
         $rejudge = $input->settingsApplied && $deadlineChanged;
 
         return match ($current->state) {
-            // `open` is "not yet due": once its own deadline passes it is judged, and a later deadline is
-            // judged when it arrives. A tie to the earlier judged deadline keeps a plain event edit quiet.
-            self::OPEN => $input->now >= $due ? [$this->atDeadline($judged(), $key, $due)] : [],
+            // `open` is "not yet due". Only an apply may move its deadline; otherwise it is judged when the
+            // later of the deadline it recorded and the current one passes, so a shortened event setting alone
+            // charges nothing while a later due from a changed answer is still judged at that later due.
+            self::OPEN => $this->judgeOpen($current->effectiveAt, $due, $input, $judged, $key),
             self::LATE => $this->judgeLate(
                 $facts,
                 $setting,
@@ -221,6 +240,28 @@ final class LateFeeRule implements DecisionRule
         }
 
         return [];
+    }
+
+    /**
+     * The `open` arm: an apply whose deadline differs records the judgement at the new due; otherwise a
+     * registration is judged only once the later of its recorded and current deadlines has passed.
+     *
+     * @param callable(): string $judged
+     * @return list<Transition>
+     */
+    private function judgeOpen(
+        \DateTimeImmutable $recorded,
+        \DateTimeImmutable $due,
+        DecisionInput $input,
+        callable $judged,
+        RegistrationKey $key,
+    ): array {
+        if ($input->settingsApplied && $recorded != $due) {
+            return [$this->atDeadline($judged(), $key, $due)];
+        }
+        $latest = $due > $recorded ? $due : $recorded;
+
+        return $input->now >= $latest ? [$this->atDeadline($judged(), $key, $due)] : [];
     }
 
     private function atDeadline(string $state, RegistrationKey $key, \DateTimeImmutable $due): Transition

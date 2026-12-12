@@ -26,8 +26,8 @@ use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\Registrations;
 
 /**
- * Brings the touched registrations' money, decisions and mail up to date with their facts, in that order, in
- * the outermost use case's transaction. foundation.md, "Evaluation".
+ * Brings the touched registrations' extensions' judgements, money, core decisions and mail up to date with their
+ * facts, in that order, in the outermost use case's transaction. foundation.md, "Evaluation".
  */
 final class Evaluation
 {

@@ -9,6 +9,7 @@ use Kalaka\Foundation\Api\Audit\Subject;
 use Kalaka\Foundation\Api\Module\Contributions;
 use Kalaka\Pricing\Api\LineNames;
 use Kalaka\Pricing\Api\Materializer;
+use Kalaka\Pricing\Cli\SettingsDocument;
 use Kalaka\Registrations\Api\RegistrationFacts;
 use Kalaka\Registrations\Api\RegistrationKey;
 
@@ -67,6 +68,21 @@ final class ExtraChargeCallerTest extends ExtrasTestCase
         self::assertSame('5000', $this->balance($key));
     }
 
+
+
+    public function testASettingslessCallerIsNotInTheMoneySettingsFileAndShowRoundTrips(): void
+    {
+        $this->useCaller('test_caller', 'penalty');
+        $this->applyCharges([self::item('penalty', 'Büntetés', '5000')]);
+
+        $document = (new SettingsDocument())->show($this->event);
+        self::assertArrayNotHasKey('test_caller', $document['components']);
+        $roundTrip = (new SettingsDocument())->proposed($this->event, $document);
+        self::assertSame([], array_filter(
+            $roundTrip->components,
+            static fn ($settings): bool => $settings->componentId() === 'test_caller'
+        ));
+    }
 
     public function testALineKeepsItsLabelAfterTheCallerIsSwitchedOff(): void
     {

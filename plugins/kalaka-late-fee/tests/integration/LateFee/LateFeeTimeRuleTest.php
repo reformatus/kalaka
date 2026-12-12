@@ -63,7 +63,7 @@ final class LateFeeTimeRuleTest extends LateFeeTestCase
         )));
     }
 
-    public function testTheEventMustBePublishedForTheWindowToRun(): void
+    public function testTheContributedRuleReadsTheWindowForAPublishedEvent(): void
     {
         global $wpdb;
         $wpdb->update($wpdb->prefix . 'kalaka_events', ['state' => 'published'], ['id' => $this->event]);
@@ -73,7 +73,24 @@ final class LateFeeTimeRuleTest extends LateFeeTestCase
         $this->setLateFee('keses');
         $this->dueDays(7);
         $this->register('00A0');
+        $event = (new Events())->find($this->event);
+        self::assertNotNull($event);
 
-        self::assertCount(1, (new Events())->published());
+        $rules = [];
+        foreach (\Kalaka\Foundation\Api\Module\Contributions::current()->timeRules() as $rule) {
+            $rules[$rule->name()] = $rule;
+        }
+        self::assertArrayHasKey('late_fee', $rules, 'The plugin contributes its rule at boot.');
+        self::assertSame(
+            ['00A0'],
+            array_map(
+                static fn ($named): string => $named->code,
+                $rules['late_fee']->due(new TimeRuleInput(
+                    $event,
+                    new \DateTimeImmutable('2026-12-07 00:00:00', new \DateTimeZone('UTC')),
+                    new \DateTimeImmutable('2026-12-08 00:00:00', new \DateTimeZone('UTC'))
+                ))
+            )
+        );
     }
 }
