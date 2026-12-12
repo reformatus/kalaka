@@ -212,6 +212,48 @@ final class PricePreviewTest extends FormsTestCase
         self::assertSame($preview, $data['parts'][PricePreview::BLOCK]);
     }
 
+    public function testABlockedEventShowsTheCannotSayTextAndNoAmount(): void
+    {
+        $event = $this->published();
+        global $wpdb;
+        $wpdb->insert($wpdb->prefix . 'kalaka_registrations', [
+            'event_id' => $event,
+            'code' => '00A0',
+            'version' => 1,
+            'status' => 'registered',
+            'secret' => 'secret',
+            'created_at' => '2026-11-30 08:00:00.000000',
+            'registered_at' => '2026-11-30 08:00:00.000000',
+        ]);
+        // A charge of `support`, which no component registers now: the event's money is blocked.
+        $wpdb->insert($wpdb->prefix . 'kalaka_ledger_lines', [
+            'event_id' => $event,
+            'code' => '00A0',
+            'kind' => 'charge',
+            'payer' => 'participant',
+            'amount' => '2000',
+            'currency' => 'HUF',
+            'source_type' => 'fee_component',
+            'source_event_id' => null,
+            'source_key' => 'support',
+            'idempotency_key' => 'charge:support:participant:1',
+            'value_date' => null,
+            'paid_at' => null,
+            'recorded_at' => '2026-11-30 08:00:00.000000',
+            'method' => null,
+            'correction' => 0,
+        ]);
+        $form = $this->insertForm(
+            $this->page($this->twoColumns($this->slotFields(), self::PREVIEW)),
+            ['kalaka_event_id' => $event, 'kalaka_placement' => 'registration']
+        );
+
+        $preview = $this->previewOf($this->render($form));
+
+        self::assertStringContainsString('Az összeg most nem számítható ki.', $preview);
+        self::assertStringNotContainsString('Fizetendő összeg', $preview);
+    }
+
     public function testTwoPreviewsOnOnePageAreRefused(): void
     {
         $form = $this->openForm($this->page($this->twoColumns($this->slotFields() . self::PREVIEW, self::PREVIEW)));

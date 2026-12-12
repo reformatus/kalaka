@@ -21,8 +21,9 @@ use Kalaka\Registrations\Api\Registrations;
  * The money phase of the evaluation (money.md, "Materializer"; foundation.md, "Evaluation"): composes the
  * fee from the current settings and the registration's facts, and writes, per component and payer, what it
  * owes minus what is recorded as one `charge` line (per item too, for a component that owes per item: each
- * manual charge or discount is its own line). It converges: a second run writes nothing. Lines of
- * components not registered now are left alone. The run holds the registration's row lock.
+ * manual charge or discount is its own line). It converges: a second run writes nothing. A missing component
+ * blocks the event's money, so the composition fails before anything is written; lines of components not
+ * registered now are left alone. The run holds the registration's row lock.
  */
 final class Materializer
 {

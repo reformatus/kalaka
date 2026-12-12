@@ -56,6 +56,7 @@ final class PaymentReporter
                 // A paid order with money on it but no item this plugin can read (an unknown currency, or item
                 // meta that does not parse): never marked recorded, so the reconcile step comes back to it and
                 // the log says so each time.
+                $this->markFailed($orderId);
                 Boundary::report(
                     'Recording WooCommerce order ' . $orderId,
                     new \RuntimeException('A paid Kaláka order has no readable item')
@@ -73,6 +74,8 @@ final class PaymentReporter
 
             return true;
         } catch (\Throwable $e) {
+            // The reconcile step retries this order with no time limit until its payment and refunds are recorded.
+            $this->markFailed($orderId);
             Boundary::report('Recording WooCommerce order ' . $orderId, $e);
 
             return false;
@@ -82,23 +85,23 @@ final class PaymentReporter
     /**
      * `woocommerce_order_refunded`: the refund's item amounts become `refund` lines. A refund that names no
      * item is split over the items in item order, up to what each item has left; the report says so, and
-     * core writes it on the audit entry.
+     * core writes it on the audit entry. Returns whether the refund is recorded: a failure marks the order for
+     * the reconcile step, which also retries the payment.
      */
-    public function recordRefund(int $orderId, int $refundId): void
+    public function recordRefund(int $orderId, int $refundId): bool
     {
         try {
             $mine = KalakaOrder::of($orderId);
             if ($mine === null) {
-                return;
+                return true;
             }
             // A refund of an order whose payment is not recorded yet records the payment first. Whether that
-            // worked or not, the refund is recorded: the order's status when the refund event fires is
-            // `refunded` after a full refund, and a refund is never held back by it.
+            // worked or not, the refund is recorded: the payment failing marks the order for the reconcile step.
             $this->recordPaidIfPaid($orderId);
             $refund = wc_get_order($refundId);
             $paidAt = $refund instanceof \WC_Order_Refund ? $refund->get_date_created() : null;
             if (!$refund instanceof \WC_Order_Refund || $paidAt === null) {
-                return;
+                return true;
             }
             $split = (new RefundSplit())->of($mine, $refund);
             $items = [];
@@ -109,7 +112,7 @@ final class PaymentReporter
                 }
             }
             if ($items === []) {
-                return;
+                return true;
             }
             $this->online->recordRefunded(new RefundedRequest(
                 WooProvider::ID,
@@ -119,8 +122,43 @@ final class PaymentReporter
                 $items,
                 $split->allocated
             ));
+
+            return true;
         } catch (\Throwable $e) {
+            $this->markFailed($orderId);
             Boundary::report('Recording WooCommerce refund ' . $refundId, $e);
+
+            return false;
+        }
+    }
+
+    /** Marks the order as one whose recording failed: the reconcile step retries it with no time limit (D16). */
+    private function markFailed(int $orderId): void
+    {
+        try {
+            $mine = KalakaOrder::of($orderId);
+            if ($mine === null) {
+                return;
+            }
+            $mine->order->update_meta_data(OrderMeta::RECORD_FAILED, '1');
+            $mine->order->save_meta_data();
+        } catch (\Throwable $e) {
+            Boundary::report('Marking WooCommerce order ' . $orderId . ' as failed', $e);
+        }
+    }
+
+    /** Removes the mark once the payment and every refund are recorded (D16). */
+    public function clearFailure(int $orderId): void
+    {
+        try {
+            $mine = KalakaOrder::of($orderId);
+            if ($mine === null || (string) $mine->order->get_meta(OrderMeta::RECORD_FAILED, true) === '') {
+                return;
+            }
+            $mine->order->delete_meta_data(OrderMeta::RECORD_FAILED);
+            $mine->order->save_meta_data();
+        } catch (\Throwable $e) {
+            Boundary::report('Clearing the failed mark of WooCommerce order ' . $orderId, $e);
         }
     }
 

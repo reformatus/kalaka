@@ -69,8 +69,8 @@ page, and the account area
   rule, `Api\PayableNow` on the participant's balance alone, which starting a
   card payment (Payments) reads through `StatusRead::payableNow()`.
 - What the registrant can do is decided on the server and carried by the status read: `can.payCard` is `PayableNow`
-  and a payment provider that accepts the event's currency, and no request in flight or paid and not yet
-  recorded; `cardPayment` is the provider's latest request
+  and a payment provider that accepts the event's currency, no request in flight or paid and not yet
+  recorded, and the event's money not blocked (`Pricing\Api\BlockedMoney`); `cardPayment` is the provider's latest request
   (`latestOf()`: state and since). A provider is an outside point: one that throws is reported and read as absent,
   so the page never breaks on it. The status block links to the card payment route only while `can.payCard`
   (a bare form, no look; the button is the owner's to approve).

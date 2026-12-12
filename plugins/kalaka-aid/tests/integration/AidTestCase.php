@@ -92,9 +92,13 @@ abstract class AidTestCase extends PricingTestCase
     }
 
     /** @return array<string, mixed> */
-    protected function answer(RegistrationKey $key, string $answer, ?string $amount = null): array
-    {
-        $result = $this->runner->run(new AnswerRequest(), [
+    protected function answer(
+        RegistrationKey $key,
+        string $answer,
+        ?string $amount = null,
+        ?Requests $requests = null,
+    ): array {
+        $result = $this->runner->run(new AnswerRequest($requests ?? new Requests()), [
             'event_id' => $key->eventId,
             'code' => $key->code,
             'request' => 'aid',

@@ -82,7 +82,7 @@ final class ConfirmationEvaluationTest extends ConfirmationTestCase
         self::assertSame(['confirmation'], array_keys($coreAfter->inputs[0]->decisions));
     }
 
-    public function testTheCompositionIsReadOnlyAndReadsNoChargeLine(): void
+    public function testTheCompositionIsReadOnlyAndReadsNoChargeLineForItsAmounts(): void
     {
         $this->useComponents(new ShareComponent('3000'));
         $this->setPrice('10000');
@@ -97,8 +97,15 @@ final class ConfirmationEvaluationTest extends ConfirmationTestCase
         self::assertNotSame([], $statements);
         foreach ($statements as $statement) {
             self::assertMatchesRegularExpression('/^\s*SELECT\b/i', $statement);
-            self::assertStringNotContainsString("'charge'", $statement);
         }
+        // The one charge read is Pricing's blocked check for the event (its components, never an amount); every
+        // other statement reads no charge line.
+        $chargeReads = array_values(array_filter(
+            $statements,
+            static fn (string $statement): bool => str_contains($statement, "'charge'")
+        ));
+        self::assertCount(1, $chargeReads);
+        self::assertStringNotContainsString('code =', $chargeReads[0]);
         $composed = (new FeeComposition(new CoreFeeComponents([new ShareComponent('3000')])))
             ->of($anna, new \DateTimeImmutable('2026-12-01 10:00:00'));
         self::assertNotNull($composed);

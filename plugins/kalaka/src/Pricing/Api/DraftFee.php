@@ -17,7 +17,8 @@ use Kalaka\Registrations\Api\RegistrationStatus;
 /**
  * What a registration would owe if the form with these answers were submitted now (S75): the same composition
  * the materializer records, run read-only over the draft's typed answers. It writes nothing, takes no lock,
- * calls no materializer and reads no ledger line; a component gets `draft: true`, so it reads nothing a real
+ * calls no materializer and reads no ledger line for an amount; the blocked check reads which components have a
+ * charge line. A component gets `draft: true`, so it reads nothing a real
  * registration stored (the manual fees, the seats it holds). The registration is a placeholder with a fixed
  * valid code, `registered` from now, no answer awaited. An aid request shows nothing special: its award is not
  * a form answer. A full event is still composed as `registered`; a limited offer reads the form's places left,
@@ -49,7 +50,7 @@ final class DraftFee
      * @param array<string, FieldKind> $fieldKinds field key → its kind (the same call)
      * @param array<string, Value> $computed the form's values a draft component reads besides the answers, e.g.
      *     the places left of a pool (`seats_left.<field key>.<option value>`, dotted keys the facts do not have)
-     * @throws FeeComponentFailed when a component throws or returns something invalid
+     * @throws FeeComponentFailed when a component throws, returns something invalid, or the event's money is blocked
      */
     public function of(
         int $eventId,
@@ -61,6 +62,13 @@ final class DraftFee
         $event = $this->events->find($eventId);
         if ($event === null) {
             return null;
+        }
+        $components = $this->components ?? new CoreFeeComponents();
+        // A blocked event's money cannot be composed: the preview says it cannot say, never a price without it.
+        $missing = (new BlockedMoney(components: $components))->missingComponents($eventId);
+        if ($missing !== []) {
+            $error = new FeeComponentFailed($missing[0]);
+            throw $error;
         }
         $facts = new RegistrationFacts(
             new RegistrationKey($eventId, self::PLACEHOLDER_CODE),
@@ -74,7 +82,7 @@ final class DraftFee
             false,
             null,
         );
-        $components = ($this->components ?? new CoreFeeComponents())->list();
+        $components = $components->list();
         $asGranted = $this->composer->compose($facts, $event->currency, $now, $components, true, true);
         // Without a pending offer this is the same composition; the difference is what the answer decides.
         $withoutGrant = $this->composer->compose($facts, $event->currency, $now, $components, true, false);

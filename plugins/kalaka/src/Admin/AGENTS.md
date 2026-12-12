@@ -97,6 +97,12 @@ settings ([Core modules](../../../../docs/architecture/modules-and-extensions.md
 - The detail panel shows only what the registration detail read returns and
   never decides access: what it shows and which actions it offers come from
   the read (its `can` included), and the server decides every call.
+- The detail read carries, under the money gate, the panel's money state row
+  (`money.state`: `{failed, recorded}`): present while the event's money is
+  blocked (`Pricing\Api\BlockedMoney`) or the registration's "evaluation failed"
+  flag names a money rule (`Foundation\Api\Evaluation\EvaluationFailures`),
+  `recorded` true exactly when it has a recorded `charge` line. The panel shows
+  the row under the confirmation row and adds no rule of its own (D10-D13).
 - The detail read carries the registration's `requests` (with their latest answers, the request's participant field
   keys as `fields: {ask, answer}` and, for a refused offer, whether its pool is full) only to a holder of
   `kalaka_answer_request` on a view that holds the registration, or full access; `can.answer_request` says so, and

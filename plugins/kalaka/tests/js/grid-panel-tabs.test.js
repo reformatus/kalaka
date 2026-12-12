@@ -228,7 +228,8 @@ describe( 'the screen-reader names of the answer buttons (review m1)', () => {
 describe( 'a failed re-read (review M1)', () => {
 	it( 'keeps the tab list and the chosen tab, shows the failure text and no stale values or badge', async () => {
 		const api = require( '../../src/Admin/app/grid/api' );
-		await mount( detailOf() );
+		await mount( detailOf( { money: { lines: [], state: { failed: true, recorded: true } } } ) );
+		expect( host.textContent ).toContain( PANEL.moneyFailed );
 		await act( async () => {
 			tab( 'requests' ).click();
 		} );
@@ -246,6 +247,7 @@ describe( 'a failed re-read (review M1)', () => {
 		expect( host.querySelector( '[role="tablist"]' ).style.display ).not.toBe( 'none' );
 		expect( host.querySelector( '[data-tab]' ).dataset.tab ).toBe( 'requests' );
 		expect( host.querySelectorAll( '[data-tab] li' ) ).toHaveLength( 0 );
+		expect( host.textContent ).not.toContain( PANEL.moneyFailed );
 	} );
 } );
 

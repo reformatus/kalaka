@@ -70,6 +70,13 @@ export const PANEL = {
 	// them and the grid's cells already show.
 	confirmed: 'Visszaigazolva',
 	unconfirmed: 'Nincs visszaigazolva',
+	// The money state row (money.md, "Materializer"; D10-D13): the line while the event's money is blocked or the
+	// registration's last evaluation failed on a money rule, and the line under it. The second pair says nothing
+	// was recorded yet (D12); the first says the earlier amounts stand (D13).
+	moneyFailed: 'A fizetendő tételek újraszámolása nem sikerült.',
+	moneyFailedRecorded: 'A korábbi összegek érvényesek. Visszaigazolni csak sikeres újraszámolás után lehet.',
+	moneyNotComputed: 'A fizetendő tételek kiszámítása nem sikerült.',
+	moneyNotComputedConfirm: 'Visszaigazolni csak sikeres számítás után lehet.',
 	loading: 'Betöltés…',
 	loadFail: 'A részletek betöltése nem sikerült.',
 	notFound: 'A jelentkező nem található.',

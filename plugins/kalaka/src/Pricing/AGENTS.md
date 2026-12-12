@@ -28,8 +28,10 @@ retention and the materializer
   `Ledger\Api\Ledger`, and only the difference between what is owed and what
   is recorded per component, item and payer; it converges, so running it again
   writes nothing.
-- Rules never read charge lines. Only `Api\Materializer` calls
-  `Ledger::chargeTotalsOf()` (a unit test checks it); a fee component gets its
+- Rules never read charge lines for an amount. Only `Api\Materializer` calls
+  `Ledger::chargeTotalsOf()` (a unit test checks it); `Api\BlockedMoney` reads
+  the event-wide components with a non-zero charge line for the blocked check.
+  A fee component gets its
   `FeeComponentInput` (facts, earlier-stage totals, the event's currency, the
   shareable amount owed) and reads its own current settings and the seat
   facts (`Registrations\Api\Seats`), never lines.
@@ -39,9 +41,17 @@ retention and the materializer
   and an item the component no longer returns is reversed. A component ID
   matches `[a-z][a-z0-9_]*` (no colon, which would be another component's
   item).
-- Lines of components not registered now are never touched. A line of a registered
-  component that the composition no longer names (a withdrawal) owes zero,
-  so the materializer reverses it.
+- A missing component blocks its event's money: while the event's ledger holds a
+  non-zero `charge` amount (per registration, payer and source) of a component
+  that is not registered now, `Api\BlockedMoney` reports it and the composition
+  and the draft's price preview fail as `FeeComponentFailed(<component id>)`,
+  the money settings preview and apply refuse before saving, and no card
+  payment is offered or started. So every act on a registration of the event
+  rolls back and the periodic run flags it `money/<component id>`. `retention`
+  is core's own line key and is never a missing component. A line of a
+  registered component that the composition no longer names (a withdrawal)
+  owes zero, so the materializer reverses it; lines of unregistered components
+  are left alone.
 - The event's retention rule is read in one place, `Api\EventRetention` (the stored ID, the default when none). A
   stored ID that no rule is registered under now (its extension is off) fails the composition of the registrations
   that left as `FeeComponentFailed('retention')`, so the evaluation flags them as it does any failing component, and
@@ -64,7 +74,8 @@ retention and the materializer
   `FeeComponentFailed`, which fails the use case as the rule `money/<component id>`.
 - A draft's composition (`Api\DraftFee`, the registration form's price preview) is the same stages over the
   form's typed answers and a placeholder registration (`registered` from now, no answer awaited): it writes
-  nothing, takes no lock, calls no materializer and reads no ledger line. Each component sees
+  nothing, takes no lock, calls no materializer and reads no ledger line for an amount (the blocked check reads
+  which components have one). Each component sees
   `FeeComponentInput::$draft`: the manual fees owe none and no component reads a held seat; a selected offer
   that awaits its request is composed as granted (`FeeComponentInput::$assumeGranted`), and a second
   composition without it decides which lines depend on the answer (`ComposedFee::$linesDependOnAnswer`, with each
@@ -143,7 +154,7 @@ retention and the materializer
   part a later stage's component sees), a read of the composition for an extension such as the aid's price cap.
 - There is one fee composition, `Api\FeeComposition`: the materializer records
   its difference, and confirmation reads each payer's target from it
-  read-only; it reads no ledger line and writes nothing.
+  read-only; it reads no ledger line for an amount and writes nothing.
   Confirmation reads payment facts (`Ledger::paymentFactsOf()`) and the
   manual flag, never charge lines.
 - Confirmation (`Api\ConfirmationRule`, kind `confirmation`) is a core rule

@@ -23,6 +23,9 @@ final class OrderMeta
     /** Order meta: set once the paid order was recorded in core's ledger. */
     public const RECORDED = '_kalaka_recorded';
 
+    /** Order meta: set when a payment or refund could not be recorded; the reconcile step retries it with no limit. */
+    public const RECORD_FAILED = '_kalaka_record_failed';
+
     /** Item meta: the registration as `12:47K3`. */
     public const ITEM_REGISTRATION = '_kalaka_registration';
 

@@ -387,10 +387,11 @@ flowchart LR
 - **An act's changes** are materialized inside the act
   ([Foundation](foundation.md#evaluation)); **time's changes** (a late fee) by
   the periodic run.
-- **It reconciles only the components registered now,** leaving unknown
-  components' lines untouched, so turning a plugin off never erases its lines.
-- **Rules never read charge lines,** only payment facts, which avoids a
-  feedback loop.
+- **A missing component blocks its event's money.** While the event's ledger holds a non-zero amount of a component that is not registered now, the fee cannot be composed: every evaluation of the event's registrations fails as when a component cannot say, and no card payment starts. So turning a plugin off never erases or shifts an amount. To drop one for good, first switch its money off in the event's settings.
+- **Rules never read charge lines for an amount,** only payment facts, which
+  avoids a feedback loop. The one check that looks at them is Pricing's blocked
+  check: it reads which components have a non-zero line, never an amount
+  ([Materializer](#materializer)).
 - **A component that cannot say what is owed refuses** with a reason for staff;
   the act is refused, and the periodic run flags the registration "evaluation
   failed".
@@ -414,8 +415,10 @@ flowchart LR
 - **A card payment** is started by the registrant from the status block for the
   amount they enter, at most what is payable now and at least a minimum.
   **Payable now:** `registered`, the event published, no request awaiting, and
-  the participant's balance above zero. A start is refused while an earlier
-  request is in flight or paid and not yet recorded. [UNAPPROVED R396]
+  the participant's balance above zero, and the event's money not blocked. A
+  start is refused while an earlier request is in flight or paid and not yet
+  recorded. While it is blocked, an unpaid order cannot be paid either.
+  [UNAPPROVED R396]
 - **The bank-transfer block** shows under the same first three conditions while
   any payer's balance is above zero, the participant's or another's such as the
   congregation's, with one amount for each payer that owes.
@@ -423,6 +426,8 @@ flowchart LR
   line exactly once, whatever the status, the event's state or the balance (a
   surplus is an overpayment). Each recorded payment or refund of the participant
   sends the "payment recorded" mail ([Mail](mail.md#five-kinds-of-mail)).
+  While the event's money is blocked, recording fails and the provider's
+  reconcile step retries it.
 - **The WooCommerce extension** implements the port only through WooCommerce's
   order API (both storage modes work) and has no table: one order per request,
   one hidden product line per registration line with its payer and the
