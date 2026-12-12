@@ -47,4 +47,19 @@ final class CoreFeeComponents
 
         return $components;
     }
+
+    /**
+     * The component parts of the ledger sources a composition reconciles: every registered component's ID, and
+     * `retention`, core's own line. The materializer reverses what a registration no longer owes under these,
+     * and the blocked check calls any other charged component missing.
+     *
+     * @return list<string>
+     */
+    public function lineIds(): array
+    {
+        return [
+            ...array_map(static fn (FeeComponent $component): string => $component->id(), $this->list()),
+            Api\Retention::LINE,
+        ];
+    }
 }

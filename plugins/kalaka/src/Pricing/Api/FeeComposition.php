@@ -47,10 +47,7 @@ final class FeeComposition
      */
     public function componentIds(): array
     {
-        return [
-            ...array_map(static fn (FeeComponent $component): string => $component->id(), $this->components->list()),
-            Retention::LINE,
-        ];
+        return $this->components->lineIds();
     }
 
     /**
