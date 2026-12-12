@@ -4,35 +4,56 @@ declare(strict_types=1);
 
 namespace Kalaka\Tests\Integration\LateFee;
 
+use Kalaka\Foundation\SchemaUpgrader;
+use Kalaka\LateFee\Module;
+use WP_UnitTestCase;
+
 /**
- * AC12's activation half: upgrading the plugin from nothing writes no ledger line. Its own class, last in the
- * suite: the DDL it does leaves the test transaction's rollback to undo the recreation at the class boundary,
- * which no later test may depend on.
+ * AC12's activation half: upgrading the plugin from nothing creates its table and writes no ledger line. It
+ * extends the plain WordPress case, so no fixture of its own is committed by the DDL it does.
  */
-final class LateFeeUpgradeTest extends LateFeeTestCase
+final class LateFeeUpgradeTest extends WP_UnitTestCase
 {
     public function testUpgradingThePluginWritesNoLedgerLine(): void
     {
         global $wpdb;
-        $before = $this->lineCount();
-        // The table and its version option go, as on a site that never had the plugin: the upgrade must
-        // recreate the table (this fails without it) and still write no ledger line.
-        $backup = $wpdb->prefix . 'kalaka_late_fee_settings_bak' . substr(md5((string) wp_rand()), 0, 8);
-        $wpdb->query($wpdb->prepare(
-            'RENAME TABLE %i TO %i',
-            $wpdb->prefix . 'kalaka_late_fee_settings',
-            $backup
-        ));
-        update_option('kalaka_schema_late_fee', 0);
-        wp_cache_delete('kalaka_schema_late_fee', 'options');
-        wp_cache_delete('alloptions', 'options');
-        (new \Kalaka\Foundation\SchemaUpgrader())->upgrade(new \Kalaka\LateFee\Module());
-        self::assertSame($wpdb->prefix . 'kalaka_late_fee_settings', $wpdb->get_var($wpdb->prepare(
-            'SHOW TABLES LIKE %s',
-            $wpdb->prefix . 'kalaka_late_fee_settings'
-        )), 'The upgrade recreated the table.');
-        self::assertSame(1, (int) get_option('kalaka_schema_late_fee'));
-        self::assertSame($before, $this->lineCount(), 'Activation writes no ledger line.');
-        // The renamed-aside table stays behind under its unique name; the test database is disposable.
+        // The harness turns CREATE and DROP into temporary-table statements, which `SHOW TABLES` lists only from
+        // MariaDB 11.2 on; this upgrade must create a real table.
+        remove_filter('query', [$this, '_create_temporary_tables']);
+        remove_filter('query', [$this, '_drop_temporary_tables']);
+        // The schema change commits the harness's transaction, so the version written after it must not wait for
+        // the rollback at the test's end.
+        $wpdb->query('SET autocommit = 1');
+        $table = $wpdb->prefix . 'kalaka_late_fee_settings';
+        try {
+            $lines = $this->lineCount();
+            // The table and its version option go, as on a site that never had the plugin.
+            $wpdb->query($wpdb->prepare('DROP TABLE %i', $table));
+            self::assertNull($this->found($table));
+            update_option('kalaka_schema_late_fee', 0);
+
+            (new SchemaUpgrader())->upgrade(new Module());
+
+            self::assertSame($table, $this->found($table), 'The upgrade recreated the table.');
+            self::assertSame(1, (int) get_option('kalaka_schema_late_fee'));
+            self::assertSame($lines, $this->lineCount(), 'Activation writes no ledger line.');
+        } finally {
+            // The harness expects its transaction mode back for the tests that follow.
+            $wpdb->query('SET autocommit = 0');
+        }
+    }
+
+    private function found(string $table): ?string
+    {
+        global $wpdb;
+
+        return $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+    }
+
+    private function lineCount(): int
+    {
+        global $wpdb;
+
+        return (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i', $wpdb->prefix . 'kalaka_ledger_lines'));
     }
 }
