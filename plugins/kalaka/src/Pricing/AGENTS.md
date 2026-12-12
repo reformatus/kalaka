@@ -154,7 +154,7 @@ retention and the materializer
   part a later stage's component sees), a read of the composition for an extension such as the aid's price cap.
 - There is one fee composition, `Api\FeeComposition`: the materializer records
   its difference, and confirmation reads each payer's target from it
-  read-only; it reads no ledger line and writes nothing.
+  read-only; it reads no ledger line for an amount and writes nothing.
   Confirmation reads payment facts (`Ledger::paymentFactsOf()`) and the
   manual flag, never charge lines.
 - Confirmation (`Api\ConfirmationRule`, kind `confirmation`) is a core rule

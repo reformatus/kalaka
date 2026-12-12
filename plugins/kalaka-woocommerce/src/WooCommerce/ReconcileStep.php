@@ -41,11 +41,13 @@ final class ReconcileStep implements PeriodicStep
         $now = Runner::current()->clock()->now();
         $since = $now->modify('-' . self::DAYS . ' days');
         // Every marked order, whatever its age, until its payment and every refund are recorded (D16).
+        $tried = [];
         foreach ($this->finder->failed() as $order) {
-            $this->retry($order);
+            $tried[$order->get_id()] = $this->retry($order);
         }
         foreach ($this->finder->unrecordedPaidSince($since) as $order) {
-            if ($this->reporter->recordPaidIfPaid($order->get_id())) {
+            // A marked order was tried just above; this run does not try it twice.
+            if ($tried[$order->get_id()] ?? $this->reporter->recordPaidIfPaid($order->get_id())) {
                 continue;
             }
             $paid = $order->get_date_paid();
@@ -59,22 +61,31 @@ final class ReconcileStep implements PeriodicStep
         // Every refund made in the window, again: recording is idempotent by the refund and item, so one whose
         // recording failed earlier is written now and the rest write nothing.
         foreach ($this->finder->refundsSince($since) as $refund) {
-            $this->reporter->recordRefund($refund->get_parent_id(), $refund->get_id());
+            if (!isset($tried[$refund->get_parent_id()])) {
+                $this->reporter->recordRefund($refund->get_parent_id(), $refund->get_id());
+            }
         }
     }
 
     /**
      * The payment and every refund of one marked order, again; its mark goes only when all of them are recorded.
-     * Recording is idempotent, so a retry writes nothing for what was recorded already.
+     * Recording is idempotent, so a retry writes nothing for what was recorded already. An order that was never
+     * paid has no payment to record, so its refunds alone decide the mark.
+     *
+     * @return bool whether the payment is recorded now
      */
-    private function retry(\WC_Order $order): void
+    private function retry(\WC_Order $order): bool
     {
-        $recorded = $this->reporter->recordPaidIfPaid($order->get_id());
+        $unpaid = $order->get_date_paid() === null;
+        $paid = !$unpaid && $this->reporter->recordPaidIfPaid($order->get_id());
+        $recorded = $unpaid || $paid;
         foreach ($order->get_refunds() as $refund) {
             $recorded = $this->reporter->recordRefund($order->get_id(), $refund->get_id()) && $recorded;
         }
         if ($recorded) {
             $this->reporter->clearFailure($order->get_id());
         }
+
+        return $paid;
     }
 }

@@ -186,7 +186,6 @@ Foundation is the runner, audit, clock, Money, evaluation and module registry
   it again, so the row keeps when it first failed. The periodic run retries
   flagged registrations once an hour, and on every run an admin or WP-CLI
   starts. `Api\Evaluation\EvaluationFailures::ruleOf()` is the plain read of one
-  registration's flag, for a screen that shows it. `Api\Evaluation\EvaluationFailures::ruleOf()` is the plain read of one
   registration's flag, for a screen that shows it.
 - The periodic run runs only while `LoadState` is open and only under its lock;
   it sweeps only published events, evaluates each registration in its own

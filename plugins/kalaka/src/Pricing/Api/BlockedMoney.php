@@ -12,6 +12,9 @@ use Kalaka\Pricing\CoreFeeComponents;
  * not registered now (money.md, "Materializer"). It is derived from the ledger and the registered components
  * when asked; nothing is stored. This is the one check: the composition, the draft's price preview, the money
  * settings, the card payment, the WooCommerce pay check and the detail panel read it.
+ *
+ * Each ask reads the ledger again: a money gate must not serve an earlier answer. The read leaves the
+ * registered components out in its statement, so it returns rows only while something is missing.
  */
 final class BlockedMoney
 {
@@ -29,22 +32,12 @@ final class BlockedMoney
      */
     public function missingComponents(int $eventId): array
     {
-        $registered = [];
+        $registered = [Retention::LINE];
         foreach ($this->components->list() as $component) {
-            $registered[$component->id()] = true;
+            $registered[] = $component->id();
         }
-        $registered[Retention::LINE] = true;
 
-        $missing = [];
-        foreach ($this->ledger->chargedComponentIdsOf($eventId, Materializer::SOURCE) as $id) {
-            if (!isset($registered[$id])) {
-                $missing[$id] = true;
-            }
-        }
-        $ids = array_map('strval', array_keys($missing));
-        sort($ids, SORT_STRING);
-
-        return $ids;
+        return $this->ledger->chargedComponentIdsOf($eventId, Materializer::SOURCE, $registered);
     }
 
     /** The first missing component's ID, for the rule `money/<id>`; null when the event's money is not blocked. */

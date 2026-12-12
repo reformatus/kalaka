@@ -46,8 +46,10 @@ corrections
   `Pricing\Api\Materializer` calls it (a test checks this).
   `chargedComponentIdsOf()` is the event-wide read of the components with a
   non-zero amount in the fee components' charge lines, summed per registration,
-  payer and source; only `Pricing\Api\BlockedMoney` calls it, to notice a
-  component that is not registered now, never to compute an amount.
+  payer and source, the excepted components left out; only
+  `Pricing\Api\BlockedMoney` calls it (a test checks this), excepting the
+  registered ones, to notice a component that is not registered now, never to
+  compute an amount.
 - A payment-fact line carries exactly one time, a UTC instant: `paid_at` on
   `payment` and `refund`; `value_date` on `manual_payment` and
   `manual_refund`, entered as a day and stored as 00:00 of it in the site

@@ -71,5 +71,14 @@ final class ChargeTotalsTest extends LedgerTestCase
             ['extras', 'share', 'support'],
             $this->ledger->chargedComponentIdsOf(self::EVENT, 'fee_component')
         );
+        // An excepted component takes its per-item keys with it; one whose ID only starts another's does not.
+        self::assertSame(
+            ['support'],
+            $this->ledger->chargedComponentIdsOf(self::EVENT, 'fee_component', ['extras', 'share'])
+        );
+        self::assertSame(
+            ['extras', 'support'],
+            $this->ledger->chargedComponentIdsOf(self::EVENT, 'fee_component', ['extra', 'share'])
+        );
     }
 }

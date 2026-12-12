@@ -160,10 +160,14 @@ final class MoneySettings
      *
      * @throws \Kalaka\Foundation\Api\Error\KalakaException when a setting cannot be saved; no registration
      *                                                       is touched
+     * @throws PermissionDenied when the actor lacks full access; nothing is read
      * @throws SystemFailure when the event's money is blocked by a missing fee component; nothing is saved
      */
     public function apply(int $eventId, ProposedMoneySettings $proposed, Actor $actor): ApplyReport
     {
+        if ($actor->side() !== Side::Admin || !AdminAccess::isFull($actor)) {
+            throw new PermissionDenied();
+        }
         $this->check($proposed);
         $this->refuseBlocked($eventId);
         // Every component's save is asked for before anything is written: a settings object may refuse there (it

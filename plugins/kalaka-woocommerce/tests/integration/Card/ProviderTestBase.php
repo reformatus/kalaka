@@ -975,12 +975,38 @@ abstract class ProviderTestBase extends WooTestCase
         $old = $this->freshOrder($order);
         $old->set_date_paid(Runner::current()->clock()->now()->modify('-31 days')->getTimestamp());
         $old->save();
+        // A refund of the same age: only the marked order's retry reaches it.
+        $refund = wc_create_refund(['order_id' => $order->get_id(), 'amount' => 10000]);
+        self::assertInstanceOf(\WC_Order_Refund::class, $refund);
+        $refund->set_date_created(Runner::current()->clock()->now()->modify('-31 days')->getTimestamp());
+        $refund->save();
+        self::assertSame([], $this->moneyLines());
 
         $this->contributeSupport();
         (new ReconcileStep())->run();
         (new ReconcileStep())->run();
 
-        self::assertSame(['payment'], array_column($this->moneyLines(), 'kind'));
+        self::assertSame(['payment', 'refund'], array_column($this->moneyLines(), 'kind'));
+        self::assertSame('', (string) $this->freshOrder($order)->get_meta(OrderMeta::RECORD_FAILED));
+    }
+
+    public function testAMarkedOrderThatWasNeverPaidIsNoLongerMarkedOnceItsRefundIsRecorded(): void
+    {
+        $this->contributeSupport();
+        $this->setPrice('10000');
+        $anna = $this->register('00A0');
+        $this->payUrlFor($this->requestFor([$anna]), 'https://example.org/');
+        $order = $this->onlyOrder();
+
+        $this->unregisterSupport();
+        wc_create_refund(['order_id' => $order->get_id(), 'amount' => 10000]);
+        self::assertNull($this->freshOrder($order)->get_date_paid());
+        self::assertNotSame('', (string) $this->freshOrder($order)->get_meta(OrderMeta::RECORD_FAILED));
+
+        $this->contributeSupport();
+        (new ReconcileStep())->run();
+
+        self::assertSame(['refund'], array_column($this->moneyLines(), 'kind'));
         self::assertSame('', (string) $this->freshOrder($order)->get_meta(OrderMeta::RECORD_FAILED));
     }
 

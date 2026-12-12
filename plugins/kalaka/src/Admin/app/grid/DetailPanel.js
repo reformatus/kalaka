@@ -180,7 +180,7 @@ export default function DetailPanel( { config, code, again, onClose, onSaved } )
 								closeRef={ closeRef }
 							/>
 						) }
-						{ hasMoney && detail.money.state && (
+						{ ! stale && hasMoney && detail.money.state && (
 							<MoneyStateRow state={ detail.money.state } />
 						) }
 					</div>
