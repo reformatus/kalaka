@@ -51,7 +51,7 @@ final class LateFeeSettingsInput
                 }
             }
             // The late fee adds an ordinary consent-type extra charge (D1, D2): no other charge is a late fee.
-            // [UNAPPROVED N2003] The charge must already be saved: one apply cannot add it and point at it.
+            // The charge must already be saved: one apply cannot add it and point at it.
             if ($found === null || $found->type !== Charge::CONSENT) {
                 throw new InvalidInput();
             }
