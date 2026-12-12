@@ -55,9 +55,15 @@ composes after it.
   Kaláka does not handle the case specially: no unlock and re-answer, no "set share" act. [UNAPPROVED N157]
 - The module declares the payer kind `congregation` (label „Gyülekezet”) through a `PayerKindSource`
   (`SharePayerKind`), so a congregation payment can be recorded by hand and is credited to the congregation alone.
-  The kind applies per event, only where the share is on (`Api\Share::isOn()`). One rule for the money tab and the
+  The kind applies per event, only where the share is on (`Api\Share::isOn()`), or, in a money settings preview
+  or apply, under the switch the file proposes (the `PayerKindInput`'s proposed settings), so a charge naming
+  the congregation is judged against the proposed settings. One rule for the money tab and the
   server (`PayerKinds::payersOf()` and `mayRecordFor()`): a payment, refund, correction, Díj or Kedvezmény is
   accepted for the congregation where the share is on or where it already has lines on the registration, and a
   payer that already has lines stays shown. [UNAPPROVED N147, T65]
+- A charge whose payer is not the participant (an extra charge's `payer`, Extras) is outside the share: it is
+  that payer's own line, never in the share base, and support never covers it. Turning the share off is refused
+  while one names the congregation, unless the same file moves the charge to another payer (Extras' `NamesPayers`
+  through `Pricing\Api\MoneySettings`).
 - No UI. Its Hungarian texts are the plugin name, the titles and options of the two fields (`SetShare`), the
   payer kind's label and the line name.

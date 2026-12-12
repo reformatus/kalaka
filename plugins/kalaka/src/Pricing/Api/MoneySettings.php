@@ -11,12 +11,14 @@ use Kalaka\Foundation\Api\Actor\Side;
 use Kalaka\Foundation\Api\Error\InvalidInput;
 use Kalaka\Foundation\Api\Error\NotFound;
 use Kalaka\Foundation\Api\Error\PermissionDenied;
+use Kalaka\Foundation\Api\Error\RuleViolation;
 use Kalaka\Foundation\Api\Error\SystemFailure;
 use Kalaka\Foundation\Api\Evaluation\Evaluations;
 use Kalaka\Foundation\Api\Money\Currency;
 use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Foundation\Api\UseCase\Runner;
 use Kalaka\Forms\Api\Forms;
+use Kalaka\Ledger\Api\PayerKinds;
 use Kalaka\Mail\Api\ActionMail;
 use Kalaka\Mail\Api\ActionMails;
 use Kalaka\Pricing\CoreFeeComponents;
@@ -93,14 +95,14 @@ final class MoneySettings
      * @throws InvalidInput when a proposed setting is one the apply would refuse (a negative price, a
      *                       component ID that repeats another's or that no registered component has)
      * @throws SystemFailure when the event's money is blocked by a missing fee component
+     * @throws RuleViolation when a charge names a payer kind that would not apply under the proposed settings
      */
     public function preview(int $eventId, ProposedMoneySettings $proposed, Actor $actor): array
     {
         if ($actor->side() !== Side::Admin || !AdminAccess::isFull($actor)) {
             throw new PermissionDenied();
         }
-        $this->check($proposed);
-        $this->refuseBlocked($eventId);
+        $this->check($eventId, $proposed);
         $event = $this->events->find($eventId) ?? throw new NotFound();
         $now = $this->runner()->clock()->now();
         $current = $this->components->list();
@@ -162,14 +164,15 @@ final class MoneySettings
      *                                                       is touched
      * @throws PermissionDenied when the actor lacks full access; nothing is read
      * @throws SystemFailure when the event's money is blocked by a missing fee component; nothing is saved
+     * @throws RuleViolation when a charge names a payer kind that would not apply under the proposed settings;
+     *                       nothing is saved
      */
     public function apply(int $eventId, ProposedMoneySettings $proposed, Actor $actor): ApplyReport
     {
         if ($actor->side() !== Side::Admin || !AdminAccess::isFull($actor)) {
             throw new PermissionDenied();
         }
-        $this->check($proposed);
-        $this->refuseBlocked($eventId);
+        $this->check($eventId, $proposed);
         // Every component's save is asked for before anything is written: a settings object may refuse there (it
         // reads what a transaction may not), and then nothing of the apply is written.
         $saves = [];
@@ -251,11 +254,17 @@ final class MoneySettings
     }
 
     /**
+     * Everything the preview and the apply judge before either reads a registration or writes: the settings
+     * themselves, the blocked check, then the payer kinds a setting names (D5). The blocked check stays in front
+     * of the payer check, as the missing component is the larger problem.
+     *
      * @throws InvalidInput on a negative proposed price, a retention rule no one registered, a component ID
      *                       that repeats another's, or one no
      *                       registered component has, so the preview never shows what the apply refuses
+     * @throws SystemFailure when the event's money is blocked by a missing fee component
+     * @throws RuleViolation when a charge names a payer kind that would not apply to the event
      */
-    private function check(ProposedMoneySettings $proposed): void
+    private function check(int $eventId, ProposedMoneySettings $proposed): void
     {
         if ($proposed->fixedPrice !== null && $proposed->fixedPrice->isNegative()) {
             throw new InvalidInput();
@@ -276,6 +285,38 @@ final class MoneySettings
                 throw new InvalidInput();
             }
             $seen[$id] = true;
+        }
+
+        $this->refuseBlocked($eventId);
+        $this->checkNamedPayers($eventId, $proposed);
+    }
+
+    /**
+     * Every payer kind a charge names must apply to the event under the proposed settings: a known kind that
+     * applies now or once the settings are saved (the share, switched on in the same file), never one a switch-off
+     * would remove. The component answers from its proposed settings, so a file that moves the charge to the
+     * participant at the same time is accepted.
+     *
+     * @throws RuleViolation naming the payer kind that would not apply
+     */
+    private function checkNamedPayers(int $eventId, ProposedMoneySettings $proposed): void
+    {
+        $applying = [];
+        foreach ((new PayerKinds())->of($eventId, false, $proposed) as $kind) {
+            $applying[$kind->id] = true;
+        }
+        foreach ($this->components->list($proposed) as $component) {
+            if (!$component instanceof NamesPayers) {
+                continue;
+            }
+            foreach ($component->namedPayers($eventId) as $payer) {
+                if (!isset($applying[$payer])) {
+                    $error = new RuleViolation(
+                        'The money settings name a payer kind that does not apply to the event: ' . $payer . '.'
+                    );
+                    throw $error;
+                }
+            }
         }
     }
 

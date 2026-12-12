@@ -57,6 +57,7 @@ final class Extras
                 $record->amount,
                 ChargeField::typeOf($fields, $record->key),
                 $record->shareable,
+                $record->payer,
             ),
             $this->charges->forEvent($eventId)
         );
@@ -76,9 +77,9 @@ final class Extras
 
     /**
      * Proposed charges, the whole list in order (an empty list removes them), each
-     * `{key, label, amount, type?, shareable?}`: `amount` a decimal string in the event's currency, `type` `consent`
-     * (the default) or `number`, `shareable` false when left out; the charge declares the participant field with
-     * its key and type when it is saved.
+     * `{key, label, amount, type?, shareable?, payer?}`: `amount` a decimal string in the event's currency, `type`
+     * `consent` (the default) or `number`, `shareable` false when left out, `payer` the participant when left out;
+     * the charge declares the participant field with its key and type when it is saved.
      *
      * @param list<array<string, mixed>> $charges
      * @throws NotFound when there is no such event

@@ -12,13 +12,13 @@ use Kalaka\Foundation\Api\Error\InvalidInput;
 use Kalaka\Foundation\Api\Error\SystemFailure;
 use Kalaka\Foundation\Api\Money\Currency;
 use Kalaka\Foundation\Api\Money\Money;
-use Kalaka\Ledger\Api\Payer;
 use Kalaka\Pricing\Api\ConfigurableFeeComponent;
 use Kalaka\Pricing\Api\FeeComponentInput;
 use Kalaka\Pricing\Api\FeeStage;
 use Kalaka\Pricing\Api\FeeTargets;
 use Kalaka\Pricing\Api\LineName;
 use Kalaka\Pricing\Api\NamedFeeComponent;
+use Kalaka\Pricing\Api\NamesPayers;
 use Kalaka\Pricing\Api\OwesShareable;
 use Kalaka\Pricing\Api\PlainAmount;
 use Kalaka\Pricing\Api\ProposedComponentSettings;
@@ -30,15 +30,16 @@ use Kalaka\Registrations\Api\RegistrationKey;
  * key equals the charge's key calls it, by the field's type: a consent counts the amount once (a `1`), a number
  * field whose stored decimals are 0 counts it a positive whole `n` times, and every other type charges
  * nobody. Each charge is its own ledger line, `extras:<charge key>` (one item per charge,
- * `FeeTargets::ofItems()`), named by the charge's label (`NamedFeeComponent`). A charge has no condition of its
+ * `FeeTargets::ofItems()`), on the fixed payer the charge names (the participant unless set), named by the
+ * charge's label (`NamedFeeComponent`). A charge has no condition of its
  * own; anything else (no field with
  * the key, empty, 0, negative, a field that allows decimals) charges nothing, with no warning. It reads only the
  * registration's facts and its own current settings, or the proposed ones in a preview. Support composes earlier
  * and never covers a charge. The congregation share composes earlier too and takes into its base what the
- * registration owes for the charges marked `shareable` (`shareableOwed()`, by the same rule as the lines); their
- * lines stay the participant's.
+ * registration owes for the charges marked `shareable` (`shareableOwed()`, by the same rule as the lines); such a
+ * charge is the participant's, and its line stays theirs.
  */
-final class ExtrasComponent implements ConfigurableFeeComponent, NamedFeeComponent, OwesShareable
+final class ExtrasComponent implements ConfigurableFeeComponent, NamedFeeComponent, OwesShareable, NamesPayers
 {
     public const ID = 'extras';
 
@@ -62,11 +63,28 @@ final class ExtrasComponent implements ConfigurableFeeComponent, NamedFeeCompone
     public function targets(FeeComponentInput $input): FeeTargets
     {
         $items = [];
-        foreach ($this->keptLines($input->facts, $input->currency) as $key => [$line]) {
-            $items[$key] = [Payer::PARTICIPANT => $line];
+        foreach ($this->keptLines($input->facts, $input->currency) as $key => [$line, , $payer]) {
+            $items[$key] = [$payer => $line];
         }
 
         return $items === [] ? FeeTargets::none() : FeeTargets::ofItems($items);
+    }
+
+    /**
+     * The payer-kind IDs the charges name: the stored ones now, or the proposed ones in a preview
+     * (`Pricing\Api\MoneySettings` asks before a save, so a payer kind a charge names is judged against the
+     * proposed settings).
+     *
+     * @return list<string>
+     */
+    public function namedPayers(int $eventId): array
+    {
+        $payers = [];
+        foreach ($this->chargesOf($eventId) as $charge) {
+            $payers[$charge->payer] = true;
+        }
+
+        return array_map('strval', array_keys($payers));
     }
 
     /**
@@ -87,12 +105,13 @@ final class ExtrasComponent implements ConfigurableFeeComponent, NamedFeeCompone
     }
 
     /**
-     * The lines both reads use, keyed by the charge's key, with whether the charge is shareable: each charge that
-     * is called and whose amount the running total holds. A charge whose sum Money cannot hold is dropped here,
-     * never the component (`FeeTargets::ofItems()` would otherwise fail it), so `targets()` and `shareableOwed()`
-     * never disagree about a line.
+     * The lines both reads use, keyed by the charge's key, with whether the charge is shareable and its payer:
+     * each charge that is called and whose amount the running total holds. A charge whose sum Money cannot hold
+     * is dropped here, never the component (`FeeTargets::ofItems()` would otherwise fail it), so `targets()` and
+     * `shareableOwed()` never disagree about a line.
      *
-     * @return array<string, array{0: Money, 1: bool}> charge key => its line and whether it is shareable
+     * @return array<string, array{0: Money, 1: bool, 2: string}> charge key => its line, whether it is
+     *     shareable and its payer-kind ID
      */
     private function keptLines(RegistrationFacts $facts, Currency $currency): array
     {
@@ -108,7 +127,7 @@ final class ExtrasComponent implements ConfigurableFeeComponent, NamedFeeCompone
             } catch (SystemFailure) {
                 continue;
             }
-            $lines[$charge->key] = [$line, $charge->shareable];
+            $lines[$charge->key] = [$line, $charge->shareable, $charge->payer];
         }
 
         return $lines;
@@ -144,6 +163,7 @@ final class ExtrasComponent implements ConfigurableFeeComponent, NamedFeeCompone
                 'amount' => PlainAmount::of($charge->amount),
                 'type' => $charge->type,
                 'shareable' => $charge->shareable,
+                'payer' => $charge->payer,
             ];
         }
 

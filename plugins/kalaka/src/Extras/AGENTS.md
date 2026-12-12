@@ -26,13 +26,14 @@ plugin. It holds two fee components at the extras stage and is core money
 
 - Its fee components `extras` and `donation` compose at the extras stage,
   return a value and write nothing. Each reads its settings as they are now:
-  there is no tariff snapshot. The participant owes both; support composes
-  earlier and never covers them. The congregation share composes earlier too
-  and takes into its base what the registration owes for the charges marked
-  `shareable` (their lines stay the participant's): the component publishes
-  that amount by the same rule as its lines, through
-  `Pricing\Api\OwesShareable::shareableOwed()` and the plain read
-  `Api\Extras::shareableOwed()`.
+  there is no tariff snapshot. Each charge is the line of the one fixed `payer`
+  it names (the participant unless set); the donation stays the participant's.
+  Support composes earlier and never covers them. The congregation share
+  composes earlier too and takes into its base what the registration owes for
+  the charges marked `shareable` (such a charge is the participant's, and its
+  line stays theirs): the component publishes that amount by the same rule as
+  its lines, through `Pricing\Api\OwesShareable::shareableOwed()` and the plain
+  read `Api\Extras::shareableOwed()`.
 - Extras **defines** the participant fields it acts on
   ([Fields](../../../../docs/architecture/events-and-forms.md#fields)): each
   charge declares a field with the charge's key, as `extension` source,
@@ -66,18 +67,23 @@ plugin. It holds two fee components at the extras stage and is core money
 - The save refuses: a key given twice, a key that is the donation's, a key
   that does not match `^[a-z][a-z0-9_]*$` or holds more than 40 characters,
   a label outside 1 to 191 characters, a malformed amount, more than 50
-  charges, a property besides `key`, `label`, `amount`, `type` and `shareable`,
-  a `shareable` that is not a boolean, a type besides `consent` and `number`,
+  charges, a property besides `key`, `label`, `amount`, `type`, `shareable` and
+  `payer`, a `shareable` that is not a boolean, a `payer` that is not a
+  payer-kind ID, a `shareable` beside another payer than the participant (D4),
+  a type besides `consent` and `number`,
   a key a staff or system field holds, a declared field of another type, a
   number field with the charge's key that allows decimals, and a number charge
   whose key a form of the event holds as a number field with other decimals
   (`FieldDecimalsHeld`, at the preview and again at the apply, so adopting the
-  key never closes a form).
+  key never closes a form). Whether a named payer kind applies is not the save's
+  check: `Pricing\Api\MoneySettings` judges it in the preview and the apply
+  (the component answers its names through `Pricing\Api\NamesPayers`).
 - An extra charge has no condition. Each charge is **its own** ledger line,
-  `extras:<key>` (the materializer keeps one line source per item and payer,
-  `FeeTargets::ofItems()`); a charge key holds at most 40 characters, the
-  most an item key takes. Removing a charge, or a registration
-  that no longer owes it, reverses that charge's line alone. The component names
+  `extras:<key>`, on the payer it names (the materializer keeps one line source
+  per item and payer, `FeeTargets::ofItems()`); a charge key holds at most 40
+  characters, the most an item key takes. Removing a charge, or a registration
+  that no longer owes it, reverses that charge's line alone; changing the
+  charge's payer reverses the old payer's line and writes the new payer's. The component names
   the line with the charge's label (`Pricing\Api\NamedFeeComponent`), found by
   its source key; a removed charge's lines carry no name at all. [UNAPPROVED R485]
 - The donation is the value of the event's number field with the fixed key
@@ -103,8 +109,12 @@ plugin. It holds two fee components at the extras stage and is core money
   `Pricing\Api\ConfigurableFeeComponent`: the money settings file of
   `wp kalaka money-settings` reads and writes its settings through
   `settingsToArray()` and `settingsFromArray()`, which only call
-  `Api\Extras`; `shareable` (false when a charge leaves it out) is written and
-  read with them. The donation has no setting, so it is not configurable.
+  `Api\Extras`; `shareable` (false when a charge leaves it out) and `payer` (the
+  participant when a charge leaves it out) are written and read with them, and
+  `show` prints `payer` after `shareable`, so its own output applies unchanged.
+  The component names its charges' payer kinds through `Pricing\Api\NamesPayers`
+  for the money settings check. The donation has no setting, so it is not
+  configurable.
 - Only this module writes `kalaka_extras_charges`; `ChargeRepository` is its
   only writer.
 - No Hungarian text besides the number field's editor strings and refusals

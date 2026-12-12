@@ -65,6 +65,7 @@ final class ChargeRepository extends EntityRepository
             'amount' => $entity->amount->amount(),
             'currency' => $entity->amount->currency()->value,
             'shareable' => $entity->shareable ? 1 : 0,
+            'payer' => $entity->payer,
         ];
     }
 
@@ -78,6 +79,7 @@ final class ChargeRepository extends EntityRepository
             Money::of((string) $row['amount'], Currency::from((string) $row['currency'])),
             (int) $row['version'],
             (bool) $row['shareable'],
+            (string) $row['payer'],
         );
     }
 

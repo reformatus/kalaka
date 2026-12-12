@@ -106,6 +106,7 @@ final class SetExtraCharges implements AdminUseCase
                     $charge->label,
                     $charge->amount,
                     shareable: $charge->shareable,
+                    payer: $charge->payer,
                 );
                 $this->charges->upsert($record, $context);
                 continue;
@@ -114,6 +115,7 @@ final class SetExtraCharges implements AdminUseCase
             $record->label = $charge->label;
             $record->amount = $charge->amount;
             $record->shareable = $charge->shareable;
+            $record->payer = $charge->payer;
             $this->charges->upsert($record, $context);
         }
         foreach ($stored as $record) {

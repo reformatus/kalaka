@@ -32,9 +32,13 @@ final class ExtrasSchemaTest extends WP_UnitTestCase
             ['shareable'],
             $wpdb->get_col($wpdb->prepare('SHOW COLUMNS FROM %i LIKE %s', $table, 'shareable'))
         );
+        self::assertSame(
+            ['payer'],
+            $wpdb->get_col($wpdb->prepare('SHOW COLUMNS FROM %i LIKE %s', $table, 'payer'))
+        );
         $donations = $wpdb->prefix . 'kalaka_extras_donations';
         self::assertNull($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $donations)));
-        self::assertSame('3', (string) get_option('kalaka_schema_' . (new Module())->id()));
+        self::assertSame('4', (string) get_option('kalaka_schema_' . (new Module())->id()));
         $ids = array_map(static fn ($component): string => $component->id(), Contributions::current()->feeComponents());
         self::assertContains(ExtrasComponent::ID, $ids);
         self::assertContains(DonationComponent::ID, $ids);
@@ -43,11 +47,12 @@ final class ExtrasSchemaTest extends WP_UnitTestCase
     }
 
     /**
-     * A site at schema 2 (no `shareable` column) upgrades to 3: `dbDelta` adds the column with its default, so no
-     * step is needed, and a charge saved before the column reads `false`. Real table under a prefix of its own,
-     * dropped after; creating it commits the harness transaction, so the version option is put back by hand.
+     * A site at schema 2 (neither `shareable` nor `payer`) upgrades to 4: `dbDelta` adds both columns with their
+     * defaults, so no step is needed, and a charge saved before them reads `false` and `participant`. Real table
+     * under a prefix of its own, dropped after; creating it commits the harness transaction, so the version
+     * option is put back by hand.
      */
-    public function testAnUpgradeFromTwoAddsTheShareableColumnAndTheSavedChargeReadsFalse(): void
+    public function testAnUpgradeFromTwoAddsTheShareableAndPayerColumnsWithTheirDefaults(): void
     {
         global $wpdb;
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -95,7 +100,7 @@ SQL));
 
             $upgrader->upgrade($module);
 
-            self::assertSame(3, (int) get_option($option));
+            self::assertSame(4, (int) get_option($option));
             self::assertSame(
                 ['shareable'],
                 $wpdb->get_col($wpdb->prepare(
@@ -104,10 +109,19 @@ SQL));
                     'shareable'
                 ))
             );
+            self::assertSame(
+                ['payer'],
+                $wpdb->get_col($wpdb->prepare(
+                    'SHOW COLUMNS FROM %i LIKE %s',
+                    $wpdb->prefix . 'kalaka_extras_charges',
+                    'payer'
+                ))
+            );
             $charges = (new Extras())->charges(1);
             self::assertCount(1, $charges);
             self::assertSame('ebed', $charges[0]->key);
             self::assertFalse($charges[0]->shareable);
+            self::assertSame('participant', $charges[0]->payer);
         } finally {
             foreach (['kalaka_extras_charges', 'kalaka_participant_fields'] as $table) {
                 $wpdb->query($wpdb->prepare('DROP TABLE IF EXISTS %i', $wpdb->prefix . $table));
