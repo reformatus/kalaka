@@ -101,17 +101,23 @@ final class MaterializerTest extends PricingTestCase
         self::assertSame('0', $this->balance($emese));
     }
 
-    public function testLinesOfAComponentNoLongerRegisteredAreLeftAlone(): void
+    public function testALineOfAComponentNoLongerRegisteredBlocksTheEventAndIsLeftAlone(): void
     {
         $this->useComponents(new SupportComponent('8000'));
         $this->setPrice('40000');
         $emese = $this->register('00A8');
         self::assertCount(2, $this->charges($emese));
+        $charges = $this->charges($emese);
 
         $this->useComponents();
-        $this->inRun(static fn (array $input, Context $context) => $context->markTouched($emese));
+        try {
+            $this->inRun(static fn (array $input, Context $context) => $context->markTouched($emese));
+            self::fail('The blocked event was evaluated.');
+        } catch (SystemFailure $failure) {
+            self::assertSame('money/support', $failure->getPrevious()?->getMessage());
+        }
 
-        self::assertCount(2, $this->charges($emese));
+        self::assertSame($charges, $this->charges($emese));
         self::assertSame('32000', $this->balance($emese));
     }
 

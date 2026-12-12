@@ -7,6 +7,7 @@ namespace Kalaka\Tests\Integration\WooCommerce\Card;
 use Kalaka\Foundation\Api\Money\Currency;
 use Kalaka\Foundation\ObjectCache;
 use Kalaka\Foundation\Api\Money\Money;
+use Kalaka\Foundation\Api\Module\Contributions;
 use Kalaka\Foundation\Api\UseCase\Runner;
 use Kalaka\Foundation\Api\Error\InvalidInput;
 use Kalaka\Payments\Api\CardPaymentInFlight;
@@ -18,10 +19,12 @@ use Kalaka\Payments\Api\PaymentRequest;
 use Kalaka\Payments\Api\RequestLine;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Tests\Integration\LogCapture;
+use Kalaka\Tests\Integration\Pricing\SupportComponent;
 use Kalaka\WooCommerce\BillingDetails;
 use Kalaka\WooCommerce\BillingSource;
 use Kalaka\WooCommerce\CardSurcharge;
 use Kalaka\WooCommerce\OrderMeta;
+use Kalaka\WooCommerce\OrderNeedsPayment;
 use Kalaka\WooCommerce\ReconcileStep;
 use Kalaka\WooCommerce\WooProvider;
 use Kalaka\WooCommerce\NoBilling;
@@ -157,6 +160,24 @@ abstract class ProviderTestBase extends WooTestCase
         self::assertInstanceOf(\WC_Order::class, $fresh);
 
         return $fresh;
+    }
+
+    /** Registers the support component (`SupportComponent`) and makes the test's runner the current one. */
+    private function contributeSupport(): void
+    {
+        $contributions = new Contributions();
+        $contributions->feeComponent(new SupportComponent('2000'));
+        Contributions::record($contributions);
+        $this->useComponents();
+        Runner::publish($this->runner);
+    }
+
+    /** Unregisters every fee component: the support lines already on the event block its money. */
+    private function unregisterSupport(): void
+    {
+        Contributions::record(new Contributions());
+        $this->useComponents();
+        Runner::publish($this->runner);
     }
 
     public function testItCreatesOneGuestOrderWithOneItemPerLine(): void
@@ -705,6 +726,7 @@ abstract class ProviderTestBase extends WooTestCase
 
         self::assertSame([], $this->moneyLines());
         self::assertSame('', (string) $this->freshOrder($order)->get_meta(OrderMeta::RECORDED));
+        self::assertNotSame('', (string) $this->freshOrder($order)->get_meta(OrderMeta::RECORD_FAILED));
         self::assertStringContainsString('A paid Kaláka order has no readable item', $log);
     }
 
@@ -868,6 +890,90 @@ abstract class ProviderTestBase extends WooTestCase
 
         self::assertSame(['3000.00000000'], array_column($this->refundLines(), 'amount'));
         self::assertCount(2, $this->moneyLines());
+    }
+
+    public function testABlockedEventRefusesPaymentOfAnExistingUnpaidOrderThroughoutTheRequest(): void
+    {
+        $this->contributeSupport();
+        $this->setPrice('10000');
+        $anna = $this->register('00A0');
+        $this->payUrlFor($this->requestFor([$anna]), 'https://example.org/');
+        $order = $this->onlyOrder();
+
+        // Support goes: the event's money is blocked, so the hooked filter answers no.
+        $this->unregisterSupport();
+        self::assertFalse($this->freshOrder($order)->needs_payment());
+        self::assertFalse($this->freshOrder($order)->needs_payment());
+
+        // A request that started blocked keeps answering no even after the component is back: WooCommerce's
+        // second ask must not turn the first answer and complete the order as free.
+        $blocked = new OrderNeedsPayment();
+        self::assertFalse($blocked->filter(true, $this->freshOrder($order), []));
+        $this->contributeSupport();
+        self::assertFalse($blocked->filter(true, $this->freshOrder($order), []));
+
+        // A request that started unblocked keeps its yes too, whatever happens later.
+        $open = new OrderNeedsPayment();
+        self::assertTrue($open->filter(true, $this->freshOrder($order), []));
+        $this->unregisterSupport();
+        self::assertTrue($open->filter(true, $this->freshOrder($order), []));
+
+        // The hooked filter's first answer for this order stays no.
+        self::assertFalse($this->freshOrder($order)->needs_payment());
+    }
+
+    public function testAPaymentAndRefundTakenWhileBlockedRecordExactlyOnceAfterTheComponentReturns(): void
+    {
+        $this->contributeSupport();
+        $this->setPrice('10000');
+        $anna = $this->register('00A0');
+        $this->payUrlFor($this->requestFor([$anna]), 'https://example.org/');
+        $order = $this->onlyOrder();
+
+        $this->unregisterSupport();
+        $this->payOrder($order);
+        self::assertSame([], $this->moneyLines());
+        $failed = $this->freshOrder($order);
+        self::assertSame('', (string) $failed->get_meta(OrderMeta::RECORDED));
+        self::assertNotSame('', (string) $failed->get_meta(OrderMeta::RECORD_FAILED));
+
+        // A refund of the blocked event writes nothing either, and keeps the mark.
+        wc_create_refund(['order_id' => $order->get_id(), 'amount' => 10000]);
+        self::assertSame([], $this->moneyLines());
+        self::assertNotSame('', (string) $this->freshOrder($order)->get_meta(OrderMeta::RECORD_FAILED));
+
+        // The component is back: the reconcile step retries the marked order, its refund included, and once.
+        $this->contributeSupport();
+        (new ReconcileStep())->run();
+        (new ReconcileStep())->run();
+
+        self::assertSame(['payment', 'refund'], array_column($this->moneyLines(), 'kind'));
+        $recorded = $this->freshOrder($order);
+        self::assertNotSame('', (string) $recorded->get_meta(OrderMeta::RECORDED));
+        self::assertSame('', (string) $recorded->get_meta(OrderMeta::RECORD_FAILED));
+    }
+
+    public function testAMarkedOrderOlderThanTheReconcileWindowIsStillRetried(): void
+    {
+        $this->contributeSupport();
+        $this->setPrice('10000');
+        $anna = $this->register('00A0');
+        $this->payUrlFor($this->requestFor([$anna]), 'https://example.org/');
+        $order = $this->onlyOrder();
+
+        $this->unregisterSupport();
+        $this->payOrder($order);
+        self::assertSame([], $this->moneyLines());
+        $old = $this->freshOrder($order);
+        $old->set_date_paid(Runner::current()->clock()->now()->modify('-31 days')->getTimestamp());
+        $old->save();
+
+        $this->contributeSupport();
+        (new ReconcileStep())->run();
+        (new ReconcileStep())->run();
+
+        self::assertSame(['payment'], array_column($this->moneyLines(), 'kind'));
+        self::assertSame('', (string) $this->freshOrder($order)->get_meta(OrderMeta::RECORD_FAILED));
     }
 
     public function testTheReconcileWindowIs30DaysOfTheRunnersClock(): void

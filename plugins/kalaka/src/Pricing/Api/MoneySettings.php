@@ -11,6 +11,7 @@ use Kalaka\Foundation\Api\Actor\Side;
 use Kalaka\Foundation\Api\Error\InvalidInput;
 use Kalaka\Foundation\Api\Error\NotFound;
 use Kalaka\Foundation\Api\Error\PermissionDenied;
+use Kalaka\Foundation\Api\Error\SystemFailure;
 use Kalaka\Foundation\Api\Evaluation\Evaluations;
 use Kalaka\Foundation\Api\Money\Currency;
 use Kalaka\Foundation\Api\Money\Money;
@@ -91,6 +92,7 @@ final class MoneySettings
      * @throws NotFound when there is no such event
      * @throws InvalidInput when a proposed setting is one the apply would refuse (a negative price, a
      *                       component ID that repeats another's or that no registered component has)
+     * @throws SystemFailure when the event's money is blocked by a missing fee component
      */
     public function preview(int $eventId, ProposedMoneySettings $proposed, Actor $actor): array
     {
@@ -98,6 +100,7 @@ final class MoneySettings
             throw new PermissionDenied();
         }
         $this->check($proposed);
+        $this->refuseBlocked($eventId);
         $event = $this->events->find($eventId) ?? throw new NotFound();
         $now = $this->runner()->clock()->now();
         $current = $this->components->list();
@@ -157,10 +160,12 @@ final class MoneySettings
      *
      * @throws \Kalaka\Foundation\Api\Error\KalakaException when a setting cannot be saved; no registration
      *                                                       is touched
+     * @throws SystemFailure when the event's money is blocked by a missing fee component; nothing is saved
      */
     public function apply(int $eventId, ProposedMoneySettings $proposed, Actor $actor): ApplyReport
     {
         $this->check($proposed);
+        $this->refuseBlocked($eventId);
         // Every component's save is asked for before anything is written: a settings object may refuse there (it
         // reads what a transaction may not), and then nothing of the apply is written.
         $saves = [];
@@ -273,6 +278,25 @@ final class MoneySettings
     private function runner(): Runner
     {
         return $this->runner ?? Runner::current();
+    }
+
+    /**
+     * Money settings cannot be previewed or applied while the event's money is blocked: nothing is composed and
+     * nothing is saved, and the message names the missing components. The context is a 500's: WP-CLI prints it
+     * (the only place the check shows today) and a screen never does (D7).
+     *
+     * @throws SystemFailure when a component with a non-zero charge amount on the event is not registered now
+     */
+    private function refuseBlocked(int $eventId): void
+    {
+        $missing = (new BlockedMoney(components: $this->components))->missingComponents($eventId);
+        if ($missing === []) {
+            return;
+        }
+        $error = new SystemFailure(
+            "The event's money is blocked by missing fee components: " . implode(', ', $missing) . '.'
+        );
+        throw $error;
     }
 
     /**

@@ -62,6 +62,30 @@ final class OrderFinder
     }
 
     /**
+     * Orders of ours marked as a failed recording, whatever their age: the reconcile step retries them with no
+     * time limit (money.md, "Payments").
+     *
+     * @return list<\WC_Order> oldest first
+     */
+    public function failed(): array
+    {
+        $found = wc_get_orders([
+            'limit' => -1,
+            'status' => array_keys(wc_get_order_statuses()),
+            'type' => 'shop_order',
+            'orderby' => 'ID',
+            'order' => 'ASC',
+            'meta_key' => OrderMeta::RECORD_FAILED,
+            'meta_compare' => 'EXISTS',
+        ]);
+
+        return array_values(array_filter(
+            $this->orders($found),
+            static fn (\WC_Order $o): bool => (new KalakaOrder($o))->isKalaka()
+        ));
+    }
+
+    /**
      * Every refund made since the time, of any order; the caller keeps the refunds of its own orders.
      *
      * @return list<\WC_Order_Refund> oldest first

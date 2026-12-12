@@ -350,6 +350,19 @@ final class Ledger
         return $this->charges->of($registration);
     }
 
+    /**
+     * The components with a non-zero amount in the event's `charge` lines of the given source type, summed per
+     * registration, payer and source: an event-wide sum would cancel a share between its payers. Pricing's
+     * blocked check reads the fee components (money.md, "Materializer"); the materializer's own read stays
+     * `chargeTotalsOf()`. A plain read, without a lock.
+     *
+     * @return list<string> component IDs, ordered, each once
+     */
+    public function chargedComponentIdsOf(int $eventId, string $sourceType): array
+    {
+        return $this->charges->componentsOf($eventId, $sourceType);
+    }
+
     private function check(NewLine $line): void
     {
         $problem = match (true) {

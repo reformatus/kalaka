@@ -102,6 +102,26 @@ final class CardPaymentPortalTest extends PortalTestCase
         self::assertFalse((new StatusRead())->forActive()?->can->payCard);
     }
 
+    public function testItCannotPayByCardWhileTheEventsMoneyIsBlockedAndTheControlIsGone(): void
+    {
+        $key = $this->owing();
+        // A charge of `support`, a component no one registers now: the event's money is blocked.
+        $this->record($this->line($key, LineKind::Charge, '2000', 'support:1', source: 'support'));
+
+        $view = (new StatusRead())->forActive();
+        self::assertFalse($view?->can->payCard);
+        self::assertNull($view?->cardAmounts);
+        // The read pages still show the recorded amounts.
+        self::assertStringContainsString('Fizetendő összesen', $this->statusBlock());
+        self::assertStringNotContainsString('Fizetés bankkártyával', $this->statusBlock());
+
+        // A start from an old page is refused with the existing text; the provider is never asked to charge.
+        $response = $this->post('application/json', '{}');
+        self::assertSame(422, $response->get_status());
+        self::assertSame('kalaka_card_payment_unavailable', $response->get_data()['code'] ?? null);
+        self::assertSame([], $this->provider->requests);
+    }
+
     public function testTheLatestRequestsStateAndTimeComeFromTheProvider(): void
     {
         $this->owing();

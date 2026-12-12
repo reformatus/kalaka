@@ -260,7 +260,10 @@ final class AidTest extends AidTestCase
         self::assertNotNull($terms);
         self::assertSame('16000', PlainAmount::of($terms->fullPrice));
         self::assertSame('16000', PlainAmount::of($terms->maxAmount()));
-        $this->answer($key, 'yes', '16000');
+        // The answer act reads the terms from the request source: give it the same composition the test's
+        // stand-in components built, so the probe lines are registered for it too.
+        $requests = new Requests([new AidRequests(composition: new FeeComposition($this->components))]);
+        $this->answer($key, 'yes', '16000', $requests);
 
         self::assertSame(['aid:award participant -16000'], $this->aidLines($key));
         self::assertContains('share_probe:standin congregation 4000', array_map(

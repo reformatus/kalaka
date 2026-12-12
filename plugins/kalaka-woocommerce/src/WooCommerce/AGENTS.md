@@ -69,8 +69,8 @@ WooCommerce is the WooCommerce integration: one extension plugin,
   `wp_rest` nonce, which REST reads as logged out), and decides nothing but that customer. The order has one item of the
   hidden product per request line: quantity 1, subtotal and total the amount, name the line's label, item meta
   `_kalaka_registration` (`12:47K3`, composed and parsed only through `Payments\Api\RegistrationRef`) and
-  `_kalaka_payer`. The order carries `_kalaka`, one `_kalaka_registration` row per line, `_kalaka_return_url`
-  and, once recorded, `_kalaka_recorded`. No tax is added.
+  `_kalaka_payer`. The order carries `_kalaka`, one `_kalaka_registration` row per line, `_kalaka_return_url`,
+  `_kalaka_recorded` once recorded, and `_kalaka_record_failed` while its recording failed. No tax is added.
 - A new start never reuses an order. Only a never-paid order (pending, failed, a declined card) is cancelled,
   re-read first; a paid order is never touched. `payUrl()` creates one new order and then cancels the request's
   registrations' never-paid orders (the new one excluded), under the start's lock in core, so at most one unpaid
@@ -82,6 +82,11 @@ WooCommerce is the WooCommerce integration: one extension plugin,
   `CardPaymentInFlight` before anything is cancelled or created, and staff resolve the order in WooCommerce. A
   paid order is `paid` only until its payment is recorded; then it blocks nothing and the money table shows the
   movement.
+- An existing unpaid order of an event whose money is blocked cannot be paid: `woocommerce_order_needs_payment`
+  answers no for a Kaláka order while any event it pays for is blocked (`Pricing\Api\BlockedMoney`), so the
+  gateway is never asked to charge. The first answer for an order is kept for the request, because WooCommerce
+  asks twice and completes an order as free when the second answer turns false. A throw returns the incoming
+  answer and is reported (`Boundary::report()`), as every outside read here is.
 - The five billing fields (`billing_name`, `billing_country`, `billing_postcode`, `billing_city`,
   `billing_address`) are declared per event as code declarer `woocommerce` (`BillingField::DECLARER`), source
   `extension` and form-writable, by `wp kalaka card-billing <event>` (which runs `kalaka/declare-billing-fields`;
@@ -98,7 +103,9 @@ WooCommerce is the WooCommerce integration: one extension plugin,
   `woocommerce_payment_complete` and the move to processing or completed: it acts only on one of its own orders
   that has a paid date, whatever its status is now (a refunded order was paid), writes one line per item for what the item actually charged, and then
   sets `_kalaka_recorded`. A later move to pending, failed, cancelled or trash writes nothing and is reported to
-  the error log; only refund objects reverse money.
+  the error log; only refund objects reverse money. A payment or refund that could not be recorded (a blocked
+  event's money fails the recording, its evaluation rolling it back) sets `_kalaka_record_failed` on the order
+  and records nothing.
 - A refund (`woocommerce_order_refunded`) records its item amounts. One that names no item goes to the one item
   of a one-item order, and on an order of several is split in item order up to what each item has left; core
   writes that on the audit entry. A refund that names a fee line (the surcharge), shipping or any other line that is
@@ -109,6 +116,8 @@ WooCommerce is the WooCommerce integration: one extension plugin,
 - Nothing here throws into WooCommerce's payment flow: a failure is reported through `Boundary::report()`, and
   the periodic reconcile step records an order paid in the last 30 days that no report recorded, and every
   refund made in the last 30 days again (idempotent by refund and item), on the runner's clock (one still
-  unrecorded an hour after payment is reported to the log on every run).
+  unrecorded an hour after payment is reported to the log on every run). A marked order (`_kalaka_record_failed`)
+  is retried with no time limit, its refunds included, and the mark goes once the payment and every refund are
+  recorded; the 30-day window stays for an order whose hook never ran.
 - `uninstall.php` deletes the options and leaves the hidden product, the orders and their meta: they belong to
   WooCommerce's records of money.

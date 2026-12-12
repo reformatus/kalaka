@@ -21,6 +21,9 @@ use Kalaka\Registrations\Api\Requests;
  * registration's facts and the registered fee components, composed stage by stage. The materializer records
  * its difference; confirmation (later the late fee) runs the same composition
  * inside the decision and writes nothing, so the target never comes from charge lines. [UNAPPROVED N1]
+ *
+ * A blocked event's money cannot be composed: the check reads which components have a non-zero charge line,
+ * never an amount.
  */
 final class FeeComposition
 {
@@ -51,16 +54,36 @@ final class FeeComposition
     }
 
     /**
-     * What the registration owes now, or null when it or its event does not exist. Reads no ledger line. With
+     * The components with a non-zero charge amount on the event that are not registered now (money.md,
+     * "Materializer"): while any is, the event's money is blocked.
+     *
+     * @return list<string> ascending
+     */
+    public function missingComponents(int $eventId): array
+    {
+        return (new BlockedMoney($this->ledger, $this->components))->missingComponents($eventId);
+    }
+
+    /**
+     * What the registration owes now, or null when it or its event does not exist. Reads no ledger line for an
+     * amount. With
      * `$becoming`, what it would owe once it has that status: the staff dialogs' preview, the same composition.
      *
-     * @throws FeeComponentFailed when a component throws or returns something invalid
+     * A blocked event's money cannot be composed (money.md, "Materializer"): it fails as a component that cannot
+     * say what is owed, named after the first missing component.
+     *
+     * @throws FeeComponentFailed when a component throws, returns something invalid, or the event's money is blocked
      */
     public function of(
         RegistrationKey $key,
         \DateTimeImmutable $now,
         ?RegistrationStatus $becoming = null,
     ): ?ComposedFee {
+        $missing = $this->missingComponents($key->eventId);
+        if ($missing !== []) {
+            $error = new FeeComponentFailed($missing[0]);
+            throw $error;
+        }
         $event = $this->events->find($key->eventId);
         if ($event === null) {
             return null;
