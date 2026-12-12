@@ -14,12 +14,10 @@ title: Engineering
 
 - **The database target is MariaDB 10.3 and later.** No features newer than
   10.3 are used, e.g. `JSON_TABLE`, `INSERT … RETURNING` or `SKIP LOCKED`.
-- **Production today:** REFISZ runs on Hostinger with MariaDB 11.8 and PHP
-  8.2, switchable to 8.3 at any time. IVK runs on shared hosting with MariaDB
-  5.5 and PHP 8.1. Before go-live there, the IVK site moves to a new MariaDB
-  10.3 database, and the hosting account switches to PHP 8.3; the version
-  applies to all seven sites on the account, so they are checked first. IVK's
-  host is not ours to choose, so its limits are fixed for now.
+- **Production today:** both sites run on one Hostinger account, each with
+  its own PHP version: IVK's site on MariaDB 10.3 and PHP 8.3, REFISZ's on
+  MariaDB 12.3 and PHP 8.2 until Kaláka goes live there, when it switches to
+  8.3.
 - **What follows:** no SQL feature, PHP function or WordPress API newer than
   these minimums is used.
 - **SQLite (WordPress Playground) is never built for.** It is used only for
@@ -336,10 +334,12 @@ src/Registrations/
   job (ESLint and the Jest tests), integration tests (the database and PHP
   matrix above), the Playground smoke test, the zips and
   a Playground preview link; the compatibility check joins when alpha ends.
-- **Deployment to IVK's live site is a workflow started by hand**
-  (`deploy-ivk.yml`, a dry run by default). It builds the zips with the same
-  script and swaps each plugin folder on the host over SSH. The previous
+- **Deployment to a live site is a workflow started by hand** (`deploy.yml`,
+  a dry run by default), for IVK's or REFISZ's site, one per run. It builds
+  the zips with the same script and swaps each plugin folder on the host over
+  SSH; each site keeps its own deploy folder, and the run stops when the
+  site's own PHP is older than 8.3. The previous
   copies are kept outside `wp-content/plugins`. The boot-time schema upgrade
   runs inside the deployment, and the page cache and Divi's `et-cache` are
-  emptied. It never activates a plugin. Its secrets belong to an environment
-  that only `main` may deploy to.
+  emptied. It never activates a plugin. Each site's secrets belong to its own
+  environment, which only `main` may deploy to.
