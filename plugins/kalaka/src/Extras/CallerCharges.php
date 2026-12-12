@@ -13,8 +13,8 @@ use Kalaka\Registrations\Api\RegistrationFacts;
  * stays `extras:<key>`), and a charge nobody calls is no caller's. One place, so each caller component's lines,
  * shareable amount and names agree.
  *
- * [UNAPPROVED N2002] This precedence is not in the approved spec (D7 says "counts a called charge once"); the
- * brief asks for it: the form's call wins and the caller adds nothing.
+ * [UNAPPROVED N2002] The approved spec only says a charge called twice counts once (D7); that the form's call
+ * holds the line and the caller adds nothing is this choice.
  */
 final class CallerCharges
 {

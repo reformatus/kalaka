@@ -17,8 +17,9 @@ use Kalaka\Registrations\Api\RegistrationFacts;
 /**
  * The late fee as a second caller of the event's pointed extra charge (D7, D10): it returns the charge's key
  * exactly while the registration reads `late`, so Extras composes the charge under the id `late_fee`
- * (`late_fee:<charge key>`). It points at nothing while the setting is off; a preview caller instead judges
- * afresh, so a money settings preview shows the fees that would appear or go. It writes nothing.
+ * (`late_fee:<charge key>`). It points at nothing while the setting is off; a preview caller instead runs
+ * the rule's `decide()` as the apply will, so a money settings preview shows the fees that would appear or go. It
+ * writes nothing.
  */
 final class LateFeeCaller implements ExtraChargeSettings, ExtraChargePreviewCaller
 {
