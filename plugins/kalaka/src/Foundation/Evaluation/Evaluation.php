@@ -78,6 +78,10 @@ final class Evaluation
             foreach ($pending as $key) {
                 $evaluated[self::identity($key)] = true;
                 if (!isset($missing[self::identity($key)])) {
+                    // Pass order (money.md, "Late fee"): an extension's judgement first, so the fee it decides
+                    // appears or goes in this pass; money then composes it; core's confirmation reads the money;
+                    // mail follows the confirmation records this pass wrote.
+                    $this->judge($key, $context);
                     $this->materialize($key, $context);
                     $this->mail($key, $this->decide($key, $context), $context);
                 }
@@ -125,31 +129,43 @@ final class Evaluation
     }
 
     /**
-     * The decisions phase, after money: the rules in the order they were declared, core first, then extensions.
-     * A core rule reads its own kind and the core kinds decided before it; an extension rule its own kind and
-     * every core kind, never another
-     * extension's.
+     * The extensions' judgements, before money (money.md, "Late fee"): each extension rule reads its own kind and
+     * every core kind, never another extension's, so the records it writes are the ones the money phase composes.
+     * Core writes each transition.
+     */
+    private function judge(RegistrationKey $key, Context $context): void
+    {
+        $rules = $this->rules->extension();
+        if ($rules === []) {
+            return;
+        }
+
+        $decisions = $this->query->currentOf($key);
+        $coreKinds = array_map(static fn (DecisionRule $rule): string => $rule->kind(), $this->rules->core());
+        foreach ($rules as $rule) {
+            $this->apply($rule, [...$coreKinds, $rule->kind()], $key, $decisions, $context);
+        }
+    }
+
+    /**
+     * Core's decisions, after money: the rules in the order they were declared. A core rule reads its own kind
+     * and the core kinds decided before it, never an extension's.
      *
      * @return list<DecisionRecord> the records this pass wrote, in order
      */
     private function decide(RegistrationKey $key, Context $context): array
     {
-        if ($this->rules->all() === []) {
+        $rules = $this->rules->core();
+        if ($rules === []) {
             return [];
         }
 
         $decisions = $this->query->currentOf($key);
-        $coreKinds = array_map(static fn (DecisionRule $rule): string => $rule->kind(), $this->rules->core());
         $coreBefore = [];
         $written = [];
-        foreach ($this->rules->all() as $rule) {
-            if ($this->rules->isCore($rule->kind())) {
-                $coreBefore[] = $rule->kind();
-                $visible = $coreBefore;
-            } else {
-                $visible = [...$coreKinds, $rule->kind()];
-            }
-            array_push($written, ...$this->apply($rule, $visible, $key, $decisions, $context));
+        foreach ($rules as $rule) {
+            $coreBefore[] = $rule->kind();
+            array_push($written, ...$this->apply($rule, $coreBefore, $key, $decisions, $context));
         }
 
         return $written;
@@ -192,6 +208,7 @@ final class Evaluation
                 $key,
                 $context->now(),
                 array_intersect_key($decisions, array_flip($visible)),
+                $context->settingsApplied(),
             ));
             $states = $rule->states();
         } catch (\Throwable $thrown) {

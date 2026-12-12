@@ -7,9 +7,11 @@ namespace Kalaka\Registrations\Api;
 use Kalaka\Events\Api\Event;
 use Kalaka\Forms\Api\Forms;
 use Kalaka\Foundation\Api\Error\SystemFailure;
+use Kalaka\Foundation\Api\Time\Instant;
 use Kalaka\Foundation\Api\UseCase\Context;
 use Kalaka\ParticipantFields\Api\ParticipantField;
 use Kalaka\ParticipantFields\Api\ParticipantFields;
+use Kalaka\Registrations\Answer\AnswerRepository;
 use Kalaka\Registrations\FieldValue\FieldValue;
 use Kalaka\Registrations\FieldValue\FieldValueRepository;
 use Kalaka\Registrations\RegistrationList;
@@ -30,6 +32,7 @@ final class Registrations
         private readonly Requests $requests = new Requests(),
         private readonly ParticipantFields $participantFields = new ParticipantFields(),
         private readonly Forms $forms = new Forms(),
+        private readonly AnswerRepository $answers = new AnswerRepository(),
     ) {
     }
 
@@ -195,6 +198,70 @@ final class Registrations
         }
 
         return $keys;
+    }
+
+    /**
+     * The event's `registered` registrations whose payment due falls in (`$from`, `$to`], in code order: the
+     * window a time rule sweeps (foundation.md, "Deferred work"). `$from` null means everything due up to `$to`.
+     * Payment due is the event's own date type over the registration's facts (money.md, "Core money scope"): it
+     * counts from the later of `registered_at` and the last changed answer, and has none while a request awaits
+     * an answer, so those are left out. Free of any caller's terms, so the deposit reminder and the late fee
+     * share it. Two statements, whatever the number of registrations: the candidates (with the awaiting rule in
+     * SQL) and the event's answers; nothing is written.
+     *
+     * @return list<RegistrationKey>
+     */
+    public function paymentDueBetween(
+        Event $event,
+        ?\DateTimeImmutable $from,
+        \DateTimeImmutable $to,
+    ): array {
+        if ($event->paymentDueDays === null) {
+            return [];
+        }
+        $answers = $this->lastChangedAnswers($event->id);
+        $keys = [];
+        foreach ($this->list->registeredForDue($event->id) as $row) {
+            $due = $event->paymentDue(
+                Instant::fromStorage($row['registered_at']),
+                $answers[$row['code']] ?? null,
+                false
+            );
+            if ($due === null || ($from !== null && $due <= $from) || $due > $to) {
+                continue;
+            }
+            $keys[] = new RegistrationKey($event->id, $row['code']);
+        }
+
+        return $keys;
+    }
+
+    /**
+     * When each of an event's registrations was last answered by an answer that changed its yes or no, or amount,
+     * from the request's answer before it; a note added alone changes nothing (`Requests::lastAnsweredAt()`'s
+     * rule, over the event's answers in one read).
+     *
+     * @return array<string, \DateTimeImmutable> code → the last changed answer's time
+     */
+    private function lastChangedAnswers(int $eventId): array
+    {
+        $before = [];
+        $last = [];
+        foreach ($this->answers->forEvent($eventId) as $answer) {
+            $code = $answer->registration->code;
+            $previous = $before[$code][$answer->request] ?? null;
+            $before[$code][$answer->request] = $answer;
+            $changed = $previous === null
+                || $previous->approved !== $answer->approved
+                || ($previous->amount === null || $answer->amount === null
+                    ? $previous->amount !== $answer->amount
+                    : !$previous->amount->isEqualTo($answer->amount));
+            if ($changed && (!isset($last[$code]) || $answer->answeredAt > $last[$code])) {
+                $last[$code] = $answer->answeredAt;
+            }
+        }
+
+        return $last;
     }
 
     /**

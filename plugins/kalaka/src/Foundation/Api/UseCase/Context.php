@@ -11,6 +11,9 @@ use Kalaka\Registrations\Api\RegistrationKey;
 /** What a running use case gets from the runner. */
 final class Context
 {
+    /** Whether this run is the re-evaluation of a money settings apply (money.md, "Money settings apply"). */
+    private bool $settingsApplied = false;
+
     /**
      * @internal Built by the Runner only.
      *
@@ -53,6 +56,18 @@ final class Context
     public function now(): \DateTimeImmutable
     {
         return $this->now;
+    }
+
+    /** Marks this attempt as a money settings apply's re-evaluation, so a decision rule may judge again. */
+    public function markSettingsApplied(): void
+    {
+        $this->settingsApplied = true;
+    }
+
+    /** Whether this attempt is a money settings apply's re-evaluation. */
+    public function settingsApplied(): bool
+    {
+        return $this->settingsApplied;
     }
 
     /**

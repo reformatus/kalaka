@@ -76,6 +76,40 @@ final class FeeComposition
         \DateTimeImmutable $now,
         ?RegistrationStatus $becoming = null,
     ): ?ComposedFee {
+        return $this->composeWith($key, $now, $becoming, $this->components->list());
+    }
+
+    /**
+     * The same composition with some registered components left out: a decision that judges against the fee
+     * without its own charge (money.md, "Late fee": judged with the late charge left out) reads this. The
+     * components left out are named by ID; an unknown ID is ignored. Nothing is written.
+     *
+     * @param list<string> $excluded component IDs to leave out
+     * @throws FeeComponentFailed when a component throws, returns something invalid, or the event's money is blocked
+     */
+    public function ofExcluding(
+        RegistrationKey $key,
+        \DateTimeImmutable $now,
+        array $excluded,
+    ): ?ComposedFee {
+        $components = array_values(array_filter(
+            $this->components->list(),
+            static fn (FeeComponent $component): bool => !in_array($component->id(), $excluded, true)
+        ));
+
+        return $this->composeWith($key, $now, null, $components);
+    }
+
+    /**
+     * @param list<FeeComponent> $components
+     * @throws FeeComponentFailed when a component throws, returns something invalid, or the event's money is blocked
+     */
+    private function composeWith(
+        RegistrationKey $key,
+        \DateTimeImmutable $now,
+        ?RegistrationStatus $becoming,
+        array $components,
+    ): ?ComposedFee {
         $missing = $this->missingComponents($key->eventId);
         if ($missing !== []) {
             $error = new FeeComponentFailed($missing[0]);
@@ -99,11 +133,12 @@ final class FeeComposition
             $this->withRetention(
                 $facts,
                 $event->currency,
-                $this->composer->compose($facts, $event->currency, $now, $this->components->list()),
-                $this->components->list(),
+                $this->composer->compose($facts, $event->currency, $now, $components),
+                $components,
                 $now
             ),
-            self::stagesOf($this->components->list())
+            self::stagesOf($components),
+            components: $components
         );
     }
 

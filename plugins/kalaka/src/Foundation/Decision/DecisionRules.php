@@ -26,18 +26,17 @@ final class DecisionRules
     private array $kinds = [];
 
     /**
-     * @throws \InvalidArgumentException when the kind is taken or malformed, a state is malformed or missing, the
-     *                                   kind or a state has no label, or the base state is not a declared state;
-     *                                   nothing is registered then
+     * The shape a rule must have before anything is registered; the boot's contributions check an
+     * extension's rule with it before the module boots, so a malformed one fails that module alone.
+     *
+     * @throws \InvalidArgumentException when the kind or a state is malformed or missing, the kind or a state has
+     *                                   no label, a mark has no icon, or the base state is not a declared state
      */
-    public function add(DecisionRule $rule, bool $core): void
+    public static function assertDeclarable(DecisionRule $rule): void
     {
         $kind = $rule->kind();
         if (preg_match(self::IDENTIFIER, $kind) !== 1 || strlen($kind) > 50) {
             throw new \InvalidArgumentException('A decision kind is a lowercase identifier of at most 50 characters.');
-        }
-        if (isset($this->kinds[$kind])) {
-            throw new \InvalidArgumentException('A decision kind is registered once.');
         }
         if (trim($rule->label()) === '') {
             throw new \InvalidArgumentException('A decision kind has a label.');
@@ -67,6 +66,20 @@ final class DecisionRules
         $default = $rule->defaultState();
         if ($default !== null && !isset($states[$default->state])) {
             throw new \InvalidArgumentException('A base state is a declared state.');
+        }
+    }
+
+    /**
+     * @throws \InvalidArgumentException when the kind is taken or malformed, a state is malformed or missing, the
+     *                                   kind or a state has no label, or the base state is not a declared state;
+     *                                   nothing is registered then
+     */
+    public function add(DecisionRule $rule, bool $core): void
+    {
+        $kind = $rule->kind();
+        self::assertDeclarable($rule);
+        if (isset($this->kinds[$kind])) {
+            throw new \InvalidArgumentException('A decision kind is registered once.');
         }
 
         $this->kinds[$kind] = true;

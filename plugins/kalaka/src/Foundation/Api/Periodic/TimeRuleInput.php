@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kalaka\Foundation\Periodic;
+namespace Kalaka\Foundation\Api\Periodic;
 
 use Kalaka\Events\Api\Event;
 

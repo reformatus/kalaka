@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Kalaka\Foundation\Periodic;
 
+use Kalaka\Foundation\Api\Periodic\TimeRule;
+
 /** The registered time rules, in the order they were added; foundation.md, "Deferred work". */
 final class TimeRules
 {

@@ -172,7 +172,9 @@ final class EvaluationDecisionsTest extends EvaluationTestCase
 
         $this->exec($this->touching(new RegistrationKey(12, '00A0')));
 
-        self::assertSame(['a', 'b', 'x', 'y'], $asked->getArrayCopy());
+        // D9: the extension rules judge before money, so before the core rules; a core rule never reads an
+        // extension's kind.
+        self::assertSame(['x', 'y', 'a', 'b'], $asked->getArrayCopy());
         $seen = static function (string $kind) use ($rules): array {
             $states = array_map(static fn ($decision): string => $decision->state, $rules[$kind]->inputs[0]->decisions);
             ksort($states);
@@ -181,8 +183,8 @@ final class EvaluationDecisionsTest extends EvaluationTestCase
         };
         self::assertSame(['a' => 'p'], $seen('a'));
         self::assertSame(['a' => 'q', 'b' => 'p'], $seen('b'));
-        self::assertSame(['a' => 'q', 'b' => 'q', 'x' => 'p'], $seen('x'));
-        self::assertSame(['a' => 'q', 'b' => 'q', 'y' => 'p'], $seen('y'));
+        self::assertSame(['a' => 'p', 'b' => 'p', 'x' => 'p'], $seen('x'));
+        self::assertSame(['a' => 'p', 'b' => 'p', 'y' => 'p'], $seen('y'));
     }
 
     /** @return iterable<string, array{string}> */

@@ -23,6 +23,9 @@ final class EvaluateRegistration implements AdminUseCase
             'properties' => [
                 'event_id' => ['type' => 'integer', 'minimum' => 1],
                 'code' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 16],
+                // A money settings apply's re-evaluation: a decision rule may judge again when its deadline
+                // changed (money.md, "Money settings apply").
+                'settings_applied' => ['type' => 'boolean'],
             ],
             'required' => ['event_id', 'code'],
             'additionalProperties' => false,
@@ -46,6 +49,9 @@ final class EvaluateRegistration implements AdminUseCase
 
     public function execute(array $input, Context $context): null
     {
+        if (($input['settings_applied'] ?? false) === true) {
+            $context->markSettingsApplied();
+        }
         $context->markTouched(new RegistrationKey((int) $input['event_id'], (string) $input['code']));
 
         return null;

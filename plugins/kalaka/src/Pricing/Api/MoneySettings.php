@@ -245,7 +245,9 @@ final class MoneySettings
     public function retry(RegistrationKey $key, Actor $actor): ApplyItem
     {
         try {
-            (new Evaluations($this->runner))->evaluate($key, $actor);
+            // The apply's own re-evaluation: a decision whose deadline moved may judge again (money.md,
+            // "Money settings apply").
+            (new Evaluations($this->runner))->evaluate($key, $actor, settingsApplied: true);
         } catch (\Throwable $failure) {
             return new ApplyItem($key, $failure);
         }

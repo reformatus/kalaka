@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Kalaka\Tests\Integration\Foundation\Periodic;
 
-use Kalaka\Foundation\Periodic\TimeRule;
-use Kalaka\Foundation\Periodic\TimeRuleInput;
+use Kalaka\Foundation\Api\Periodic\TimeRule;
+use Kalaka\Foundation\Api\Periodic\TimeRuleInput;
 use Kalaka\Registrations\Api\RegistrationKey;
 
 /** A time rule the test steers: it records the inputs it is asked about and answers with its closure. */

@@ -7,10 +7,15 @@ namespace Kalaka\Foundation\Api\Module;
 use Kalaka\Forms\Api\BlockHost;
 use Kalaka\Forms\Api\FieldType;
 use Kalaka\Forms\Api\SlotRequirement;
+use Kalaka\Extras\Api\ExtraChargeCaller;
+use Kalaka\Extras\Api\ExtraChargeComponent;
 use Kalaka\Forms\Api\ThemeAdapter;
+use Kalaka\Foundation\Api\Decision\DecisionRule;
 use Kalaka\Foundation\Api\Periodic\PeriodicStep;
+use Kalaka\Foundation\Api\Periodic\TimeRule;
 use Kalaka\Foundation\Api\Seed\Seeder;
 use Kalaka\Foundation\Api\SiteWarning\SiteWarning;
+use Kalaka\Foundation\Decision\DecisionRules;
 use Kalaka\Ledger\Api\Payer;
 use Kalaka\Ledger\Api\PayerKind;
 use Kalaka\Ledger\Api\PayerKindInput;
@@ -48,6 +53,15 @@ final class Contributions
 
     /** @var list<PeriodicStep> */
     private array $periodicSteps = [];
+
+    /** @var array<string, DecisionRule> by kind */
+    private array $decisionRules = [];
+
+    /** @var array<string, TimeRule> by name */
+    private array $timeRules = [];
+
+    /** @var array<string, ExtraChargeCaller> by component ID */
+    private array $extraChargeCallers = [];
 
     /** @var list<RequestSource> */
     private array $requestSources = [];
@@ -211,6 +225,96 @@ final class Contributions
     public function periodicSteps(): array
     {
         return $this->periodicSteps;
+    }
+
+    /**
+     * An extension's transition rule for one decision kind (foundation.md, "Facts, decisions and computed
+     * values"): core writes the records, runs the extension's rules before money and its own after money. A kind
+     * is contributed once; a malformed one fails the contributing module.
+     */
+    public function decisionRule(DecisionRule $rule): void
+    {
+        DecisionRules::assertDeclarable($rule);
+        $kind = $rule->kind();
+        if (isset($this->decisionRules[$kind])) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a decision kind, never output
+            throw new \InvalidArgumentException('Decision kind already contributed: ' . $kind . '.');
+        }
+        $this->decisionRules[$kind] = $rule;
+    }
+
+    /**
+     * In contribution order.
+     *
+     * @return list<DecisionRule>
+     */
+    public function decisionRules(): array
+    {
+        return array_values($this->decisionRules);
+    }
+
+    /**
+     * Work that falls due over time on one event (foundation.md, "Deferred work"): the rule names the
+     * registrations that became due in the run's window and writes nothing. Its name is `[a-z][a-z0-9_]*`,
+     * unique, and appears in the error log and in a kept window; a malformed or repeated name fails the
+     * contributing module.
+     */
+    public function timeRule(TimeRule $rule): void
+    {
+        $name = $rule->name();
+        if (preg_match('/\A[a-z][a-z0-9_]*\z/', $name) !== 1) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a rule name, never output
+            throw new \InvalidArgumentException('Invalid time rule name ' . $name . '.');
+        }
+        if (isset($this->timeRules[$name])) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a rule name, never output
+            throw new \InvalidArgumentException('Time rule already contributed: ' . $name . '.');
+        }
+        $this->timeRules[$name] = $rule;
+    }
+
+    /**
+     * In contribution order.
+     *
+     * @return list<TimeRule>
+     */
+    public function timeRules(): array
+    {
+        return array_values($this->timeRules);
+    }
+
+    /**
+     * A second caller of an extra charge (money.md, "Late fee"; `Extras\Api\ExtraChargeCaller`): Extras
+     * registers one fee component under the caller's ID, with the charge's amount, label, payer and `shareable`
+     * rule, so its lines are `<caller id>:<charge key>` and the blocked-money check follows it as any component.
+     * The caller's ID is the component's (`[a-z][a-z0-9_]*`, unique); a malformed or repeated one fails the
+     * contributing module.
+     */
+    public function extraChargeCaller(ExtraChargeCaller $caller): void
+    {
+        $id = $caller->id();
+        if (preg_match('/\A[a-z][a-z0-9_]{0,49}\z/', $id) !== 1) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a caller ID, never output
+            throw new \InvalidArgumentException('Invalid extra charge caller ID ' . $id . '.');
+        }
+        if (isset($this->extraChargeCallers[$id])) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a caller ID, never output
+            throw new \InvalidArgumentException('Extra charge caller already contributed: ' . $id . '.');
+        }
+        $this->extraChargeCallers[$id] = $caller;
+        // The component is registered in the same contribution: the composition and the blocked check see it
+        // from the first evaluation on (a component ID that repeats another's refuses the module).
+        $this->feeComponent(new ExtraChargeComponent($caller));
+    }
+
+    /**
+     * In contribution order.
+     *
+     * @return list<ExtraChargeCaller>
+     */
+    public function extraChargeCallers(): array
+    {
+        return array_values($this->extraChargeCallers);
     }
 
     /**

@@ -28,13 +28,16 @@ final class Evaluations
     }
 
     /**
+     * @param bool $settingsApplied whether a money settings apply triggered this evaluation, so a decision rule
+     *                              may judge again when the deadline it judged changed
      * @throws KalakaException when the registration cannot be evaluated; nothing of its evaluation is saved
      */
-    public function evaluate(RegistrationKey $key, Actor $actor): void
+    public function evaluate(RegistrationKey $key, Actor $actor, bool $settingsApplied = false): void
     {
         $input = ['event_id' => $key->eventId, 'code' => $key->code];
+        $run = $settingsApplied ? $input + ['settings_applied' => true] : $input;
         try {
-            $this->runner()->run(new EvaluateRegistration(), $input, $actor);
+            $this->runner()->run(new EvaluateRegistration(), $run, $actor);
         } catch (KalakaException $error) {
             if (!self::retryable($error)) {
                 $this->flag($input, $error);
