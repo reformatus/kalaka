@@ -28,6 +28,9 @@ parameters:
         - plugins/kalaka-deposits/src
         - plugins/kalaka-deposits/kalaka-deposits.php
         - plugins/kalaka-deposits/uninstall.php
+        - plugins/kalaka-late-fee/src
+        - plugins/kalaka-late-fee/kalaka-late-fee.php
+        - plugins/kalaka-late-fee/uninstall.php
     scanFiles:
         - vendor/php-stubs/woocommerce-stubs/woocommerce-stubs.php
     bootstrapFiles:
@@ -40,4 +43,5 @@ parameters:
         - plugins/kalaka-aid/vendor/autoload.php
         - plugins/kalaka-share/vendor/autoload.php
         - plugins/kalaka-deposits/vendor/autoload.php
+        - plugins/kalaka-late-fee/vendor/autoload.php
         - phpstan-bootstrap.php

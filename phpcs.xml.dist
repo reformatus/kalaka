@@ -18,6 +18,9 @@
     <file>plugins/kalaka-deposits/src</file>
     <file>plugins/kalaka-deposits/kalaka-deposits.php</file>
     <file>plugins/kalaka-deposits/uninstall.php</file>
+    <file>plugins/kalaka-late-fee/src</file>
+    <file>plugins/kalaka-late-fee/kalaka-late-fee.php</file>
+    <file>plugins/kalaka-late-fee/uninstall.php</file>
     <file>plugins/kalaka/tests</file>
     <file>plugins/kalaka-support/tests</file>
     <file>plugins/kalaka-divi/tests</file>
@@ -36,6 +39,7 @@
     <file>plugins/kalaka-share/uninstall.php</file>
     <file>plugins/kalaka-share/tests</file>
     <file>plugins/kalaka-deposits/tests</file>
+    <file>plugins/kalaka-late-fee/tests</file>
     <file>bin</file>
     <arg name="extensions" value="php"/>
     <exclude-pattern>*/vendor/*</exclude-pattern>

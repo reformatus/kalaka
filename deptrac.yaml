@@ -9,6 +9,7 @@ deptrac:
     - plugins/kalaka-aid/src
     - plugins/kalaka-share/src
     - plugins/kalaka-deposits/src
+    - plugins/kalaka-late-fee/src
   layers:
     - name: Foundation
       collectors:
@@ -239,6 +240,10 @@ deptrac:
       collectors:
         - type: classLike
           value: '^Kalaka\\Deposits\\'
+    - name: LateFee
+      collectors:
+        - type: classLike
+          value: '^Kalaka\\LateFee\\'
     - name: Bundled brick/math
       collectors:
         - type: classLike
@@ -601,10 +606,23 @@ deptrac:
       - Pricing Api
       - Ledger Api
       - Registrations Api
+    LateFee:
+      - WordPress
+      - Foundation Api
+      - Foundation Api Money
+      - Events Api
+      - Extras Api
+      - Forms Api
+      - Forms Engine Api
+      - Pricing Api
+      - Ledger Api
+      - Registrations Api
+      - Registration data
     Foundation Api:
       - WordPress
       - Foundation
       - Foundation Api Money
+      - Extras Api
       - Events Api
       - Forms Api
       - Forms Engine Api

@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Kalaka\LateFee;
+
+use Kalaka\Extras\Api\ExtraChargeSettings;
+use Kalaka\Foundation\Api\Decision\Decisions;
+use Kalaka\Pricing\Api\ProposedComponentSettings;
+use Kalaka\Registrations\Api\RegistrationFacts;
+
+/**
+ * The late fee as a second caller of the event's pointed extra charge (D7, D10): it returns the charge's key
+ * exactly while the registration reads `late`, so Extras composes the charge under the id `late_fee`
+ * (`late_fee:<charge key>`). It points at nothing while the setting is off; a preview caller instead judges
+ * afresh, so a money settings preview shows the fees that would appear or go. It writes nothing.
+ */
+final class LateFeeCaller implements ExtraChargeSettings
+{
+    /** The fee component's ID and the `late_fee:<charge key>` line's source prefix. */
+    public const ID = 'late_fee';
+
+    public function __construct(
+        private readonly ?LateFeeSetting $proposed = null,
+        private readonly LateFeeSettingsRepository $settings = new LateFeeSettingsRepository(),
+        private readonly bool $preview = false,
+        private readonly LateFeeJudgement $judgement = new LateFeeJudgement(),
+        private readonly Decisions $decisions = new Decisions(),
+    ) {
+    }
+
+    public function id(): string
+    {
+        return self::ID;
+    }
+
+    public function calledKeys(RegistrationFacts $facts): array
+    {
+        $setting = $this->settingOf($facts->registration->eventId);
+        if ($setting === null || $setting->chargeKey === null) {
+            return [];
+        }
+        if ($this->preview) {
+            return $this->judgement->wouldCharge($facts, $setting) ? [$setting->chargeKey] : [];
+        }
+        $current = $this->decisions->currentOf($facts->registration)[LateFeeRule::KIND] ?? null;
+
+        return $current !== null && $current->state === LateFeeRule::LATE ? [$setting->chargeKey] : [];
+    }
+
+    public function pointedKeys(int $eventId): array
+    {
+        $setting = $this->settingOf($eventId);
+
+        return $setting === null || $setting->chargeKey === null ? [] : [$setting->chargeKey];
+    }
+
+    public function settingsToArray(int $eventId): array
+    {
+        $setting = $this->settingOf($eventId);
+
+        return [
+            'charge' => $setting?->chargeKey,
+            'tiers' => $setting?->tiers,
+        ];
+    }
+
+    public function settingsFromArray(int $eventId, array $settings): ProposedComponentSettings
+    {
+        return (new Api\LateFee())->propose($eventId, $settings);
+    }
+
+    private function settingOf(int $eventId): ?LateFeeSetting
+    {
+        return $this->proposed ?? $this->settings->find($eventId)?->setting();
+    }
+}
