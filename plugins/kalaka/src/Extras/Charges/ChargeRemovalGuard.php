@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Kalaka\Extras\Charges;
 
+use Kalaka\Foundation\Api\Module\Contributions;
 use Kalaka\Registrations\Api\ItemChosen;
 use Kalaka\Registrations\Api\Registrations;
 
@@ -22,13 +23,25 @@ final class ChargeRemovalGuard
     }
 
     /**
+     * A charge a caller points at is not removed either (money.md, "Late fee": the late fee adds an ordinary
+     * charge, so taking the charge out behind it would leave the fee without a line).
+     *
      * @param list<string> $stored the keys of the event's charges now
      * @param list<string> $proposed the keys the save keeps
-     * @throws ItemChosen when a removed charge is chosen on an open registration
+     * @throws ItemChosen when a removed charge is chosen on an open registration, or a caller points at it
      */
     public function check(int $eventId, array $stored, array $proposed): void
     {
+        $pointed = [];
+        foreach (Contributions::current()->extraChargeCallers() as $caller) {
+            foreach ($caller->pointedKeys($eventId) as $key) {
+                $pointed[$key] = true;
+            }
+        }
         foreach (array_diff($stored, $proposed) as $key) {
+            if (isset($pointed[$key])) {
+                throw new ItemChosen();
+            }
             $this->registrations->refuseRemovingChosen($eventId, $key, null);
         }
     }

@@ -211,6 +211,15 @@ final class ExtrasComponent implements ConfigurableFeeComponent, NamedFeeCompone
     }
 
     /**
+     * Whether the form calls the charge with that key: its field holds a positive answer (the rule `quantity()`
+     * uses). A caller steps aside for a form that calls the same charge (money.md, "Late fee": counted once).
+     */
+    public static function calledByForm(RegistrationFacts $facts, string $key): bool
+    {
+        return self::quantity($facts, $key) > 0;
+    }
+
+    /**
      * The answer's whole value, by the field's type: `1` for a ticked consent, a positive whole number for a
      * number field whose stored decimals are 0 (N13), and nothing for every other type, a number field that
      * allows decimals, or a key no field declares.
