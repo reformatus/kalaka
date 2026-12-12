@@ -396,8 +396,8 @@ sort on the first two ([Views and grants](#views-and-grants)).
     [UNAPPROVED R393]
 - **Decisions** are written by the system alone. **A changed fact never
   recomputes a decision;** only a transition its rule names changes it. Core
-  defines confirmation ([Money](money.md#confirmation)); the late fee is the
-  foreseen extension decision.
+  defines confirmation ([Money](money.md#confirmation)); the late fee is a
+  contributed extension decision ([Money](money.md#late-fee)).
   - **Each decision is an append-only transition record** (kind, state,
     effective and recorded time, cause, actor); the latest is current. A rule
     may return several in one pass.
@@ -411,10 +411,13 @@ sort on the first two ([Views and grants](#views-and-grants)).
   (yes or no while `registered`, N/A otherwise; N/A is not "no", owner ruling
   2026-11-27). The one exception: a congregation answer keeps its path
   snapshot.
-- **Reading order:** confirmation is checked once after money in every pass.
-  It reads composed targets and payment facts, never charge lines. A decision
-  reads facts and earlier decisions; an extension's reads facts and core
-  decisions, never another extension's.
+- **Reading order:** an extension's judgement runs before money, because it
+  decides on composed amounts (with its own charge left out) and payment
+  facts, never charge lines; money materializes what it decided. Confirmation
+  is core's and is checked once after money in every pass. It reads composed
+  targets and payment facts, never charge lines. A decision reads facts and
+  earlier decisions; an extension's reads facts and core decisions, never
+  another extension's.
 - **No decision, condition or view depends on deliveries** ([Mail](mail.md)).
 
 **What follows:** to change what a registration is (confirmed, waitlisted),

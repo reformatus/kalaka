@@ -113,8 +113,10 @@ retention and the materializer
   the proposed settings' own component. The kept amount is held to the payer's own payments: it never owes more
   than was paid and refunds nothing. A restore makes the line read zero and the materializer reverses it; a
   change of the rule re-evaluates the registrations that left too.
-- The money phase runs first in the evaluation, before the decision rules,
-  with the registration's row lock held.
+- The money phase follows the extensions' judgements and runs before core's
+  decision rules, with the registration's row lock held; a judgement reads
+  composed amounts with its own charge left out, never a line
+  (`FeeComposition::ofExcluding()`).
 - A money settings change goes preview → apply: the preview writes nothing;
   the apply saves the settings in one use case, then re-evaluates each
   `registered` and `waitlisted` registration in its own, through Foundation's

@@ -209,20 +209,52 @@ kept, not "paid in full now".
 ## Late fee
 
 An extension decision for REFISZ
-([Foundation](foundation.md#facts-decisions-and-computed-values)), not built
-yet; its place in the pass is settled with its slice ([Deferred](deferred.md)).
-It looks only at the participant's side.
+([Foundation](foundation.md#facts-decisions-and-computed-values)), in
+`plugins/kalaka-late-fee`: an event's money settings file carries
+`"late_fee": {"charge": "<extra charge key>", "tiers": ["<tier key>", …]}`.
+It is not a charge of its own: it points at an ordinary consent-type extra
+charge of the event and adds it when it applies, with that charge's amount,
+label, payer and `shareable` rule, as its own `late_fee:<charge key>` line. An
+event without the setting has no record, no column and no line. Nothing new is
+stored: the line's source is the caller's id, so the materializer's blocked
+check follows it unchanged; a form field that calls the same charge wins and
+the line stays `extras:<charge key>`.
 
-- **Assessed** when the payment deadline passes and no payment dated before it
-  (value date, or paid time online) brought the participant to the target, and
-  no manual flag was set before it. The materializer writes the charge.
+- **Judged** once each time the registration becomes `registered`, at its
+  payment due, and at the deadline; an admission or restore judges afresh at
+  the new due. A later-recorded payment valued before the deadline turns
+  `late` into `on_time`.
+- **On time** when enough money was valued before the deadline (value date, or
+  paid time online): confirmation's own check, on the fee as it stood with the
+  late charge left out, counting only payments valued before the deadline.
+  With a deposit, all payers' payments against the deposit; without one, every
+  payer its own amount, so another payer's unpaid share makes the registration
+  late. A confirmation effective before the deadline is on time too.
+- **Late** when the deadline passed and neither holds; the next periodic run
+  records it and the materializer writes its line.
+- **Exempt** when the registration is manually confirmed, or its price tier is
+  not one the setting lists (staff tiers are not listed); it reads `exempt`
+  from the start and the charge is owed exactly while it reads `late`. A
+  manual confirmation removes it also after the deadline; staff's unconfirm
+  brings it back.
 - **Withdrawn** when a payment recorded later has a value date before the
-  deadline (a transfer entered days later); the materializer reverses it. No
-  grace period.
-- **A manual flag set after the deadline** does not remove it; admins record a
-  „Kedvezmény” instead.
-- **Only on tiers that have it enabled** (at REFISZ the normal and discounted
-  tiers; higher tiers paid it in advance), and never on staff registrations.
+  deadline (a transfer entered days later), or when a manual confirmation
+  exempts it; the materializer reverses it. No grace period.
+- **A money settings apply** judges again every open registration whose
+  deadline is no longer the one judged (back to `open` if the new one is
+  ahead), and its preview lists each fee that appears or goes before anything
+  is written; the first apply that saves the setting judges deadlines that have
+  already passed. A changed answer or event setting alone judges nothing again.
+- **Leaving** closes the judgement back to `open` and the line goes with the
+  rest; a restore judges afresh. Waitlisted registrations and ones awaiting an
+  answer have no payment due, so they are not judged.
+- **Only on tiers the setting lists** (at REFISZ the normal and discounted
+  tiers; higher tiers paid it in advance); staff tiers are not listed, so staff
+  are exempt.
+- **The plugin turned off** leaves every line; while the event holds them its
+  money is blocked as [Materializer](#materializer) says. Removing the setting
+  shows its lines going in the preview and reverses them in the apply; the
+  judgements stay.
 
 ## Quota places
 
