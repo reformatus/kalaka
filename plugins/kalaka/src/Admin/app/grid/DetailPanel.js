@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { Button, TabPanel } from '@wordpress/components';
 import * as api from './api';
-import { unconfirmBlocked, warningOf } from './confirmation';
+import { cancelled, unconfirmBlocked, warningOf } from './confirmation';
 import FieldsBlock from './FieldsBlock';
 import ManualConfirmation from './ManualConfirmation';
 import MoneyStateRow from './MoneyStateRow';
@@ -182,8 +182,11 @@ export default function DetailPanel( { config, code, again, onClose, onSaved } )
 							/>
 						) }
 						{ /* D20: the other decision kinds, each in the look of the state rows; core's confirmation has
-						    its own row above. */ }
-						{ detail && <DecisionRows decisions={ registration.decisions } /> }
+						    its own row above. Hidden stale, as the confirmation and money rows are, and on a cancelled
+						    registration, as the confirmation row is. */ }
+						{ detail && ! stale && ! cancelled( registration.status ) && (
+							<DecisionRows decisions={ registration.decisions } />
+						) }
 						{ ! stale && hasMoney && detail.money.state && (
 							<MoneyStateRow state={ detail.money.state } />
 						) }

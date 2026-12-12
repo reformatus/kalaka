@@ -35,9 +35,11 @@ spl_autoload_register(static function (string $class): void {
 
 require_once $testsDir . '/includes/functions.php';
 
-// Both plugins sit side by side under wp-content/plugins/; core first, as WordPress's dependency order does.
+// All plugins sit side by side under wp-content/plugins/; core first, as WordPress's dependency order does.
+// The deposits plugin is loaded too: D11's deposit half is judged against its real threshold component.
 tests_add_filter('muplugins_loaded', static function (): void {
     require dirname(__DIR__, 3) . '/kalaka/kalaka.php';
+    require dirname(__DIR__, 3) . '/kalaka-deposits/kalaka-deposits.php';
     require dirname(__DIR__, 2) . '/kalaka-late-fee.php';
 });
 

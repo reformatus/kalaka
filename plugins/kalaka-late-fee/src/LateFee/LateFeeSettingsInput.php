@@ -15,6 +15,11 @@ use Kalaka\Foundation\Api\Error\InvalidInput;
  */
 final class LateFeeSettingsInput
 {
+    /** The most tiers one setting lists, as the sibling money-settings inputs cap their lists. */
+    public const MAX_TIERS = 50;
+
+    /** A tier key, as the price ladder's tier keys are. */
+    public const TIER_PATTERN = '/\A[a-z][a-z0-9_]{0,63}\z/';
     public function __construct(private readonly Extras $extras = new Extras())
     {
     }
@@ -46,7 +51,7 @@ final class LateFeeSettingsInput
                 }
             }
             // The late fee adds an ordinary consent-type extra charge (D1, D2): no other charge is a late fee.
-            // The charge must already be saved: one apply cannot add it and point at it.
+            // [UNAPPROVED N2003] The charge must already be saved: one apply cannot add it and point at it.
             if ($found === null || $found->type !== Charge::CONSENT) {
                 throw new InvalidInput();
             }
@@ -54,11 +59,11 @@ final class LateFeeSettingsInput
 
         $tiers = $settings['tiers'] ?? null;
         if ($tiers !== null) {
-            if (!is_array($tiers) || !array_is_list($tiers)) {
+            if (!is_array($tiers) || !array_is_list($tiers) || count($tiers) > self::MAX_TIERS) {
                 throw new InvalidInput();
             }
             foreach ($tiers as $tier) {
-                if (!is_string($tier) || $tier === '') {
+                if (!is_string($tier) || preg_match(self::TIER_PATTERN, $tier) !== 1) {
                     throw new InvalidInput();
                 }
             }

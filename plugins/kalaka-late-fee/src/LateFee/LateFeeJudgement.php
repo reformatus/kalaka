@@ -53,9 +53,14 @@ final class LateFeeJudgement
         \DateTimeImmutable $now,
         ?string $confirmationState = null,
         ?\DateTimeImmutable $confirmedAt = null,
+        ?string $confirmationCauseType = null,
     ): bool {
+        // A confirmation the manual flag caused is the exemption (D4, D14), never the on-time arm: at the
+        // unconfirm the flag is already revoked while this pass still reads the stale `confirmed` record, and
+        // counting it would keep the registration on time after staff took the confirmation back.
         if (
             $confirmationState === ConfirmationRule::CONFIRMED
+            && $confirmationCauseType !== 'manual_confirmation'
             && $confirmedAt !== null
             && $confirmedAt <= $deadline
         ) {
@@ -82,11 +87,12 @@ final class LateFeeJudgement
         \DateTimeImmutable $now,
         ?string $confirmationState = null,
         ?\DateTimeImmutable $confirmedAt = null,
+        ?string $confirmationCauseType = null,
     ): string {
         if ($this->isExempt($facts, $setting)) {
             return LateFeeRule::EXEMPT;
         }
-        if ($this->isOnTime($facts, $setting, $due, $now, $confirmationState, $confirmedAt)) {
+        if ($this->isOnTime($facts, $setting, $due, $now, $confirmationState, $confirmedAt, $confirmationCauseType)) {
             return LateFeeRule::ON_TIME;
         }
 

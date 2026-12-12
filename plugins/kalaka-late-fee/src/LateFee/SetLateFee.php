@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Kalaka\LateFee;
 
+use Kalaka\Events\Api\EventCapacity;
 use Kalaka\Events\Api\Events;
 use Kalaka\Foundation\Api\Error\NotFound;
 use Kalaka\Foundation\Api\UseCase\AdminUseCase;
@@ -21,6 +22,7 @@ final class SetLateFee implements AdminUseCase
         private readonly LateFeeSettingsRepository $settings = new LateFeeSettingsRepository(),
         private readonly Events $events = new Events(),
         private readonly LateFeeSettingsInput $input = new LateFeeSettingsInput(),
+        private readonly EventCapacity $capacity = new EventCapacity(),
     ) {
     }
 
@@ -38,7 +40,8 @@ final class SetLateFee implements AdminUseCase
                 'charge' => ['type' => ['string', 'null'], 'pattern' => '^[a-z][a-z0-9_]{0,39}$'],
                 'tiers' => [
                     'type' => ['array', 'null'],
-                    'items' => ['type' => 'string', 'minLength' => 1],
+                    'maxItems' => LateFeeSettingsInput::MAX_TIERS,
+                    'items' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 64],
                 ],
             ],
             'required' => ['event_id', 'charge'],
@@ -64,6 +67,9 @@ final class SetLateFee implements AdminUseCase
     public function execute(array $input, Context $context): null
     {
         $eventId = (int) $input['event_id'];
+        // The event row first, as SetExtraCharges takes it: a removal of the pointed charge serializes behind
+        // this lock, so the validated charge cannot dangle behind a concurrent extras save.
+        $this->capacity->lockForRegistration($context, $eventId);
         $this->events->find($eventId) ?? throw new NotFound();
         $setting = $this->input->setting($eventId, [
             'charge' => $input['charge'] ?? null,

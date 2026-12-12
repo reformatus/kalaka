@@ -160,53 +160,59 @@ final class LateFeeRule implements DecisionRule
         $confirmation = $input->decisions[ConfirmationRule::KIND] ?? null;
         $confirmedState = $confirmation?->state;
         $confirmedAt = $confirmation?->effectiveAt;
-        $judged = fn (): string => $this->judgement->judge(
+        $confirmedCause = $confirmation?->cause->type;
+        $judged = fn (\DateTimeImmutable $deadline): string => $this->judgement->judge(
             $facts,
             $setting,
-            $due,
+            $deadline,
             $input->now,
             $confirmedState,
-            $confirmedAt
+            $confirmedAt,
+            $confirmedCause
         );
 
         if ($current === null || $this->restoredSince($current->effectiveAt, $facts)) {
-            return [$this->atDeadline($judged(), $key, $due)];
+            return [$this->atDeadline($judged($due), $key, $due)];
         }
 
-        $deadlineChanged = $current->effectiveAt != $due;
+        $recorded = $current->effectiveAt;
+        $deadlineChanged = !self::sameInstant($recorded, $due);
         $rejudge = $input->settingsApplied && $deadlineChanged;
 
         return match ($current->state) {
-            // `open` is "not yet due". Only an apply may move its deadline; otherwise it is judged when the
-            // later of the deadline it recorded and the current one passes, so a shortened event setting alone
-            // charges nothing while a later due from a changed answer is still judged at that later due.
-            self::OPEN => $this->judgeOpen($current->effectiveAt, $due, $input, $judged, $key),
+            // `open` is "not yet due". Exemption reads at once (D4); only an apply may move its deadline;
+            // otherwise it is judged when the later of the recorded and current deadlines passes, at that
+            // later deadline, so a shortened event setting alone charges nothing at the shortened due while
+            // a later due from a changed answer is judged at that later due.
+            self::OPEN => $this->judgeOpen($facts, $setting, $recorded, $due, $input, $judged, $key),
             self::LATE => $this->judgeLate(
                 $facts,
                 $setting,
-                $current->effectiveAt,
+                $recorded,
                 $due,
                 $input,
                 $judged,
                 $key,
                 $confirmedState,
-                $confirmedAt
+                $confirmedAt,
+                $confirmedCause
             ),
             self::ON_TIME => $this->judgement->isExempt($facts, $setting)
-                ? [$this->atDeadline(self::EXEMPT, $key, $due)]
-                : ($rejudge ? [$this->atDeadline($judged(), $key, $due)] : []),
+                ? [$this->atDeadline(self::EXEMPT, $key, $recorded)]
+                : ($rejudge ? [$this->atDeadline($judged($due), $key, $due)] : []),
             self::EXEMPT => $this->judgement->isExempt($facts, $setting)
                 ? []
-                : [$this->atDeadline($judged(), $key, $due)],
+                : [$this->atDeadline($judged($due), $key, $due)],
             default => [],
         };
     }
 
     /**
      * A `late` registration: exemption reverses it, a payment valued before the deadline it judged makes it on
-     * time, and a money settings apply whose deadline differs judges again.
+     * time, and a money settings apply whose deadline differs judges again. An exemption or on-time found
+     * against the judged deadline is stamped at that deadline, never at a moved current one.
      *
-     * @param callable(): string $judged
+     * @param callable(\DateTimeImmutable): string $judged
      * @return list<Transition>
      */
     private function judgeLate(
@@ -219,9 +225,10 @@ final class LateFeeRule implements DecisionRule
         RegistrationKey $key,
         ?string $confirmedState,
         ?\DateTimeImmutable $confirmedAt,
+        ?string $confirmedCause,
     ): array {
         if ($this->judgement->isExempt($facts, $setting)) {
-            return [$this->atDeadline(self::EXEMPT, $key, $due)];
+            return [$this->atDeadline(self::EXEMPT, $key, $judgedDeadline)];
         }
         if (
             $this->judgement->isOnTime(
@@ -230,38 +237,55 @@ final class LateFeeRule implements DecisionRule
                 $judgedDeadline,
                 $input->now,
                 $confirmedState,
-                $confirmedAt
+                $confirmedAt,
+                $confirmedCause
             )
         ) {
-            return [$this->atDeadline(self::ON_TIME, $key, $due)];
+            return [$this->atDeadline(self::ON_TIME, $key, $judgedDeadline)];
         }
-        if ($input->settingsApplied && $judgedDeadline != $due) {
-            return [$this->atDeadline($judged(), $key, $due)];
+        if ($input->settingsApplied && !self::sameInstant($judgedDeadline, $due)) {
+            return [$this->atDeadline($judged($due), $key, $due)];
         }
 
         return [];
     }
 
     /**
-     * The `open` arm: an apply whose deadline differs records the judgement at the new due; otherwise a
-     * registration is judged only once the later of its recorded and current deadlines has passed.
+     * The `open` arm: exemption reads at once (D4); an apply whose deadline differs records the judgement at
+     * the new due (the same state at a new effective time, which the evaluation now writes); otherwise a
+     * registration is judged only once the later of its recorded and current deadlines has passed, at that
+     * later deadline.
      *
-     * @param callable(): string $judged
+     * @param callable(\DateTimeImmutable): string $judged
      * @return list<Transition>
      */
     private function judgeOpen(
+        RegistrationFacts $facts,
+        LateFeeSetting $setting,
         \DateTimeImmutable $recorded,
         \DateTimeImmutable $due,
         DecisionInput $input,
         callable $judged,
         RegistrationKey $key,
     ): array {
-        if ($input->settingsApplied && $recorded != $due) {
-            return [$this->atDeadline($judged(), $key, $due)];
+        if ($this->judgement->isExempt($facts, $setting)) {
+            return [$this->atDeadline(self::EXEMPT, $key, $recorded)];
         }
-        $latest = $due > $recorded ? $due : $recorded;
+        if ($input->settingsApplied && !self::sameInstant($recorded, $due)) {
+            return [$this->atDeadline($judged($due), $key, $due)];
+        }
+        $latest = self::sameInstant($recorded, $due) ? $due : ($due > $recorded ? $due : $recorded);
 
-        return $input->now >= $latest ? [$this->atDeadline($judged(), $key, $due)] : [];
+        return $input->now >= $latest ? [$this->atDeadline($judged($latest), $key, $latest)] : [];
+    }
+
+    /** Whether two instants are the same at the stored precision (`datetime(6)`), as in the evaluation. */
+    private static function sameInstant(\DateTimeImmutable $a, \DateTimeImmutable $b): bool
+    {
+        $format = 'Y-m-d H:i:s.u';
+        $utc = new \DateTimeZone('UTC');
+
+        return $a->setTimezone($utc)->format($format) === $b->setTimezone($utc)->format($format);
     }
 
     private function atDeadline(string $state, RegistrationKey $key, \DateTimeImmutable $due): Transition

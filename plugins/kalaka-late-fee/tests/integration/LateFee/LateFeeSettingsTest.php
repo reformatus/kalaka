@@ -158,6 +158,104 @@ final class LateFeeSettingsTest extends LateFeeTestCase
     }
 
 
+
+    public function testAShortenedStillFutureDeadlineMovesOnApplyAndIsJudgedThere(): void
+    {
+        $this->setPrice('20000');
+        $this->charge('keses');
+        $this->setLateFee('keses');
+        $this->dueDays(30);
+        $key = $this->register('00A0');
+        $this->evaluate($key);
+        self::assertSame(['open 2026-12-30 23:00:00'], $this->lateRecords($key));
+
+        $this->dueDays(20);
+        $this->moveTo('2026-12-12 09:00:00');
+        $this->evaluate($key);
+        self::assertSame(['open 2026-12-30 23:00:00'], $this->lateRecords($key), 'No record moves without an apply.');
+
+        $this->preview('keses');
+        $this->applyLateFee('keses');
+        self::assertSame(
+            ['open 2026-12-30 23:00:00', 'open 2026-12-20 23:00:00'],
+            $this->lateRecords($key),
+            'The apply moves the open record to the new due.'
+        );
+
+        $this->moveTo('2026-12-21 09:00:00');
+        $this->evaluate($key);
+        self::assertSame('late', $this->lateState($key));
+        self::assertSame(
+            ['late_fee:keses participant 5000 charge:late_fee:keses:participant:1'],
+            $this->lateLines($key)
+        );
+    }
+
+    public function testAnExtendedDeadlineMovesOnApplyAndIsJudgedOnlyThere(): void
+    {
+        $this->setPrice('20000');
+        $this->charge('keses');
+        $this->setLateFee('keses');
+        $this->dueDays(3);
+        $key = $this->register('00A0');
+        $this->evaluate($key);
+
+        $this->dueDays(30);
+        $this->moveTo('2026-12-02 09:00:00');
+        $this->applyLateFee('keses');
+        self::assertSame(
+            ['open 2026-12-03 23:00:00', 'open 2026-12-30 23:00:00'],
+            $this->lateRecords($key)
+        );
+
+        $this->moveTo('2026-12-05 09:00:00');
+        $this->evaluate($key);
+        self::assertSame('open', $this->lateState($key));
+
+        $this->moveTo('2026-12-31 09:00:00');
+        $this->evaluate($key);
+        self::assertSame('late', $this->lateState($key));
+    }
+
+    public function testAnApplyWithAnUnchangedDeadlineWritesNoRecord(): void
+    {
+        $this->setPrice('20000');
+        $this->charge('keses');
+        $this->setLateFee('keses');
+        $this->dueDays(7);
+        $key = $this->register('00A0');
+        $this->evaluate($key);
+        $records = $this->lateRecords($key);
+
+        $this->applyLateFee('keses');
+        self::assertSame($records, $this->lateRecords($key), 'Nothing moved, nothing written.');
+
+        $this->evaluate($key);
+        $this->evaluate($key);
+        self::assertSame($records, $this->lateRecords($key), 'Two ordinary evaluations write nothing the second time.');
+    }
+
+    public function testAShortenedDeadlineWithoutApplyJudgesAtTheRecordedDeadlineWithItsCutoff(): void
+    {
+        $this->setPrice('20000');
+        $this->charge('keses');
+        $this->setLateFee('keses');
+        $this->dueDays(30);
+        $key = $this->register('00A0');
+        $this->evaluate($key);
+        $this->dueDays(3);
+        $this->payOn($key, '20000', '2026-12-11');
+        $this->moveTo('2026-12-31 09:00:00');
+        $this->evaluate($key);
+
+        self::assertSame(
+            ['open 2026-12-30 23:00:00', 'on_time 2026-12-30 23:00:00'],
+            $this->lateRecords($key),
+            'Judged at the recorded deadline, valued before it: on time.'
+        );
+        self::assertSame([], $this->lateLines($key));
+    }
+
     public function testAShortenedDeadlineAloneChargesNothingUntilAnApply(): void
     {
         $this->setPrice('20000');

@@ -5,15 +5,8 @@ declare(strict_types=1);
 namespace Kalaka\Tests\Integration\LateFee;
 
 use Kalaka\Foundation\Api\Decision\Decisions;
-use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Ledger\Api\Payer;
 use Kalaka\Pricing\Api\ConfirmationRule;
-use Kalaka\Pricing\Api\ConfirmationThreshold;
-use Kalaka\Pricing\Api\ConfirmationThresholdInput;
-use Kalaka\Pricing\Api\FeeComponent;
-use Kalaka\Pricing\Api\FeeComponentInput;
-use Kalaka\Pricing\Api\FeeStage;
-use Kalaka\Pricing\Api\FeeTargets;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\RegistrationStatus;
 
@@ -42,83 +35,59 @@ final class LateFeeJudgementTest extends LateFeeTestCase
     }
 
 
-    /** A registration-wide threshold component, as the deposit extension contributes one. */
-    private function threshold(string $amount): FeeComponent
+    /**
+     * D11 with a real deposit (kalaka-deposits is active in this suite): deposit 10 000, late fee 5 000 on the
+     * `normal` and `discounted` tiers, payment due 7 days. The threshold branch is the judgement's own: without
+     * the deadline cutoff, the discounted case below would read on time.
+     */
+    public function testWithADepositTheThresholdDecidesOnTimeLateAndExempt(): void
     {
-        return new class ($amount) implements FeeComponent, ConfirmationThreshold {
-            public function __construct(private readonly string $amount)
-            {
-            }
-
-            public function id(): string
-            {
-                return 'test_threshold';
-            }
-
-            public function stage(): FeeStage
-            {
-                return FeeStage::Extras;
-            }
-
-            public function targets(FeeComponentInput $input): FeeTargets
-            {
-                return FeeTargets::none();
-            }
-
-            public function threshold(ConfirmationThresholdInput $input): ?Money
-            {
-                return Money::of($this->amount, $input->owed->currency());
-            }
-        };
-    }
-
-    private function thresholdSetup(): RegistrationKey
-    {
-        $this->useComponents($this->threshold('5000'));
+        $this->declareField('price_tier', 'kalaka/choice-field', null, 8);
         $this->setPrice('20000');
         $this->charge('keses');
-        $this->setLateFee('keses');
+        $this->runner->run(
+            new \Kalaka\Deposits\SetDeposit(),
+            ['event_id' => $this->event, 'amount' => '10000'],
+            new \Kalaka\Foundation\Api\Actor\CliActor(null)
+        );
+        $this->setLateFee('keses', ['normal', 'discounted']);
         $this->dueDays(7);
 
-        return $this->register('00A0');
-    }
+        $normal = $this->register('00A0');
+        $this->writeValue($normal, 'price_tier', 'normal');
+        $this->payOn($normal, '6000', '2026-12-01');
+        $this->payOn($normal, '4000', '2026-12-02', 'congregation');
 
-    public function testWithADepositAllPayersPaymentsBeforeTheDeadlineReachItAndAreOnTime(): void
-    {
-        $key = $this->thresholdSetup();
-        $this->payOn($key, '3000', '2026-12-01');
-        $this->payOn($key, '2000', '2026-12-02', 'congregation');
-        $this->moveTo('2026-12-08 09:00:00');
-        $this->evaluate($key);
+        $discounted = $this->register('00B0');
+        $this->writeValue($discounted, 'price_tier', 'discounted');
+        $this->payOn($discounted, '5000', '2026-12-01');
+        $this->payOn($discounted, '5000', '2026-12-09');
 
-        self::assertSame('on_time', $this->lateState($key));
-        self::assertSame([], $this->lateLines($key));
-    }
+        $staff = $this->register('00A2');
+        $this->writeValue($staff, 'price_tier', 'staff');
 
-    public function testShortOfTheDepositBeforeTheDeadlineIsLate(): void
-    {
-        $key = $this->thresholdSetup();
-        $this->payOn($key, '3000', '2026-12-01');
-        $this->payOn($key, '1000', '2026-12-02', 'congregation');
-        $this->moveTo('2026-12-08 09:00:00');
-        $this->evaluate($key);
+        $this->moveTo('2026-12-10 09:00:00');
+        $this->evaluate($normal);
+        $this->evaluate($discounted);
+        $this->evaluate($staff);
 
-        self::assertSame('late', $this->lateState($key));
+        self::assertSame(
+            'on_time',
+            $this->lateState($normal),
+            'All payers together reach the deposit before the due.'
+        );
+        self::assertSame([], $this->lateLines($normal));
+        self::assertSame(
+            'late',
+            $this->lateState($discounted),
+            'The deposit is reached only with a payment valued after the due.'
+        );
         self::assertSame(
             ['late_fee:keses participant 5000 charge:late_fee:keses:participant:1'],
-            $this->lateLines($key)
+            $this->lateLines($discounted)
         );
-    }
-
-    public function testAPaymentReachingTheDepositOnlyAfterTheDeadlineIsLate(): void
-    {
-        $key = $this->thresholdSetup();
-        $this->payOn($key, '5000', '2026-12-09');
-        $this->moveTo('2026-12-10 09:00:00');
-        $this->evaluate($key);
-
-        self::assertSame('late', $this->lateState($key));
-        self::assertSame('20000', $this->balance($key));
+        self::assertSame('exempt', $this->lateState($staff), 'A tier the setting does not list is exempt.');
+        self::assertSame([], $this->lateLines($staff));
     }
 
     public function testTheDeadlinePassingRecordsLateAndWritesOneLine(): void
@@ -187,13 +156,6 @@ final class LateFeeJudgementTest extends LateFeeTestCase
         self::assertSame('exempt', $this->lateState($key));
         self::assertSame('15000', $this->balance($key), 'The paid late fee stays as an overpayment.');
         self::assertSame('confirmed', $this->confirmationState($key));
-    }
-
-    public function testUpgradingThePluginWritesNoLedgerLine(): void
-    {
-        $before = $this->lineCount();
-        (new \Kalaka\Foundation\SchemaUpgrader())->upgrade(new \Kalaka\LateFee\Module());
-        self::assertSame($before, $this->lineCount(), 'Activation writes no ledger line.');
     }
 
     public function testAConfirmationEffectiveBeforeTheDeadlineIsOnTime(): void
@@ -282,6 +244,62 @@ final class LateFeeJudgementTest extends LateFeeTestCase
         $this->unconfirm($key);
         self::assertSame('late', $this->lateState($key));
         self::assertSame('25000', $this->balance($key));
+    }
+
+
+    public function testAnExemptionBegunBeforeTheDueReadsExemptAtOnce(): void
+    {
+        $key = $this->lateSetup();
+        $this->evaluate($key);
+        self::assertSame('open', $this->lateState($key));
+
+        $this->setFlag($key);
+        self::assertSame('exempt', $this->lateState($key), 'Exempt from the start, not only at the due.');
+    }
+
+    public function testUnconfirmingAManualConfirmationBeforeTheDueReturnsLateInTheSameAct(): void
+    {
+        $key = $this->lateSetup();
+        $this->evaluate($key);
+        $this->setFlag($key);
+        self::assertSame('exempt', $this->lateState($key));
+
+        $this->moveTo('2026-12-10 09:00:00');
+        $this->evaluate($key);
+        self::assertSame('exempt', $this->lateState($key));
+
+        $this->unconfirm($key);
+        self::assertSame('late', $this->lateState($key), 'The stale manual confirmation does not count as on time.');
+        self::assertSame(
+            ['late_fee:keses participant 5000 charge:late_fee:keses:participant:1'],
+            $this->lateLines($key),
+            'The charge line appears in the unconfirm act.'
+        );
+    }
+
+    public function testThePreviewDoesNotCountARevokedManualConfirmationAsOnTime(): void
+    {
+        global $wpdb;
+        $key = $this->lateSetup();
+        $this->evaluate($key);
+        $this->setFlag($key);
+        $this->moveTo('2026-12-10 09:00:00');
+        // The flag is revoked (as the unconfirm act leaves it) but the confirmed record caused by it stands.
+        $wpdb->update($wpdb->prefix . 'kalaka_manual_confirmations', [
+            'revoked_at' => '2026-12-10 08:00:00.000000',
+        ], ['event_id' => $this->event, 'code' => '00A0']);
+        \Kalaka\Foundation\ObjectCache::clear();
+
+        $rows = $this->settings->preview(
+            $this->event,
+            new \Kalaka\Pricing\Api\ProposedMoneySettings(components: [
+                $this->lateFee->propose($this->event, ['charge' => 'keses']),
+            ]),
+            new \Kalaka\Foundation\Api\Actor\CliActor(null)
+        );
+        $row = $rows[0];
+        self::assertSame('20000', \Kalaka\Pricing\Api\PlainAmount::of($row->before['participant'] ?? $this->huf('0')));
+        self::assertSame('25000', \Kalaka\Pricing\Api\PlainAmount::of($row->after['participant'] ?? $this->huf('0')));
     }
 
     public function testAManualConfirmationBeforeTheDeadlineNeverCharges(): void

@@ -165,7 +165,7 @@ Foundation is the runner, audit, clock, Money, evaluation and module registry
   `DecisionTables::stateOf()` in SQL, the one read every view column, filter,
   sort and aggregate uses. The evaluation's rules read the records.
 - A decision rule returns its transitions (none, one, or more in order) and
-  never writes; core writes each one that changes the state. The evaluation
+  never writes; core writes each one that changes the state or the effective time it judged (N2004). The evaluation
   runs the extensions' judgements before money, then money, then core's rules
   (each as declared), then the mail step, which queues the confirmed mail for
   every `confirmed` record the pass wrote

@@ -310,13 +310,13 @@ final class Contributions
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a caller ID, never output
             throw new \InvalidArgumentException('Extra charge caller already contributed: ' . $id . '.');
         }
-        $this->extraChargeCallers[$id] = $caller;
-        // The component is registered in the same contribution: the composition and the blocked check see it
-        // from the first evaluation on (a component ID that repeats another's refuses the module).
+        // The component is registered first, in the same contribution: a colliding component ID refuses the
+        // module before the caller is listed, so no caller is left without its component.
         $component = new ExtraChargeComponent($caller);
         $this->feeComponent($caller instanceof ExtraChargeSettings
             ? new SettingsExtraChargeComponent($component, $caller)
             : $component);
+        $this->extraChargeCallers[$id] = $caller;
     }
 
     /**

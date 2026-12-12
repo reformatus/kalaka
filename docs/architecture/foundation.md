@@ -356,7 +356,10 @@ with its facts.
   materializer, [Money](money.md#materializer)); **core decisions**
   (confirmation, [Money](money.md#confirmation)); **mail** ([Mail](mail.md)),
   reading facts plus the decisions just recorded.
-- **Writes happen only on change.**
+- **Writes happen only on change.** A transition is written when its state, or
+  the effective time of the judgement behind it (for a late fee, the deadline it
+  judged), differs from the running record; a same-state record at the same
+  effective time writes nothing.
 - **Failure** rolls back the whole use case or, in the periodic run, just that
   registration, which gets the "evaluation failed" flag (kept from its first
   occurrence while the same failure repeats). A retryable failure sets no
@@ -414,13 +417,14 @@ sort on the first two ([Views and grants](#views-and-grants)).
   (yes or no while `registered`, N/A otherwise; N/A is not "no", owner ruling
   2026-11-27). The one exception: a congregation answer keeps its path
   snapshot.
-- **Reading order:** an extension's judgement runs before money, because it
-  decides on composed amounts (with its own charge left out) and payment
-  facts, never charge lines; money materializes what it decided. Confirmation
-  is core's and is checked once after money in every pass. It reads composed
-  targets and payment facts, never charge lines. A decision reads facts and
-  earlier decisions; an extension's reads facts and core decisions, never
-  another extension's.
+- **Reading order:** an extension's judgement runs before money, so the fee it
+  decides is composed in the same pass; how it judges is its own (the late fee
+  reads composed amounts with its own charge left out and payment facts, never
+  charge lines). Money materializes what it decided. Confirmation is core's
+  and is checked once after money in every pass; it reads composed targets and
+  payment facts, never charge lines. A decision reads facts and earlier
+  decisions; an extension's reads facts and the core decisions on record when
+  the pass began (core's rules run after it), never another extension's.
 - **No decision, condition or view depends on deliveries** ([Mail](mail.md)).
 
 **What follows:** to change what a registration is (confirmed, waitlisted),
