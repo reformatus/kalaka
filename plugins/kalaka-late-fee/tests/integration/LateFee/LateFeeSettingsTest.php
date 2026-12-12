@@ -1,0 +1,172 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Kalaka\Tests\Integration\LateFee;
+
+use Kalaka\Extras\Api\Extras;
+use Kalaka\Foundation\Api\Actor\CliActor;
+use Kalaka\Foundation\Api\Error\InvalidInput;
+use Kalaka\Foundation\Api\Money\Money;
+use Kalaka\Foundation\Api\UseCase\Runner;
+use Kalaka\Pricing\Api\PlainAmount;
+use Kalaka\Pricing\Api\ProposedMoneySettings;
+use Kalaka\Pricing\Api\ProposedComponentSettings;
+use Kalaka\Registrations\Api\ItemChosen;
+use Kalaka\Registrations\Api\RegistrationKey;
+
+/**
+ * AC1, AC10, AC15 and AC16: the setting is a money settings component, refused when it points at no consent-type
+ * charge or removes the pointed one; the first apply judges passed deadlines and its preview lists each fee before
+ * anything is written; a file without the late fee reverses its lines; and a changed deadline waits for an apply,
+ * whose preview shows the fees that go or appear.
+ */
+final class LateFeeSettingsTest extends LateFeeTestCase
+{
+    /** @return list<array<string, mixed>> */
+    private function preview(?string $charge, ?array $tiers = null): array
+    {
+        return $this->settings->preview(
+            $this->event,
+            new ProposedMoneySettings(components: [
+                $this->lateFee->propose($this->event, ['charge' => $charge, 'tiers' => $tiers]),
+            ]),
+            new CliActor(null)
+        );
+    }
+
+    private static function amount(array $row, string $payer = 'participant'): string
+    {
+        $money = $row[$payer] ?? null;
+
+        return $money instanceof Money ? PlainAmount::of($money) : '0';
+    }
+
+    public function testAChargeThatIsNoConsentChargeIsRefused(): void
+    {
+        $this->declareField('ar', 'kalaka/number-field', ['decimals' => 0]);
+        $this->charge('ar');
+
+        try {
+            $this->lateFee->propose($this->event, ['charge' => 'ar']);
+            self::fail('The late fee took a number charge.');
+        } catch (InvalidInput) {
+            self::assertNull($this->lateFee->setting($this->event));
+        }
+
+        try {
+            $this->lateFee->propose($this->event, ['charge' => 'nincs']);
+            self::fail('The late fee took a charge the event does not have.');
+        } catch (InvalidInput) {
+            self::assertNull($this->lateFee->setting($this->event));
+        }
+    }
+
+    public function testRemovingThePointedChargeIsRefusedAtThePreviewAndTheApply(): void
+    {
+        $this->charge('keses');
+        $this->setLateFee('keses');
+
+        try {
+            (new Extras())->propose($this->event, []);
+            self::fail('The preview removed the pointed charge.');
+        } catch (ItemChosen) {
+            self::assertNotNull($this->lateFee->setting($this->event));
+        }
+
+        try {
+            $this->runner->run(
+                new \Kalaka\Extras\Charges\SetExtraCharges(),
+                ['event_id' => $this->event, 'currency' => 'HUF', 'charges' => []],
+                new CliActor(null)
+            );
+            self::fail('The apply removed the pointed charge.');
+        } catch (ItemChosen) {
+            self::assertCount(1, (new Extras())->charges($this->event));
+        }
+    }
+
+    public function testTheFirstApplyJudgesPassedDeadlinesAndThePreviewShowsTheFeeBeforeAnythingIsWritten(): void
+    {
+        $this->setPrice('20000');
+        $this->charge('keses');
+        $this->dueDays(3);
+        $key = $this->register('00A0');
+        $this->moveTo('2026-12-08 09:00:00');
+
+        $rows = $this->preview('keses');
+        self::assertCount(1, $rows);
+        self::assertSame('20000', self::amount($rows[0]->before));
+        self::assertSame('25000', self::amount($rows[0]->after));
+        self::assertSame([], $this->lateLines($key), 'The preview writes nothing.');
+        self::assertNull($this->lateState($key));
+
+        $this->applyLateFee('keses');
+
+        self::assertSame('late', $this->lateState($key));
+        self::assertSame(
+            ['late_fee:keses participant 5000 charge:late_fee:keses:participant:1'],
+            $this->lateLines($key)
+        );
+    }
+
+    public function testAFileWithoutTheLateFeeShowsTheLinesGoingAndTheApplyReversesThem(): void
+    {
+        $this->setPrice('20000');
+        $this->charge('keses');
+        $this->dueDays(3);
+        $key = $this->register('00A0');
+        $this->moveTo('2026-12-08 09:00:00');
+        $this->applyLateFee('keses');
+        self::assertSame('25000', $this->balance($key));
+
+        $rows = $this->preview(null);
+        self::assertSame('25000', self::amount($rows[0]->before));
+        self::assertSame('20000', self::amount($rows[0]->after));
+
+        $this->applyLateFee(null);
+
+        self::assertSame('late', $this->lateState($key), 'The judgement stays.');
+        self::assertSame('20000', $this->balance($key), 'The lines reverse to zero.');
+        self::assertSame(
+            [
+                'late_fee:keses participant 5000 charge:late_fee:keses:participant:1',
+                'late_fee:keses participant -5000 charge:late_fee:keses:participant:2',
+            ],
+            $this->lateLines($key)
+        );
+    }
+
+    public function testAChangedDeadlineWaitsForAnApplyWhosePreviewShowsTheFeeGoingAndItComesBack(): void
+    {
+        $this->setPrice('20000');
+        $this->charge('keses');
+        $this->dueDays(3);
+        $key = $this->register('00A0');
+        $this->moveTo('2026-12-08 09:00:00');
+        $this->applyLateFee('keses');
+        self::assertSame('late', $this->lateState($key));
+
+        $this->dueDays(30);
+        $this->evaluate($key);
+        self::assertSame('late', $this->lateState($key), 'A changed event setting alone judges nothing again.');
+        self::assertSame('25000', $this->balance($key));
+
+        $rows = $this->preview('keses');
+        self::assertSame('25000', self::amount($rows[0]->before));
+        self::assertSame('20000', $this->amount($rows[0]->after));
+
+        $this->applyLateFee('keses');
+        self::assertSame('open', $this->lateState($key));
+        self::assertSame('20000', $this->balance($key));
+
+        $this->dueDays(3);
+        $rows = $this->preview('keses');
+        self::assertSame('20000', self::amount($rows[0]->before));
+        self::assertSame('25000', $this->amount($rows[0]->after));
+
+        $this->applyLateFee('keses');
+        self::assertSame('late', $this->lateState($key));
+        self::assertSame('25000', $this->balance($key));
+    }
+}
