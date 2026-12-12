@@ -283,9 +283,9 @@ that payer's own line, outside the share's base and pool.
   names the congregation,** unless the same file moves the charge to another
   payer. Where the share plugin itself is off, a charge that kept the
   congregation as its payer is still composed to it with no amount changing,
-  and a money settings change carrying it is refused until the plugin is back
-  or the payer changes; where the share wrote a non-zero line, the event is
-  blocked by the missing component instead.
+  and every money settings change on the event is refused until the plugin is
+  back or the change moves the charge to another payer; where the share wrote a
+  non-zero line, the event is blocked by the missing component instead.
 - **The congregation's payments carry its payer,** so its overpayment never
   settles the participant's extras; **its part is always needed for
   confirmation** ([Confirmation](#confirmation)), and a manual confirmation
