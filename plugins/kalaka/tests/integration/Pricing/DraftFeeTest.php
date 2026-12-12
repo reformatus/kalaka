@@ -15,6 +15,7 @@ use Kalaka\Ledger\Api\Payer;
 use Kalaka\Ledger\RecordCharge;
 use Kalaka\Pricing\Api\ComposedFee;
 use Kalaka\Pricing\Api\DraftFee;
+use Kalaka\Pricing\Api\FeeComponentFailed;
 use Kalaka\Pricing\Api\FeeComponentInput;
 use Kalaka\Pricing\Api\FeeStage;
 use Kalaka\Pricing\Api\FeeTargets;
@@ -90,6 +91,24 @@ final class DraftFeeTest extends PricingTestCase
         self::assertNotNull($before);
         self::assertNotNull($after);
         self::assertEquals($before->targets(), $after->targets());
+    }
+
+    public function testABlockedEventSaysItCannotSayInsteadOfComposingWithoutTheComponent(): void
+    {
+        // The support component writes its line, then it is no longer registered.
+        $this->useComponents(new SupportComponent('2000'));
+        $this->setPrice('10000');
+        $this->register('00A0');
+        $this->useComponents();
+        $participant = $this->forms()->participantFacts($this->event, []);
+
+        try {
+            (new DraftFee())->of($this->event, $participant->values, $participant->kinds, $this->utc($this->now));
+            self::fail('The draft composed a blocked event.');
+        } catch (FeeComponentFailed $failed) {
+            self::assertSame('support', $failed->componentId);
+        }
+        self::assertStringContainsString('Az összeg most nem számítható ki.', PricePreviewMarkup::cannotSay());
     }
 
     /**

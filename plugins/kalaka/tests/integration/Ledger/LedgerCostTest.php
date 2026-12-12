@@ -85,6 +85,14 @@ final class LedgerCostTest extends PerEventCostTestCase
         );
     }
 
+    public function testTheEventWideChargedComponentsStayInsideTheirEvent(): void
+    {
+        $this->assertPerEventCost(
+            fn (int $event) => $this->seedEvent($event),
+            fn (int $event) => (new Ledger())->chargedComponentIdsOf($event, 'fee_component')
+        );
+    }
+
     public function testTheLookupByKeyStaysInsideItsEvent(): void
     {
         $this->assertPerEventCost(
@@ -104,6 +112,7 @@ final class LedgerCostTest extends PerEventCostTestCase
         self::assertCount(1, $this->selectsDuring(fn () => $ledger->balancesOf($registration)));
         self::assertCount(1, $this->selectsDuring(fn () => $ledger->paymentFactsOf($registration)));
         self::assertCount(1, $this->selectsDuring(fn () => $ledger->chargeTotalsOf($registration)));
+        self::assertCount(1, $this->selectsDuring(fn () => $ledger->chargedComponentIdsOf(1, 'fee_component')));
     }
 
     /** @return list<string> */

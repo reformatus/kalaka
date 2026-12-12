@@ -36,12 +36,20 @@ corrections
 - Every line kind declares one side, owed or paid (`LineKind::side()`).
   Payment facts are the lines of the paid side: kinds `payment`, `refund`,
   `manual_payment` and `manual_refund`; `charge` lines are owed, not payment
-  facts. Rules never read charge lines: the Ledger `Api` gives them
-  payment facts, read from payment lines only. `Ledger::summaryOf()` (every line)
+  facts. Rules never read charge lines for an amount: the Ledger `Api` gives
+  them payment facts, read from payment lines only; the one exception is the
+  event-wide read of the components with a non-zero charge line, for Pricing's
+  blocked check. `Ledger::summaryOf()` (every line)
   and `Ledger::statementOf()` (one payer's lines with their notes) are display
   reads; no rule calls either.
   `chargeTotalsOf()` is the materializer's read of its own lines, and only
   `Pricing\Api\Materializer` calls it (a test checks this).
+  `chargedComponentIdsOf()` is the event-wide read of the components with a
+  non-zero amount in the fee components' charge lines, summed per registration,
+  payer and source, the excepted components left out; only
+  `Pricing\Api\BlockedMoney` calls it (a test checks this), excepting the
+  registered ones, to notice a component that is not registered now, never to
+  compute an amount.
 - A payment-fact line carries exactly one time, a UTC instant: `paid_at` on
   `payment` and `refund`; `value_date` on `manual_payment` and
   `manual_refund`, entered as a day and stored as 00:00 of it in the site

@@ -617,6 +617,67 @@ final class RegistrationDetailTest extends RegistrationDetailTestCase
         self::assertArrayNotHasKey('registered_at', $this->detail($user)['registration']);
     }
 
+    public function testTheMoneyStateRowShowsWhileTheEventsMoneyIsBlocked(): void
+    {
+        $this->addRegistration('00A0');
+        $this->addLine('charge', '10000', 'charge:1', overrides: [
+            'source_type' => 'fee_component',
+            'source_key' => 'fixed_price',
+            'value_date' => null,
+            'method' => null,
+        ]);
+        $this->addLine('charge', '2000', 'charge:2', overrides: [
+            'source_type' => 'fee_component',
+            'source_key' => 'support',
+            'value_date' => null,
+            'method' => null,
+        ]);
+        $this->addLine('manual_payment', '-3000', 'manual:p1');
+
+        $detail = $this->detail($this->admin->userId);
+
+        self::assertSame(['failed' => true, 'recorded' => true], $detail['money']['state']);
+        // The recorded amounts still show (AC13).
+        self::assertCount(3, $detail['money']['lines']);
+        self::assertSame('9000.00000000', $detail['money']['total']['balance']);
+    }
+
+    public function testTheMoneyStateRowSaysNothingWasRecordedWhenNoChargeLineIs(): void
+    {
+        $this->addRegistration('00A0');
+        global $wpdb;
+        $wpdb->insert($wpdb->prefix . 'kalaka_evaluation_failures', [
+            'event_id' => $this->event,
+            'code' => '00A0',
+            'version' => 1,
+            'rule' => 'money/support',
+            'error' => '{}',
+            'failed_at' => '2026-11-30 08:00:00.000000',
+        ]);
+
+        $detail = $this->detail($this->admin->userId);
+
+        self::assertSame(['failed' => true, 'recorded' => false], $detail['money']['state']);
+    }
+
+    public function testARegistrationNeitherBlockedNorFlaggedOnAMoneyRuleShowsNoMoneyStateRow(): void
+    {
+        $this->addRegistration('00A0');
+        self::assertArrayNotHasKey('state', $this->detail($this->admin->userId)['money']);
+
+        global $wpdb;
+        $wpdb->insert($wpdb->prefix . 'kalaka_evaluation_failures', [
+            'event_id' => $this->event,
+            'code' => '00A0',
+            'version' => 1,
+            'rule' => 'decisions/confirmation',
+            'error' => '{}',
+            'failed_at' => '2026-11-30 08:00:00.000000',
+        ]);
+
+        self::assertArrayNotHasKey('state', $this->detail($this->admin->userId)['money']);
+    }
+
     /** The money is only there through the grant whose view holds the row. */
     public function testASecondGrantWithMoneyViewDoesNotShowMoneyOutsideItsView(): void
     {

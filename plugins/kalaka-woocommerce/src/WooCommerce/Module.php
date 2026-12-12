@@ -20,6 +20,7 @@ final class Module extends AbstractModule
         private readonly ReturnAddress $returnAddress = new ReturnAddress(),
         private readonly HiddenProduct $product = new HiddenProduct(),
         private readonly LoginRedirects $login = new LoginRedirects(),
+        private readonly OrderNeedsPayment $payCheck = new OrderNeedsPayment(),
     ) {
     }
 
@@ -57,11 +58,13 @@ final class Module extends AbstractModule
         add_action('woocommerce_payment_complete', [$this, 'paid'], 10, 1);
         add_action('woocommerce_order_status_processing', [$this, 'paid'], 10, 1);
         add_action('woocommerce_order_status_completed', [$this, 'paid'], 10, 1);
-        add_action('woocommerce_order_refunded', [$this->reporter, 'recordRefund'], 10, 2);
+        add_action('woocommerce_order_refunded', [$this, 'refunded'], 10, 2);
         add_action('woocommerce_order_status_changed', [$this->reporter, 'statusChanged'], 10, 3);
         add_action('woocommerce_trash_order', [$this->reporter, 'trashed'], 10, 1);
         add_filter('woocommerce_get_return_url', [$this->returnAddress, 'of'], 10, 2);
         add_filter('woocommerce_is_purchasable', [$this->product, 'purchasable'], 10, 2);
+        // An unpaid order of an event whose money is blocked cannot be paid (money.md, "Payments").
+        add_filter('woocommerce_order_needs_payment', [$this->payCheck, 'filter'], 10, 3);
         if (defined('WP_CLI') && WP_CLI) {
             CardSurchargeCommand::register();
             CardBillingCommand::register();
@@ -81,5 +84,15 @@ final class Module extends AbstractModule
     public function paid($orderId): void
     {
         $this->reporter->recordPaidIfPaid((int) $orderId);
+    }
+
+    /**
+     * @internal `woocommerce_order_refunded`: the reporter's answer is for the reconcile step, not an action.
+     * @param mixed $orderId
+     * @param mixed $refundId
+     */
+    public function refunded($orderId, $refundId): void
+    {
+        $this->reporter->recordRefund((int) $orderId, (int) $refundId);
     }
 }

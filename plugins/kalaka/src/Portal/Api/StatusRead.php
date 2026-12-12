@@ -27,6 +27,7 @@ use Kalaka\Payments\Api\PaymentsInFlight;
 use Kalaka\Portal\CardRefusalState;
 use Kalaka\Portal\LineLabels;
 use Kalaka\Portal\WithdrawRefusalState;
+use Kalaka\Pricing\Api\BlockedMoney;
 use Kalaka\Pricing\Api\ConfirmationRule;
 use Kalaka\Pricing\Api\ConfirmationThresholds;
 use Kalaka\Pricing\Api\Confirmations;
@@ -64,6 +65,9 @@ final class StatusRead
 {
     private readonly MoneyRead $money;
 
+    /** @var array<int, bool> whether the event's money is blocked, read once per instance */
+    private array $blocked = [];
+
     public function __construct(
         private readonly Registrations $registrations = new Registrations(),
         private readonly Events $events = new Events(),
@@ -74,6 +78,7 @@ final class StatusRead
         private readonly PaymentProviders $providers = new PaymentProviders(),
         private readonly PaymentsInFlight $inFlight = new PaymentsInFlight(),
         private readonly PayerKinds $payerKinds = new PayerKinds(),
+        private readonly BlockedMoney $blockedMoney = new BlockedMoney(),
     ) {
         $this->money = $money ?? new MoneyRead(labels: $labels);
     }
@@ -230,7 +235,12 @@ final class StatusRead
     {
         $registration = $this->registrations->find($key);
         $event = $registration === null ? null : $this->events->find($key->eventId);
-        if ($registration === null || $event === null || $registration->status !== RegistrationStatus::Registered) {
+        if (
+            $registration === null
+            || $event === null
+            || $registration->status !== RegistrationStatus::Registered
+            || $this->blocked($key->eventId)
+        ) {
             return null;
         }
         $facts = $this->registrations->factsOf($key, $event, Runner::current()->clock()->now());
@@ -238,6 +248,12 @@ final class StatusRead
         $availability = self::availability($event);
 
         return PayableNow::amount($availability, $facts !== null && $facts->awaitsAnswer, $balance);
+    }
+
+    /** Whether the event's money is blocked (money.md, "Materializer"): no card payment starts, and no amount is offered. */
+    private function blocked(int $eventId): bool
+    {
+        return $this->blocked[$eventId] ??= $this->blockedMoney->isBlocked($eventId);
     }
 
     /**
@@ -265,9 +281,11 @@ final class StatusRead
             $lookup = PaymentProviderInput::forLookup($key, $event->currency);
             $latest = $provider->latestOf($lookup);
             // Not while a request is in flight (the start's own rule): a failed or pending one is never paid, so
-            // the next start replaces it.
+            // the next start replaces it. A blocked event offers no card payment at all (money.md, "Materializer").
             $idle = !$this->inFlight->is($provider, $key, $latest);
-            $can = new RegistrationCan($payable && $idle && $provider->accepts($lookup));
+            $can = new RegistrationCan(
+                $payable && $idle && $provider->accepts($lookup) && !$this->blocked($key->eventId)
+            );
             $amounts = null;
             if ($can->payCard && $full !== null) {
                 // One rule for the page and the endpoint; the advance is the missing deposit while it is smaller

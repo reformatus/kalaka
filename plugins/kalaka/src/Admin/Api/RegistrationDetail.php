@@ -15,15 +15,18 @@ use Kalaka\Foundation\Api\Decision\Decisions;
 use Kalaka\Foundation\Api\Error\InvalidInput;
 use Kalaka\Foundation\Api\Error\KalakaException;
 use Kalaka\Foundation\Api\Error\NotFound;
+use Kalaka\Foundation\Api\Evaluation\EvaluationFailures;
 use Kalaka\Foundation\Api\Money\Currency;
 use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Foundation\Api\UseCase\Runner;
 use Kalaka\Ledger\Api\Ledger;
 use Kalaka\Ledger\Api\LedgerEntry;
+use Kalaka\Ledger\Api\LineKind;
 use Kalaka\Ledger\Api\PayerKinds;
 use Kalaka\Ledger\Api\PaymentMethod;
 use Kalaka\Ledger\Api\Side;
 use Kalaka\ParticipantFields\Api\ParticipantField;
+use Kalaka\Pricing\Api\BlockedMoney;
 use Kalaka\Pricing\Api\LineName;
 use Kalaka\Pricing\Api\LineNames;
 use Kalaka\Pricing\Api\Confirmations;
@@ -66,6 +69,8 @@ final class RegistrationDetail
         private readonly StatusActs $statusActs = new StatusActs(),
         private readonly FieldEditing $editing = new FieldEditing(),
         private readonly FieldCorrections $corrections = new FieldCorrections(),
+        private readonly BlockedMoney $blocked = new BlockedMoney(),
+        private readonly EvaluationFailures $failures = new EvaluationFailures(),
     ) {
     }
 
@@ -557,7 +562,7 @@ final class RegistrationDetail
         $lineNames = $owedSources === [] ? [] : $this->lineNames->of($key, $owedSources);
         $names = $this->userNames($entries, $lineNames);
 
-        return [
+        $money = [
             'currency' => $currency,
             'payers' => $payers,
             'total' => [
@@ -571,6 +576,38 @@ final class RegistrationDetail
                 PaymentMethod::cases()
             ),
         ];
+        $state = $this->moneyState($key, $entries);
+        if ($state !== null) {
+            $money['state'] = $state;
+        }
+
+        return $money;
+    }
+
+    /**
+     * The detail panel's money state row (D10-D13), while the event's money is blocked or the registration
+     * carries an "evaluation failed" flag of a money rule: null when neither holds. `recorded` says whether the
+     * registration has a recorded `charge` line, which picks the row's second line (D12).
+     *
+     * @param list<LedgerEntry> $entries the registration's lines, already read for the money part
+     * @return ?array{failed: bool, recorded: bool}
+     */
+    private function moneyState(RegistrationKey $key, array $entries): ?array
+    {
+        $rule = $this->failures->ruleOf($key);
+        $failed = ($rule !== null && str_starts_with($rule, 'money/')) || $this->blocked->isBlocked($key->eventId);
+        if (!$failed) {
+            return null;
+        }
+        $recorded = false;
+        foreach ($entries as $entry) {
+            if ($entry->kind === LineKind::Charge) {
+                $recorded = true;
+                break;
+            }
+        }
+
+        return ['failed' => true, 'recorded' => $recorded];
     }
 
     /**
