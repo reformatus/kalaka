@@ -156,14 +156,7 @@ final class StatusRead
                 $others,
                 $depositMissing
             );
-            [$can, $card, $amounts] = $this->card(
-                $key,
-                $event,
-                $availability,
-                $payment,
-                $balance,
-                $depositMissing
-            );
+            [$can, $card, $amounts] = $this->card($key, $event, $availability, $payment, $balance, $depositMissing);
         }
         $can = $this->withdrawCan($registration->status, $event, $can);
 

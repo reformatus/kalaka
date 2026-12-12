@@ -918,8 +918,16 @@ abstract class ProviderTestBase extends WooTestCase
         $this->unregisterSupport();
         self::assertTrue($open->filter(true, $this->freshOrder($order), []));
 
-        // The hooked filter's first answer for this order stays no.
+        // The hooked filter's verdict for this event stays blocked.
         self::assertFalse($this->freshOrder($order)->needs_payment());
+
+        // WooCommerce's own no passes through whatever was answered before: an order paid in this request does
+        // not keep reading as payable.
+        self::assertFalse($open->filter(false, $this->freshOrder($order), []));
+        $this->contributeSupport();
+        $fresh = new OrderNeedsPayment();
+        self::assertFalse($fresh->filter(false, $this->freshOrder($order), []));
+        self::assertTrue($fresh->filter(true, $this->freshOrder($order), []));
     }
 
     public function testAPaymentAndRefundTakenWhileBlockedRecordExactlyOnceAfterTheComponentReturns(): void

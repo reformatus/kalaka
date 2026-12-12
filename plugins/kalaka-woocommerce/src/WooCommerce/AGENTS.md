@@ -84,9 +84,10 @@ WooCommerce is the WooCommerce integration: one extension plugin,
   movement.
 - An existing unpaid order of an event whose money is blocked cannot be paid: `woocommerce_order_needs_payment`
   answers no for a Kaláka order while any event it pays for is blocked (`Pricing\Api\BlockedMoney`), so the
-  gateway is never asked to charge. The first answer for an order is kept for the request, because WooCommerce
-  asks twice and completes an order as free when the second answer turns false. A throw returns the incoming
-  answer and is reported (`Boundary::report()`), as every outside read here is.
+  gateway is never asked to charge. The filter only turns a yes into a no, and reads each event's blocked
+  verdict once per request, because WooCommerce asks twice and completes an order as free when the second answer
+  turns false. A throw is reported (`Boundary::report()`) and reads as not blocked, as every outside read here
+  is.
 - The five billing fields (`billing_name`, `billing_country`, `billing_postcode`, `billing_city`,
   `billing_address`) are declared per event as code declarer `woocommerce` (`BillingField::DECLARER`), source
   `extension` and form-writable, by `wp kalaka card-billing <event>` (which runs `kalaka/declare-billing-fields`;

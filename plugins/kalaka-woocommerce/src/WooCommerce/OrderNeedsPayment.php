@@ -11,15 +11,16 @@ use Kalaka\Pricing\Api\BlockedMoney;
  * `woocommerce_order_needs_payment` for Kaláka orders (money.md, "Payments"): an unpaid order whose event's money
  * is blocked cannot be paid, so the gateway is never asked to charge.
  *
- * WooCommerce asks this question twice in one request (its pay action and the Store API checkout) and completes
- * an order as free when the first answer is true and the second false. The first answer for an order is therefore
- * kept for the whole request, whatever it was. A failure is reported and the incoming answer stands, as the
+ * It only ever turns a yes into a no: what WooCommerce answers about the order's own status and total passes
+ * through as it is. WooCommerce asks twice in one request (its pay action and the Store API checkout) and
+ * completes an order as free when the first answer is true and the second false, so what this filter adds, the
+ * event's blocked verdict, is read once per request. A failure is reported and reads as not blocked, as the
  * module's failure isolation requires.
  */
 final class OrderNeedsPayment
 {
-    /** @var array<int, bool> this request's first answer per order ID */
-    private array $answers = [];
+    /** @var array<int, bool> this request's verdict per event ID: whether its money is blocked */
+    private array $verdicts = [];
 
     public function __construct(private readonly BlockedMoney $blocked = new BlockedMoney())
     {
@@ -30,44 +31,38 @@ final class OrderNeedsPayment
      */
     public function filter(bool $needsPayment, mixed $order, array $validStatuses): bool
     {
-        if (!$order instanceof \WC_Order) {
+        if (!$needsPayment || !$order instanceof \WC_Order) {
             return $needsPayment;
-        }
-        $id = $order->get_id();
-        if (array_key_exists($id, $this->answers)) {
-            return $this->answers[$id];
         }
         try {
             $mine = new KalakaOrder($order);
             if (!$mine->isKalaka()) {
-                // Not ours: WooCommerce's own answer stands, and is not remembered here.
-                return $needsPayment;
+                return true;
             }
-            $this->answers[$id] = $this->decide($needsPayment, $mine);
+            foreach ($mine->items() as $item) {
+                if ($this->isBlocked($item->registration->eventId)) {
+                    return false;
+                }
+            }
         } catch (\Throwable $error) {
             Boundary::report('WooCommerce order needs payment ' . $order->get_id(), $error);
-            // Even a failure keeps this request's first answer, so the second ask cannot turn it into a free order.
-            $this->answers[$id] = $needsPayment;
-        }
-
-        return $this->answers[$id];
-    }
-
-    private function decide(bool $needsPayment, KalakaOrder $mine): bool
-    {
-        if (!$needsPayment) {
-            return false;
-        }
-        $events = [];
-        foreach ($mine->items() as $item) {
-            $events[$item->registration->eventId] = true;
-        }
-        foreach (array_keys($events) as $eventId) {
-            if ($this->blocked->isBlocked((int) $eventId)) {
-                return false;
-            }
         }
 
         return true;
+    }
+
+    private function isBlocked(int $eventId): bool
+    {
+        if (!array_key_exists($eventId, $this->verdicts)) {
+            try {
+                $this->verdicts[$eventId] = $this->blocked->isBlocked($eventId);
+            } catch (\Throwable $error) {
+                Boundary::report('Blocked money check of event ' . $eventId, $error);
+                // Remembered too: a second ask that succeeded must not turn the first answer.
+                $this->verdicts[$eventId] = false;
+            }
+        }
+
+        return $this->verdicts[$eventId];
     }
 }
