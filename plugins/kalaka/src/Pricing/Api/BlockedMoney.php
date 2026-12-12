@@ -32,12 +32,7 @@ final class BlockedMoney
      */
     public function missingComponents(int $eventId): array
     {
-        $registered = [Retention::LINE];
-        foreach ($this->components->list() as $component) {
-            $registered[] = $component->id();
-        }
-
-        return $this->ledger->chargedComponentIdsOf($eventId, Materializer::SOURCE, $registered);
+        return $this->ledger->chargedComponentIdsOf($eventId, Materializer::SOURCE, $this->components->lineIds());
     }
 
     /** The first missing component's ID, for the rule `money/<id>`; null when the event's money is not blocked. */

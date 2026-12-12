@@ -7,11 +7,13 @@ namespace Kalaka\Share;
 use Kalaka\Ledger\Api\PayerKind;
 use Kalaka\Ledger\Api\PayerKindInput;
 use Kalaka\Ledger\Api\PayerKindSource;
+use Kalaka\Share\Api\ProposedShare;
 use Kalaka\Share\Api\Share;
 
 /**
  * The congregation as a payer kind (money.md, "Congregation share"): it applies to the events whose share is on.
- * It reads that one setting and nothing else. [UNAPPROVED N147, T65]
+ * It reads that one setting and nothing else; in a money settings preview or apply it reads the proposed switch,
+ * so a file that turns the share on or off judges a charge naming the congregation against it. [UNAPPROVED N147, T65]
  */
 final class SharePayerKind implements PayerKindSource
 {
@@ -29,6 +31,11 @@ final class SharePayerKind implements PayerKindSource
 
     public function appliesTo(PayerKindInput $input): bool
     {
+        $proposed = $input->proposed?->forComponent(ShareComponent::ID);
+        if ($proposed instanceof ProposedShare) {
+            return $proposed->on;
+        }
+
         return $this->share->isOn($input->eventId);
     }
 }

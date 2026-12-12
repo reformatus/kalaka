@@ -44,15 +44,17 @@ targets and the payments.
   2. **sponsor or church support:** offers on an organization directory
      ([Sponsor and church support](#sponsor-and-church-support)).
 - **Extra charges and the donation are core,** two fee components of the extras
-  stage that the participant pays. An extra charge is a key, a label, an amount
-  and a field type: a consent (charged once) or a whole number (charged that
-  many times), and whether it is **shareable** (no unless set); each declares
-  the field with its key, and a key no field uses charges nobody. Each charge
-  owed is its own line. **The donation** is the
+  stage. An extra charge is a key, a label, an amount, a field type: a consent
+  (charged once) or a whole number (charged that many times), and one fixed
+  **payer** (the participant unless set) whose line it is; whether it is
+  **shareable** (no unless set) says the congregation share may cover the
+  participant's amount, so only the participant's charge can be shareable. Each
+  declares the field with its key, and a key no field uses charges nobody. Each
+  charge owed is its own line. **The donation** is the
   value of the event's number field with the fixed key `adomany`, charged
-  exactly as stored; empty, 0 or negative charges nothing. Support never covers
-  either, and the congregation share never covers the donation or a charge that
-  is not shareable.
+  exactly as stored; it stays the participant's. Empty, 0 or negative charges
+  nothing. Support never covers either, and the congregation share never covers
+  the donation or a charge that is not shareable.
 - **The price ladder** (`kalaka-price-ladder`) is a fee component of the tier
   stage. A tier is a key, a label, an amount and an optional limit of places, in
   order, with **no condition and no deadline** (owner ruling 2026-11-19): date
@@ -260,7 +262,9 @@ Tier places and support-offer places are seats under the one seat rule
 An extension (`kalaka-share`): the registrant's congregation pays part or all of
 the **share base**: the base price (the chosen tier, or the fixed price without
 a ladder) plus what the registration owes for the extra charges marked
-shareable; never other extras, such as lunch, or the donation.
+shareable; never other extras, such as lunch, or the donation. **Only the
+participant's charge can be shareable:** a charge whose payer is another kind is
+that payer's own line, outside the share's base and pool.
 
 - **The ladder sets only the base price;** the split between payers is decided
   by the registrant's answers, never by the tier (owner ruling 2026-11-19). The
@@ -275,7 +279,13 @@ shareable; never other extras, such as lunch, or the donation.
   zero. The shareable charges' own lines stay the participant's, and support
   stays capped at the base price alone.
 - It is switched on per event in the money settings, which makes the
-  congregation payer apply.
+  congregation payer apply. **Switching it off is refused while an extra charge
+  names the congregation,** unless the same file moves the charge to another
+  payer. Where the share plugin itself is off, a charge that kept the
+  congregation as its payer is still composed to it with no amount changing,
+  and every money settings change on the event is refused until the plugin is
+  back or the change moves the charge to another payer; where the share wrote a
+  non-zero line, the event is blocked by the missing component instead.
 - **The congregation's payments carry its payer,** so its overpayment never
   settles the participant's extras; **its part is always needed for
   confirmation** ([Confirmation](#confirmation)), and a manual confirmation
@@ -349,6 +359,11 @@ registration's total, only who owes it.
   apply** saves, then re-evaluates each registration in its own transaction; its
   report lists failures with retry and skip, and a skipped one converges on its
   next evaluation. A retention change reaches withdrawn and removed ones too.
+- **A payer kind a setting names is judged against the proposed settings:** the
+  preview and the apply refuse, before any write, an extra charge that names a
+  payer kind which would not apply to the event under the settings in the same
+  file (a kind its plugin no longer offers, the share switched off). A file that
+  moves the charge to an applying payer at the same time is accepted.
 
 **What follows:** raising a price raises it for everyone not withdrawn, paid or
 not, unless the form or the tier separates them; there is no grandfathering

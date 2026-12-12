@@ -6,6 +6,7 @@ namespace Kalaka\Ledger\Api;
 
 use Kalaka\Foundation\Api\Entry\Boundary;
 use Kalaka\Foundation\Api\Module\Contributions;
+use Kalaka\Pricing\Api\ProposedMoneySettings;
 use Kalaka\Registrations\Api\RegistrationKey;
 
 /**
@@ -31,14 +32,16 @@ final class PayerKinds
 
     /**
      * The kinds that apply to the event, the participant first. `$contained` is for a read outside any
-     * transaction: a throwing source is logged and its kind is treated as not applying.
+     * transaction: a throwing source is logged and its kind is treated as not applying. `$proposed` lets a
+     * source answer under the settings a preview or an apply proposes (a money settings file turning the share
+     * on or off), instead of the stored ones.
      *
      * @return list<PayerKind>
      */
-    public function of(int $eventId, bool $contained = false): array
+    public function of(int $eventId, bool $contained = false, ?ProposedMoneySettings $proposed = null): array
     {
         $kinds = [new PayerKind(Payer::PARTICIPANT, self::PARTICIPANT_LABEL)];
-        $input = new PayerKindInput($eventId);
+        $input = new PayerKindInput($eventId, $proposed);
         foreach (Contributions::current()->payerKindSources() as $source) {
             $applies = false;
             $ask = static function () use ($source, $input, &$applies): void {

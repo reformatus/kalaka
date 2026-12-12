@@ -11,13 +11,15 @@ use Kalaka\Forms\Api\FieldKind;
 use Kalaka\Foundation\Api\Error\InvalidInput;
 use Kalaka\Foundation\Api\Error\RuleViolation;
 use Kalaka\Foundation\Api\Money\Money;
+use Kalaka\Ledger\Api\Payer;
 
 /**
  * Reads extra charges as sent (`kalaka/set-extra-charges`'s `charges`), for the preview and the save alike:
  * keys unique and not the donation's, amounts in the event's currency, a type (`consent` or `number`, consent
  * when none is given), whether the congregation share may cover it (`shareable`, false when a charge leaves it
- * out), and the field each key already has acceptable to `ChargeField`. It reads the event's
- * participant fields (no post).
+ * out), the payer-kind ID whose line it is (`payer`, the participant when a charge leaves it out), and the field
+ * each key already has acceptable to `ChargeField`. A charge naming another payer cannot be `shareable`, since
+ * the share's pool is the participant's. It reads the event's participant fields (no post).
  */
 final class ChargesInput
 {
@@ -36,6 +38,7 @@ final class ChargesInput
             'amount' => ['type' => 'string', 'pattern' => '^[0-9]{1,18}(\\.[0-9]{1,8})?$'],
             'type' => ['type' => 'string', 'enum' => [Charge::CONSENT, Charge::NUMBER]],
             'shareable' => ['type' => 'boolean'],
+            'payer' => ['type' => 'string', 'pattern' => '^[a-z][a-z0-9_]{0,49}$'],
         ],
         'required' => ['key', 'label', 'amount'],
         'additionalProperties' => false,
@@ -66,13 +69,20 @@ final class ChargesInput
             }
             $seen[$key] = true;
             $type = (string) ($item['type'] ?? Charge::CONSENT);
+            $shareable = (bool) ($item['shareable'] ?? false);
+            $payer = (string) ($item['payer'] ?? Payer::PARTICIPANT);
+            // The share's pool is the participant's, so only the participant's charge can be shareable (D4).
+            if ($shareable && $payer !== Payer::PARTICIPANT) {
+                throw new InvalidInput();
+            }
             $this->field->check($event->id, $key, ChargeField::block($type));
             $parsed[] = new Charge(
                 $key,
                 (string) $item['label'],
                 Money::of((string) $item['amount'], $event->currency),
                 $type,
-                (bool) ($item['shareable'] ?? false),
+                $shareable,
+                $payer,
             );
         }
         $this->field->check($event->id, DonationComponent::KEY, FieldKind::NUMBER, false);

@@ -122,7 +122,10 @@ retention and the materializer
   failure never stops the others, a failed one is flagged "evaluation failed",
   and it converges on its next evaluation. The preview refuses what the apply
   refuses: a negative price, and an actor without full access (it takes the actor and checks it itself, as it
-  reads payment-derived flags of every registration outside a use case). It also says, per `registered` registration not
+  reads payment-derived flags of every registration outside a use case). After the blocked check it refuses a
+  setting that names a payer kind which would not apply under the proposed settings (a component's
+  `Api\NamesPayers`, judged with `Ledger\Api\PayerKinds::of()` asked under the proposed settings), so a file
+  that turns a payer kind off and moves the charge in the same run is judged as one change. It also says, per `registered` registration not
   confirmed now, whether it would be confirmed under the proposed composition
   (`ConfirmationRule::wouldConfirm()`, a dry run that reads payment facts and
   the manual flag and writes nothing) and whether the event's "confirmed" mail

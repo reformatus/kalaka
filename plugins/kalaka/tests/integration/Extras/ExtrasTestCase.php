@@ -6,6 +6,7 @@ namespace Kalaka\Tests\Integration\Extras;
 
 use Kalaka\Extras\Api\Extras;
 use Kalaka\Foundation\Api\Actor\CliActor;
+use Kalaka\Foundation\Api\Module\Contributions;
 use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Foundation\Api\UseCase\Context;
 use Kalaka\Pricing\Api\ApplyReport;
@@ -85,10 +86,30 @@ abstract class ExtrasTestCase extends PricingTestCase
         string $amount,
         ?string $type = null,
         ?bool $shareable = null,
+        ?string $payer = null,
     ): array {
         return ['key' => $key, 'label' => $label, 'amount' => $amount]
             + ($type === null ? [] : ['type' => $type])
-            + ($shareable === null ? [] : ['shareable' => $shareable]);
+            + ($shareable === null ? [] : ['shareable' => $shareable])
+            + ($payer === null ? [] : ['payer' => $payer]);
+    }
+
+    /** Contributes a payer kind for this test (the ContributionsGuard restores the boot's after it). */
+    protected function usePayerKind(TestPayerKindSource $source): void
+    {
+        $with = clone Contributions::current();
+        $with->payerKindSource($source);
+        Contributions::record($with);
+    }
+
+    /** Saves charges through the use case itself, outside the money settings check (a stored non-applying payer). */
+    protected function saveChargesDirectly(array $charges): void
+    {
+        $this->runner->run(
+            new \Kalaka\Extras\Charges\SetExtraCharges(),
+            ['event_id' => $this->event, 'currency' => 'HUF', 'charges' => $charges],
+            new CliActor(null)
+        );
     }
 
     protected function applySettings(ProposedComponentSettings ...$components): ApplyReport

@@ -60,7 +60,9 @@ corrections
   (`Contributions::payerKindSource()`; `PayerKinds` reads them): a source gives a kind (an ID and a label) and
   says per event whether it applies (`appliesTo(PayerKindInput)`), a plain read that runs inside the record use
   cases, in the admin detail read and in the participant status read (a throw rolls the use case back; in a read it is contained: the kind is
-  treated as not applying and logged, as `ThemeAdapters` does), and runs no other code. What the dialog shows is what the server accepts, by one rule (`PayerKinds::payersOf()` lists a
+  treated as not applying and logged, as `ThemeAdapters` does), and runs no other code. `PayerKindInput` also
+  carries the money settings a preview or an apply proposes, so a source answers under the proposed switch
+  (the share, turned on or off in the same file); a plain read carries none. `PayerKinds::of()` passes it on. What the dialog shows is what the server accepts, by one rule (`PayerKinds::payersOf()` lists a
   registration's payers, `mayRecordFor()` tests membership): the participant, the event's applying kinds, and every
   payer that has lines on the registration. A payment, refund, correction, Díj or Kedvezmény is accepted for
   exactly those, judged under the registration's lock, so a payer shown with lines after its kind stops applying

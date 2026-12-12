@@ -84,10 +84,11 @@ final class MoneySettingsCommandTest extends ExtrasTestCase
         self::assertSame('ebed', $shown['components']['extras']['charges'][0]['key']);
         self::assertSame('2000', $shown['components']['extras']['charges'][0]['amount']);
         self::assertSame(
-            ['key', 'label', 'amount', 'type', 'shareable'],
+            ['key', 'label', 'amount', 'type', 'shareable', 'payer'],
             array_keys($shown['components']['extras']['charges'][0])
         );
         self::assertFalse($shown['components']['extras']['charges'][0]['shareable']);
+        self::assertSame('participant', $shown['components']['extras']['charges'][0]['payer']);
         self::assertTrue($shown['components']['extras']['charges'][1]['shareable']);
         self::assertArrayNotHasKey('donation', $shown['components']);
 
@@ -122,6 +123,30 @@ final class MoneySettingsCommandTest extends ExtrasTestCase
         self::assertSame(['error', ['The settings of "extras" are not valid.', 1]], \WP_CLI::$calls[0]);
         self::assertSame($lines, $this->lineCount());
         self::assertNotSame('', $key->code);
+    }
+
+    public function testShowPrintsEveryChargesPayerAfterShareableAndApplyingItChangesNothing(): void
+    {
+        $this->usePayerKind(new TestPayerKindSource());
+        $this->applyCharges([
+            self::item('emp', 'ÉMP', '20000', payer: TestPayerKindSource::ID),
+        ]);
+        $key = $this->registerWith('00A0', ['emp' => '1']);
+        $before = $this->charges($key);
+        $lines = $this->lineCount();
+
+        \WP_CLI::reset();
+        $this->command()->show([(string) $this->event], []);
+        $shown = json_decode(\WP_CLI::$calls[0][1], true);
+        $charge = $shown['components']['extras']['charges'][0];
+        self::assertSame(['key', 'label', 'amount', 'type', 'shareable', 'payer'], array_keys($charge));
+        self::assertSame(TestPayerKindSource::ID, $charge['payer']);
+
+        $this->command()->apply([(string) $this->event], ['file' => $this->file($shown), 'yes' => true]);
+
+        self::assertSame($before, $this->charges($key), 'Applying show\'s own output writes nothing.');
+        self::assertSame($lines, $this->lineCount());
+        self::assertSame(TestPayerKindSource::ID, $this->extras->charges($this->event)[0]->payer);
     }
 
     public function testWhatShowPrintsForAnEventWithNoSettingsAppliesAsIs(): void
