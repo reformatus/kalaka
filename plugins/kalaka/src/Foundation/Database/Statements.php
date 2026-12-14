@@ -203,7 +203,7 @@ final class Statements
 
     /**
      * Takes a MariaDB named lock (`GET_LOCK(name, $waitSeconds)`; 0 waits not at all, the default, so other
-     * callers are unchanged). [UNAPPROVED N2010] The lock belongs to the connection,
+     * callers are unchanged). The lock belongs to the connection,
      * not to a transaction: it outlives commits and rollbacks and is freed when the connection closes.
      * WordPress Playground's SQLite has no named locks; there every call gets it.
      *

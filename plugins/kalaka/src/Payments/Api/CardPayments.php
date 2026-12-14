@@ -21,7 +21,7 @@ use Kalaka\Registrations\Api\RegistrationKey;
  * outside the transaction, never inside the use case (modules-and-extensions.md, "The extension surface").
  *
  * One start per registration at a time: a named lock per registration is held from the provider's read of the
- * latest request until the pay URL is made. [UNAPPROVED N339] It is taken waiting up to `LOCK_WAIT_SECONDS`:
+ * latest request until the pay URL is made. It is taken waiting up to `LOCK_WAIT_SECONDS`:
  * a double click's second start waits for the first, then replaces its never-paid request (which the provider
  * cancels) as a later click would, so two clicks cannot make two orders and the second is not refused as in
  * flight merely for racing the first. Only when the lock is not got within the wait (or the latest request is
@@ -29,7 +29,7 @@ use Kalaka\Registrations\Api\RegistrationKey;
  */
 final class CardPayments
 {
-    /** How long a start waits for another start of the same registration to finish, in seconds. [UNAPPROVED N2011] */
+    /** How long a start waits for another start of the same registration to finish, in seconds. */
     public const LOCK_WAIT_SECONDS = 10;
 
     public function __construct(

@@ -9,7 +9,7 @@ use Kalaka\Foundation\Database\Statements;
 /**
  * A MariaDB named lock (`GET_LOCK`) for work that must not overlap with itself, such as the mail sender.
  * It belongs to the connection, so a crash frees it, and it is taken without waiting unless the caller asks
- * `acquire()` to wait (seconds, 0 by default). [UNAPPROVED N2010] Named locks are
+ * `acquire()` to wait (seconds, 0 by default). Named locks are
  * server-wide, so the name is scoped to this site's database and table prefix: two WordPress installs on
  * one MariaDB server never share it. Not for use inside a use case: it is not a row lock and knows no
  * lock order.

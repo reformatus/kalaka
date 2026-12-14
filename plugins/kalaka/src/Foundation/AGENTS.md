@@ -220,7 +220,7 @@ Foundation is the runner, audit, clock, Money, evaluation and module registry
 - `NamedLock` is for work outside any use case that must not overlap with
   itself; its name is scoped to the site's database and table prefix, and it
   is taken without waiting unless the caller asks to wait, in seconds (the
-  card payment start does, up to ten). [UNAPPROVED N2010, N2011] [R610]
+  card payment start does, up to ten). [R612]
 - WP-Cron timestamps come from the `Clock`, never `time()`; the upgrader lock's
   own stamp is WordPress's and is not ours to set.
 - The periodic run's stall warning (a `SiteWarning` with a Site Health test)
