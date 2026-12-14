@@ -119,7 +119,7 @@ final class CardPopupTest extends PortalTestCase
         self::assertSame(422, $json->get_status());
         self::assertSame('kalaka_card_amount_refused', $json->get_data()['code'] ?? null);
         self::assertSame(303, $form->get_status());
-        self::assertSame(home_url('/vissza/'), $form->get_headers()['Location']);
+        self::assertSame(home_url('/vissza/') . '#' . CardPaymentRoute::ERROR_ID, $form->get_headers()['Location']);
         self::assertStringStartsWith(
             'kalaka_card_refusal=kalaka_card_amount_refused;',
             (string) $form->get_headers()['Set-Cookie']
