@@ -284,6 +284,36 @@ final class AutomaticOffersTest extends OffersTestCase
         self::assertSame('25000', $this->balance($key));
     }
 
+    public function testARetiredFieldAndADeactivatedNodeStillGrant(): void
+    {
+        // D9: a retired field's stored answer still counts, and a node switched off since keeps granting.
+        global $wpdb;
+        $this->applyOffers([self::automaticOffer('auto1', '5000')]);
+        $key = $this->registerIn('00A0', 'PAR-1');
+
+        $wpdb->update(
+            $wpdb->prefix . 'kalaka_participant_fields',
+            ['retired_at' => '2026-11-14 08:00:00.000000'],
+            ['event_id' => $this->event, 'field_key' => 'gyulekezet']
+        );
+        $this->runner->run(new SaveDirectoryNode(), [
+            'external_id' => 'PAR-1',
+            'parent_external_id' => 'DIST-1',
+            'type' => 'Parish',
+            'name' => 'Synthetic Parish One',
+            'aliases' => [],
+            'active' => false,
+        ], new CliActor(null));
+        $this->runner->run(
+            new EvaluateRegistration(),
+            ['event_id' => $key->eventId, 'code' => $key->code],
+            new CliActor(null)
+        );
+
+        self::assertSame(['support:auto1 participant -5000'], $this->lineSources($key));
+        self::assertSame('25000', $this->balance($key));
+    }
+
     public function testAReimportedDirectoryKeepsTheStoredPathAndTheAmount(): void
     {
         // AC7: the leaf moves to the other district in the directory; the stored snapshot does not move.

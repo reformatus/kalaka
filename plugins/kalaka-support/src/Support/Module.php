@@ -42,7 +42,7 @@ SQL;
      * offer key); `position` is the order that caps them. The row is the offer's seat pool, locked `FOR UPDATE`
      * at the quota level. `node_id` is the granting directory node. The amounts are read as they are now: there
      * is no tariff snapshot. `automatic` marks an offer granted by the congregation answer alone; a row saved
-     * before the column reads `0`. [UNAPPROVED N93]
+     * before the column reads `0`.
      */
     private const OFFERS = <<<'SQL'
 CREATE TABLE {prefix}kalaka_support_offers (
