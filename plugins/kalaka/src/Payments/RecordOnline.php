@@ -26,8 +26,8 @@ use Kalaka\Registrations\Api\Registrations;
 
 /**
  * The shared body of recording a paid request and a refund, run as the system (money.md, "Payments"). It locks
- * every registration of the report first, in key order (foundation.md, "Lock order"), then writes one line per
- * item, keyed by the provider's request or refund and the item, so a repeated report writes nothing and queues
+ * every registration of the report first, in key order (foundation.md, "Lock order"), then writes each item's
+ * lines (a paid item's coupon part is a line of its own), keyed by the provider's request or refund and the item, so a repeated report writes nothing and queues
  * no second mail. Never gated: the registration's status, the event's state and the amount against the balance
  * are not looked at; a surplus is an overpayment. An item whose registration is gone is reported and skipped.
  */

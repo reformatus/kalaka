@@ -19,7 +19,7 @@ use cases that record what it reports
 
 ## Invariants
 
-- Recording is idempotent per provider item: one ledger line per item, keyed
+- Recording is idempotent per provider item: one `payment` or `refund` ledger line per item, keyed
   `online:<provider>:order:<request>:<item>` or `online:<provider>:refund:<refund>:<item>`; a repeated report writes
   nothing and queues no second mail, and a repeat with other content is a `SystemFailure`, never a second line.
   A coupon part of a paid item is a second `coupon` line in the same run, keyed with a `:coupon` suffix on the

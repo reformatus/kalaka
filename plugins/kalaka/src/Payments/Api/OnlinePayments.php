@@ -10,8 +10,8 @@ use Kalaka\Payments\RecordOnlinePayment;
 use Kalaka\Payments\RecordOnlineRefund;
 
 /**
- * What a payment provider reports back: a paid request and a refund. Each is one system run that writes one
- * ledger line per item, once (money.md, "Payments"). Recording is never gated: it does not look at the
+ * What a payment provider reports back: a paid request and a refund. Each is one system run that writes each
+ * item's ledger lines once (money.md, "Payments"). Recording is never gated: it does not look at the
  * registration's status, the event's state or the amount against the balance.
  */
 final class OnlinePayments
