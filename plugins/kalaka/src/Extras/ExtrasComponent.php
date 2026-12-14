@@ -6,6 +6,7 @@ namespace Kalaka\Extras;
 
 use Kalaka\Extras\Api\Charge;
 use Kalaka\Extras\Api\Extras;
+use Kalaka\Extras\Api\ProvidesCharges;
 use Kalaka\Extras\Charges\ChargeRecord;
 use Kalaka\Extras\Charges\ChargeRepository;
 use Kalaka\Foundation\Api\Error\InvalidInput;
@@ -39,7 +40,12 @@ use Kalaka\Registrations\Api\RegistrationKey;
  * registration owes for the charges marked `shareable` (`shareableOwed()`, by the same rule as the lines); such a
  * charge is the participant's, and its line stays theirs.
  */
-final class ExtrasComponent implements ConfigurableFeeComponent, NamedFeeComponent, OwesShareable, NamesPayers
+final class ExtrasComponent implements
+    ConfigurableFeeComponent,
+    NamedFeeComponent,
+    OwesShareable,
+    NamesPayers,
+    ProvidesCharges
 {
     public const ID = 'extras';
 
@@ -185,6 +191,16 @@ final class ExtrasComponent implements ConfigurableFeeComponent, NamedFeeCompone
      *
      * @return list<Charge>
      */
+    public function charges(int $eventId): array
+    {
+        return $this->chargesOf($eventId);
+    }
+
+    /**
+     * The event's charges in order: the proposed ones in a preview, the stored ones otherwise.
+     *
+     * @return list<Charge>
+     */
     private function chargesOf(int $eventId): array
     {
         return $this->proposed ?? array_map(
@@ -208,6 +224,15 @@ final class ExtrasComponent implements ConfigurableFeeComponent, NamedFeeCompone
         } catch (SystemFailure) {
             return null;
         }
+    }
+
+    /**
+     * Whether the form calls the charge with that key: its field holds a positive answer (the rule `quantity()`
+     * uses). A caller steps aside for a form that calls the same charge (money.md, "Late fee": counted once).
+     */
+    public static function calledByForm(RegistrationFacts $facts, string $key): bool
+    {
+        return self::quantity($facts, $key) > 0;
     }
 
     /**

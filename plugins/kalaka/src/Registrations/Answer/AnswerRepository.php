@@ -34,6 +34,17 @@ final class AnswerRepository extends AppendOnlyRepository
         );
     }
 
+    /**
+     * Every answering act of an event, oldest first, in one statement: what the payment-due window reads without
+     * one statement per registration.
+     *
+     * @return list<AnswerRead>
+     */
+    public function forEvent(int $eventId): array
+    {
+        return $this->findWhere('event_id = %d ORDER BY id', [$eventId]);
+    }
+
     protected function table(): string
     {
         return 'kalaka_answers';

@@ -8,6 +8,7 @@ use Kalaka\Foundation\Api\Query\Query;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\RegistrationStatus;
 use Kalaka\Registrations\Api\RegistrationTables;
+use Kalaka\Registrations\Api\Requests;
 
 /** The registrations of an event with their sorszám, which is computed here and never stored. */
 final class RegistrationList extends Query
@@ -79,6 +80,42 @@ final class RegistrationList extends Query
             }
 
             return $list;
+        });
+    }
+
+    /**
+     * The event's `registered` registrations that do not await an answer, with their registration time: the
+     * candidates a payment-due window judges. One statement; the awaiting rule is the one `Requests::awaits()`
+     * evaluates in PHP, compiled to SQL.
+     *
+     * @return list<array{code: string, registered_at: string}>
+     */
+    public function registeredForDue(int $eventId): array
+    {
+        return $this->scope(function () use ($eventId): array {
+            [$awaiting, $args] = (new Requests())->awaitingCondition(
+                $eventId,
+                $this->table(RegistrationTables::FIELD_VALUES)
+            );
+            $rows = $this->select(
+                'registration',
+                'SELECT r.code, r.registered_at FROM %i r WHERE r.event_id = %d AND r.status = %s'
+                . ' AND r.registered_at IS NOT NULL AND COALESCE(' . $awaiting . ', 0) = 0 ORDER BY r.code',
+                [
+                    $this->table(RegistrationTables::REGISTRATIONS),
+                    $eventId,
+                    RegistrationStatus::Registered->value,
+                    ...$args,
+                ]
+            );
+
+            return array_map(
+                static fn (array $row): array => [
+                    'code' => (string) $row['code'],
+                    'registered_at' => (string) $row['registered_at'],
+                ],
+                $rows
+            );
         });
     }
 

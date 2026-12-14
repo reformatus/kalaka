@@ -171,6 +171,16 @@ interface FormHost
     public function slotRequiredKeys(Form $form): array;
 
     /**
+     * The extra-charge keys an extra-charge caller points at for the form's event (the late fee's charge): a
+     * form of the event must not hold a field with such a key, anywhere in it, because the charge is set by the
+     * system, not answered (`Engine\SlotRules::pointedFieldProblem()`). A form being served that holds one is
+     * closed, like one without the account block; a published save holding one is refused.
+     *
+     * @return list<string>
+     */
+    public function pointedChargeKeys(Form $form): array;
+
+    /**
      * The field keys of the event that drive money: extension-declared fields and money-relevant ones (the
      * price tier, the share's two answers, offer consents, extra charges, the donation, the congregation
      * field), and the keys a fee component charges whatever the event's settings say

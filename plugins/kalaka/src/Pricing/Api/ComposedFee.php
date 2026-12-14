@@ -23,6 +23,8 @@ final readonly class ComposedFee
      * @param list<string> $linesDependOnAnswer the sources (`byComponent`'s keys) whose amount for any payer a
      *     selected request nobody answered yet moves (a draft's read only; S75): the price preview notes those
      *     lines, and the composition itself is as granted. [UNAPPROVED N1757]
+     * @param list<FeeComponent> $components the components the fee was composed from (a decision that reuses a
+     *     confirmation check reads its thresholds); empty means the registered ones
      */
     public function __construct(
         public RegistrationFacts $facts,
@@ -32,6 +34,7 @@ final readonly class ComposedFee
         public array $stages = [],
         public array $dependsOnAnswer = [],
         public array $linesDependOnAnswer = [],
+        public array $components = [],
     ) {
     }
 

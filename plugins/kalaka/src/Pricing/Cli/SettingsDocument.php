@@ -32,6 +32,9 @@ final class SettingsDocument
     /** The code of core's `ItemChosen`: an item a save would remove is chosen by open registrations. [UNAPPROVED N699] */
     private const ITEM_CHOSEN = 'kalaka_item_chosen';
 
+    /** The code of Extras' `ChargePointed`: a removed charge is pointed at by an extension's caller. */
+    private const CHARGE_POINTED = 'kalaka_charge_pointed';
+
     public function __construct(
         private readonly MoneySettings $settings = new MoneySettings(),
         private readonly CoreFeeComponents $components = new CoreFeeComponents(),
@@ -148,8 +151,16 @@ final class SettingsDocument
                 );
                 throw $error;
             } catch (RuleViolation $refused) {
-                // By code, not by type: only an item chosen by open registrations is named here; any other
-                // rule violation goes on to the command's boundary as it is.
+                // By code, not by type: the two removal refusals are named here; any other rule violation goes
+                // on to the command's boundary as it is.
+                if ($refused->errorCode() === self::CHARGE_POINTED) {
+                    $error = new CommandFailure(
+                        'The settings of "' . $id . '" are refused: a removed charge is pointed at by an '
+                        . 'extension (the late fee); point that elsewhere or turn it off first.',
+                        $refused
+                    );
+                    throw $error;
+                }
                 if ($refused->errorCode() !== self::ITEM_CHOSEN) {
                     throw $refused;
                 }

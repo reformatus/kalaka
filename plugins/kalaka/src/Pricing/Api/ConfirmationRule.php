@@ -152,6 +152,34 @@ final class ConfirmationRule implements DecisionRule
     }
 
     /**
+     * Confirmation's own check over a composition with a cutoff: whether the payments valued before the deadline
+     * reach every required threshold (the per-payer targets or a component's registration-wide threshold, the
+     * deposit), or nothing is due. It is the same check `decide()` makes, read by the late fee's judgement
+     * (money.md, "Late fee": enough money by the deadline), and writes nothing. A payment's value is its paid time
+     * online, else its value date; one valued at the deadline is not before it.
+     *
+     * @throws FeeComponentFailed when a component throws or returns something invalid
+     */
+    public function onTimeBy(
+        ComposedFee $composed,
+        \DateTimeImmutable $deadline,
+        \DateTimeImmutable $now,
+    ): bool {
+        $components = $composed->components === [] ? $this->components->list() : $composed->components;
+        $below = [];
+        $reached = $this->reached(
+            $composed,
+            $components,
+            $this->ledger->paymentFactsOf($composed->facts->registration),
+            $now,
+            $below,
+            $deadline
+        );
+
+        return $reached !== false;
+    }
+
+    /**
      * The one check of an unconfirmed registration, shared by `decide()` and the dry run: the payments reach
      * every required threshold (or nothing is due), or the manual flag is set.
      */
@@ -231,6 +259,8 @@ final class ConfirmationRule implements DecisionRule
      * @param list<FeeComponent> $components
      * @param list<PaymentFact> $facts
      * @param array<string, true> $below gets the payers below their threshold
+     * @param ?\DateTimeImmutable $paidBefore count only payments valued before this instant (the late fee's cutoff);
+     *     null counts every payment
      */
     private function reached(
         ComposedFee $composed,
@@ -238,6 +268,7 @@ final class ConfirmationRule implements DecisionRule
         array $facts,
         \DateTimeImmutable $now,
         array &$below,
+        ?\DateTimeImmutable $paidBefore = null,
     ): PaymentFact|bool {
         $targets = $composed->targets();
         $owed = Money::zero($composed->currency);
@@ -249,7 +280,7 @@ final class ConfirmationRule implements DecisionRule
             if ($threshold->countsAsZero() || $threshold->isNegative()) {
                 return true;
             }
-            $reachedBy = self::reachedBy($facts, null, $threshold);
+            $reachedBy = self::reachedBy($facts, null, $threshold, $paidBefore);
             if ($reachedBy === null) {
                 $below['*'] = true;
 
@@ -264,7 +295,7 @@ final class ConfirmationRule implements DecisionRule
             if ($target->countsAsZero() || $target->isNegative()) {
                 continue;
             }
-            $reachedBy = self::reachedBy($facts, $payer, $target);
+            $reachedBy = self::reachedBy($facts, $payer, $target, $paidBefore);
             if ($reachedBy === null) {
                 $below[$payer] = true;
             } elseif ($last === true || $reachedBy->valueAt() > $last->valueAt()) {
@@ -281,13 +312,21 @@ final class ConfirmationRule implements DecisionRule
      * registration-wide threshold.
      *
      * @param list<PaymentFact> $facts ordered by `valueAt()`, then ID
+     * @param ?\DateTimeImmutable $paidBefore count only payments valued before this instant; null counts every payment
      */
-    private static function reachedBy(array $facts, ?string $payer, Money $threshold): ?PaymentFact
-    {
+    private static function reachedBy(
+        array $facts,
+        ?string $payer,
+        Money $threshold,
+        ?\DateTimeImmutable $paidBefore = null,
+    ): ?PaymentFact {
         $paid = Money::zero($threshold->currency());
         $reachedBy = null;
         foreach ($facts as $fact) {
             if ($payer !== null && $fact->payer !== $payer) {
+                continue;
+            }
+            if ($paidBefore !== null && $fact->valueAt() >= $paidBefore) {
                 continue;
             }
             $paid = $paid->minus($fact->amount);
