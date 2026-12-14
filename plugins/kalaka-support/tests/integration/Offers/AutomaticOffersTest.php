@@ -367,6 +367,19 @@ final class AutomaticOffersTest extends OffersTestCase
         self::assertSame('30000', $this->balance($key));
     }
 
+    public function testAnAutomaticOfferIsRemovedThoughARegistrationStillTicksItsOldConsent(): void
+    {
+        // D7: the consent of the offer's selected days may stay on the form; ticking it selects nothing.
+        $this->applyOffers([self::offer('diak', '5000')]);
+        $this->applyOffers([self::automaticOffer('diak', '5000')]);
+        $key = $this->registerSelecting('00A0', 'diak');
+
+        $this->applyOffers([]);
+
+        self::assertSame([], $this->offers->offers($this->event));
+        self::assertSame('30000', $this->balance($key));
+    }
+
     public function testAutomaticClaimsNoSeatAndHasNoPool(): void
     {
         // Trap 3: a stored `1` for a since-automatic offer takes no seat, and no pool variable exists for it.

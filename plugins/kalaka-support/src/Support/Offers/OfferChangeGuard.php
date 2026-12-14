@@ -13,7 +13,8 @@ use Kalaka\Support\Api\Offer;
  * an open (`registered` or `waitlisted`) registration has selected cannot be removed or have its "must be
  * requested" flag flipped (a line or a refusal would be taken or overridden), judged by the one shared read
  * `Registrations::openHolds()`. Turning a selected offer automatic while an open registration has selected it is
- * refused the same way; turning automatic off is an ordinary price change. Switching an offer off, or flipping
+ * refused the same way; turning automatic off, or removing or changing an automatic offer, is an ordinary price
+ * change. Switching an offer off, or flipping
  * its flag, counts as removing a chosen item: the
  * guard calls `Registrations::refuseRemovingChosen()` and lets it throw core's `ItemChosen` (`kalaka_item_chosen`),
  * one refusal and one code; it throws nothing of its own. [UNAPPROVED N699] A
@@ -62,9 +63,9 @@ final class OfferChangeGuard
         }
         foreach ($stored as $key => $record) {
             $next = $kept[$key] ?? null;
-            $changes = $next === null
-                || $record->needsRequest !== $next->needsRequest
-                || (!$record->automatic && $next->automatic);
+            // Nobody selected an automatic offer, even if a form still shows the consent of its selected days.
+            $changes = !$record->automatic
+                && ($next === null || $record->needsRequest !== $next->needsRequest || $next->automatic);
             if ($changes) {
                 $this->registrations->refuseRemovingChosen($eventId, $key, '1');
             }
