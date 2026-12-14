@@ -87,13 +87,13 @@ safe.
   off and has its own template. Assigning or swapping a template switches the
   point off; a point cannot be switched on with an unpublished template, and a
   template a switched-on point uses cannot be unpublished, trashed or moved.
-- **No set-password link in Kaláka's mail.** [R620] A new account is verified
+- **No set-password link in Kaláka's mail.** A new account is verified
   through WordPress's own new-user mail
   ([Registrations](registrations-and-identity.md#accounts-on-the-registration-form)):
   WordPress sends it to the new user again (the site admin's copy stays
-  suppressed), and Kaláka never creates a password reset key. [R622] The
+  suppressed), and Kaláka never creates a password reset key. The
   "registered" mail needs no such link and can be switched off, also in an
-  event with accounts. [R624]
+  event with accounts.
 - **Scheduled mails are defined freely by admins** at a date reference
   ([Events](events-and-forms.md#date-references)): a fixed date and time, a
   point on the event's timeline (e.g. 2 days before the start), or a date type
@@ -151,11 +151,11 @@ activated.**
   keys as none. **The registration's keys are the event's participant
   fields,** not the fields of the form it came through; a field with no value
   reads as none, so a mail naming a field only one form holds still renders
-  for everyone. `recipient.email` is the contact address. [R621] A key that
+  for everyone. `recipient.email` is the contact address. A key that
   is not in the context stays an error: it is refused at save, and a mail
   whose template went stale fails at send — also a template still holding a
   removed key, which loads and saves (once the dead block is out) as any
-  other. [R626]
+  other.
 - **Links:** besides `registration.link`, a template may place a **page link**
   `page_<ID>.link`, the registrant's own secret link to that published page.
   The link is never stored on a delivery, logged or audited.
@@ -198,7 +198,7 @@ yet sent.
   registration's contact address and the current `user_email` of its owner
   account, if it has one — for action, reminder and manual mails alike.
   Addresses equal ignoring case appear once; a missing or invalid address is
-  left out, and a deleted owner account adds nothing. [R621]
+  left out, and a deleted owner account adds nothing.
 - **The sender checks the pause before each claim,** read fresh, so a pause
   set by one run stops an overlapping run after at most the attempt in hand.
   It also holds the mail of an unpublished event.

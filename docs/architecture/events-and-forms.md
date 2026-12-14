@@ -232,7 +232,7 @@ built yet.
   In mandatory mode the send is refused without an account
   ([Registrations](registrations-and-identity.md#accounts-on-the-registration-form)).
   **Changing an event's account mode** to one with accounts is refused while a
-  published registration form lacks the block. [R625]
+  published registration form lacks the block.
 - **Multi-page forms:** no pages, or all content in top-level **page blocks**,
   each with an optional title, an optional condition (none on the first page)
   and an optional **terminal** mark. A page's condition reads earlier pages and

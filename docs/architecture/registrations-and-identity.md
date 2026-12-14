@@ -90,7 +90,7 @@ and presets, or not at all.
   was typed, except that a page holding a guest draft reloads once, so the
   claim of the answers typed before the login can be asked; logging in after
   setting the password lands as any other login does
-  ([Access](#access)). [R627] Any WordPress
+  ([Access](#access)). Any WordPress
   user counts. Mandatory: no send without an account. Optional: sending logged
   out lands a guest registration. Off: no accounts. Additional forms never ask
   anyone to sign up.
@@ -101,9 +101,8 @@ and presets, or not at all.
   account and logs it in. It is verified when its password is set through the
   link in WordPress's own new-user mail, sent to the new account again; the
   site admin's copy stays suppressed, and WordPress's "confirmation will be
-  emailed" line shows on the sign-up page. ([Mail](mail.md#configuration))
-  [R622] [R623] Until then it is unverified, which limits only what Kaláka
-  does with it.
+  emailed" line shows on the sign-up page ([Mail](mail.md#configuration)).
+  Until then it is unverified, which limits only what Kaláka does with it.
 - **The registration does not wait for verification:** it lands, takes its
   place and gets its code at submit.
 - **A logged-in person's registration attaches to their account,** unless the
