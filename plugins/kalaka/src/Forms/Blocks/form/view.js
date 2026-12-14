@@ -25,7 +25,7 @@
  * Vissza unless the server sent the person there by refusing a submit. A load opens on the page the draft
  * was left on (`draftPage`, #400) when it shows and is not terminal — else the nearest earlier page that
  * shows and is not terminal, else the first page — so logging in from a later page returns there
- * ([UNAPPROVED N2142], on every load, not only after a login); a move to another page saves the draft at
+ * (on every load, not only after a login); a move to another page saves the draft at
  * once with the new page (below), and with no answers when nothing was typed since the last save, so a
  * stale tab's move never overwrites a newer tab's answers.
  *
