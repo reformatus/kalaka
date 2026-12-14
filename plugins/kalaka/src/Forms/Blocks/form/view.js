@@ -71,6 +71,7 @@ import {
 	measureNumberAffixes,
 } from './number';
 import { reloadPage } from './page';
+import { uncoverFormTop } from './scroll';
 
 // A focused number field never changes on the mouse wheel (topic 7), and its affixes get the room they
 // need (A3).
@@ -732,6 +733,10 @@ function showPage(form, number, move = true) {
 	showButtons(form);
 	if (move) {
 		form.scrollIntoView?.({ block: 'start' });
+		// A sticky or fixed menu bar of the site may cover the form's top now that it is in view
+		// (`scroll.js`): measured after the next frame and again shortly after, so a bar a theme
+		// script fixes or grows only on this scroll is caught too.
+		uncoverFormTop(form);
 		const title = pageElement(form, number)?.querySelector(
 			'[data-kalaka-page-title]'
 		);
