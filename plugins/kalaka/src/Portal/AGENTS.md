@@ -73,14 +73,17 @@ page, and the account area
   recorded, and the event's money not blocked (`Pricing\Api\BlockedMoney`); `cardPayment` is the provider's latest request
   (`latestOf()`: state and since). A provider is an outside point: one that throws is reported and read as absent,
   so the page never breaks on it. The status block links to the card payment route only while `can.payCard`
-  (a bare form, no look; the button is the owner's to approve).
+  (a bare form, no look; the button is the owner's to approve). A refused card payment shows its text on the
+  status block where the card buttons stand, and alone where there is none.
 - `POST kalaka-portal/v1/card-payment` (`Rest\CardPaymentRoute`) starts a card payment for the active registration
   through `Payments\Api\CardPayments::start()` and nothing else. It needs a WordPress nonce, `kalaka_card_payment`
   (the server-rendered form's hidden `kalaka_card_nonce`, or the `X-WP-Nonce` header or `kalaka_card_nonce` field of
-  a script), checked before anything else: a missing or stale one is `CardNonceInvalid` (`kalaka_card_nonce_invalid`,
-  the generic text) through the same refusal cookie, so a cached page or a forged cross-site post starts nothing. The
+  a script), checked before anything else: a missing or stale one is `CardNonceInvalid` (`kalaka_card_nonce_invalid`)
+  through the same refusal cookie, so a cached page or a forged cross-site post starts nothing. The
   form also posts a `wp_rest` nonce as `_wpnonce`, which keeps a signed-in person signed in through WordPress's own
-  cookie check; the route never reads it. JSON gets `{url}`, a
+  cookie check; the route never reads it. A stale `_wpnonce` on a plain (non-JSON) post to this route only is
+  refused by that cookie check before the route runs, and becomes the same 303 and flash cookie on
+  `rest_post_dispatch`; JSON posts and every other route keep WordPress's refusal. JSON gets `{url}`, a
   plain form post a 303 to it; a refused plain form post gets a 303 back to the same-site
   return address (else the referrer, else home), clean of any query, with the refusal's code in the flash cookie
   `kalaka_card_refusal` (`CardRefusalCookie`: the code only, a known one or the generic; 120 seconds, `HttpOnly`,

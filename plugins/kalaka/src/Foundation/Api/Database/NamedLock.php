@@ -8,7 +8,8 @@ use Kalaka\Foundation\Database\Statements;
 
 /**
  * A MariaDB named lock (`GET_LOCK`) for work that must not overlap with itself, such as the mail sender.
- * It belongs to the connection, so a crash frees it, and it is taken without waiting. Named locks are
+ * It belongs to the connection, so a crash frees it, and it is taken without waiting unless the caller asks
+ * `acquire()` to wait (seconds, 0 by default). Named locks are
  * server-wide, so the name is scoped to this site's database and table prefix: two WordPress installs on
  * one MariaDB server never share it. Not for use inside a use case: it is not a row lock and knows no
  * lock order.
@@ -34,10 +35,13 @@ final class NamedLock
         $this->statements = new Statements();
     }
 
-    /** @return bool whether this request holds the lock now; false when another connection holds it */
-    public function acquire(): bool
+    /**
+     * @param int $waitSeconds how long to wait for another connection to free it, in seconds (0: not at all)
+     * @return bool whether this request holds the lock now; false when another connection still holds it
+     */
+    public function acquire(int $waitSeconds = 0): bool
     {
-        $this->held = $this->statements->getLock($this->scoped());
+        $this->held = $this->statements->getLock($this->scoped(), $waitSeconds);
 
         return $this->held;
     }
