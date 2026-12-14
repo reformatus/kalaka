@@ -21,18 +21,27 @@ use Kalaka\Registrations\Api\RegistrationKey;
  * outside the transaction, never inside the use case (modules-and-extensions.md, "The extension surface").
  *
  * One start per registration at a time: a named lock per registration is held from the provider's read of the
- * latest request until the pay URL is made. [UNAPPROVED N339] It is taken without waiting: two clicks at once
- * cannot make two orders, because the second start cannot get the lock and is refused as in flight at once; a
- * later click that gets the lock replaces the never-paid request, which the provider cancels.
+ * latest request until the pay URL is made. [UNAPPROVED N339] It is taken waiting up to `LOCK_WAIT_SECONDS`:
+ * a double click's second start waits for the first, then replaces its never-paid request (which the provider
+ * cancels) as a later click would, so two clicks cannot make two orders and the second is not refused as in
+ * flight merely for racing the first. Only when the lock is not got within the wait (or the latest request is
+ * in flight at the provider in a way that cannot be replaced) is the start refused as in flight.
  */
 final class CardPayments
 {
+    /** How long a start waits for another start of the same registration to finish, in seconds. [UNAPPROVED N2011] */
+    public const LOCK_WAIT_SECONDS = 10;
+
     public function __construct(
         private readonly PaymentProviders $providers = new PaymentProviders(),
         private readonly MailRecipients $recipients = new MailRecipients(),
         private readonly PaymentsInFlight $inFlight = new PaymentsInFlight(),
         private readonly Events $events = new Events(),
+        private readonly int $lockWaitSeconds = 10,
     ) {
+        if ($lockWaitSeconds < 0) {
+            throw new \InvalidArgumentException('The lock wait is not negative.');
+        }
     }
 
     /**
@@ -50,7 +59,7 @@ final class CardPayments
     public function start(RegistrationKey $key, ?string $returnUrl = null, ?string $amount = null): string
     {
         $lock = new NamedLock('card_' . $key->eventId . '_' . strtolower($key->code));
-        if (!$lock->acquire()) {
+        if (!$lock->acquire($this->lockWaitSeconds)) {
             throw new CardPaymentInFlight();
         }
         try {

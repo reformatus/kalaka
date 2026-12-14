@@ -14,8 +14,11 @@ use Kalaka\Payments\Api\OpenPayment;
 use Kalaka\Payments\Api\OpenPaymentState;
 use Kalaka\Portal\Api\StatusRead;
 use Kalaka\Portal\CardRefusalCookie;
+use Kalaka\Portal\CardRefusalState;
 use Kalaka\Portal\Rest\CardPaymentRoute;
+use Kalaka\Portal\StatusMarkup;
 use Kalaka\Registrations\Api\RegistrationKey;
+use Kalaka\Registrations\Api\RegistrationStatus;
 use Kalaka\Tests\Integration\Forms\TestThemeAdapter;
 use Kalaka\Tests\Integration\Portal\PortalTestCase;
 use Kalaka\Tests\Integration\Portal\RecordingResponse;
@@ -42,6 +45,7 @@ final class CardPaymentPortalTest extends PortalTestCase
         $_POST = [];
         $_REQUEST = [];
         unset($GLOBALS['wp_rest_auth_cookie'], $_SERVER['HTTP_X_WP_NONCE']);
+        CardRefusalState::set(null);
         wp_set_current_user(0);
 
         parent::tear_down();
@@ -437,7 +441,7 @@ final class CardPaymentPortalTest extends PortalTestCase
         );
 
         self::assertSame(303, $response->get_status());
-        self::assertSame(home_url('/vissza/'), $response->get_headers()['Location']);
+        self::assertSame(home_url('/vissza/') . '#' . CardPaymentRoute::ERROR_ID, $response->get_headers()['Location']);
         $cookie = (string) $response->get_headers()['Set-Cookie'];
         self::assertStringStartsWith(
             'kalaka_card_refusal=kalaka_card_payment_unavailable; Max-Age=120; Path=/',
@@ -456,7 +460,7 @@ final class CardPaymentPortalTest extends PortalTestCase
             'return_url=' . rawurlencode('https://elsewhere.example.net/')
         );
 
-        self::assertSame(home_url('/'), $response->get_headers()['Location']);
+        self::assertSame(home_url('/') . '#' . CardPaymentRoute::ERROR_ID, $response->get_headers()['Location']);
     }
 
     public function testAnErrorThatIsNoKalakaRefusalReachesNobodyAsItsMessage(): void
@@ -471,7 +475,7 @@ final class CardPaymentPortalTest extends PortalTestCase
         self::assertSame('kalaka_system_failure', $json->get_data()['code'] ?? null);
         self::assertStringNotContainsString('Raw English', (string) wp_json_encode($json->get_data()));
         self::assertSame(303, $form->get_status());
-        self::assertSame(home_url('/'), $form->get_headers()['Location']);
+        self::assertSame(home_url('/') . '#' . CardPaymentRoute::ERROR_ID, $form->get_headers()['Location']);
         self::assertStringStartsWith(
             'kalaka_card_refusal=kalaka_system_failure;',
             (string) $form->get_headers()['Set-Cookie']
@@ -551,5 +555,275 @@ final class CardPaymentPortalTest extends PortalTestCase
         $this->charge($key, '3000');
 
         self::assertTrue((new StatusRead())->forActive()?->can->payCard);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function refusalCodesAndTexts(): array
+    {
+        return [
+            'unavailable' => [
+                'kalaka_card_payment_unavailable',
+                'Most nem tudsz bankkártyával fizetni. Próbáld újra később.',
+            ],
+            'no provider' => [
+                'kalaka_no_payment_provider',
+                'A bankkártyás fizetés jelenleg nem érhető el.',
+            ],
+            'in flight' => [
+                'kalaka_card_payment_in_flight',
+                'Egy korábbi bankkártyás fizetésed még nem zárult le, ezért most nem indíthatsz újat.',
+            ],
+            'stale nonce' => [
+                'kalaka_card_nonce_invalid',
+                'Az oldal nem volt naprakész, ezért a fizetés nem indult el. Próbáld újra.',
+            ],
+            'refused amount' => [
+                'kalaka_card_amount_refused',
+                'Az oldal nem volt naprakész, ezért a fizetés nem indult el. Próbáld újra.',
+            ],
+            'invalid input' => [
+                'kalaka_invalid_input',
+                'Az oldal nem volt naprakész, ezért a fizetés nem indult el. Próbáld újra.',
+            ],
+            'generic' => [
+                'kalaka_system_failure',
+                'Váratlan hiba történt. Próbáld újra később.',
+            ],
+        ];
+    }
+
+    /** @dataProvider refusalCodesAndTexts */
+    public function testARefusalShowsItsTextAboveTheCardButtonsAsAnAlert(string $code, string $text): void
+    {
+        $this->owing();
+        CardRefusalCookie::read(['kalaka_card_refusal' => $code], new RecordingResponse());
+
+        $html = $this->statusBlock();
+
+        self::assertStringContainsString($text, $html);
+        self::assertStringContainsString('role="alert"', $html);
+        self::assertStringContainsString('tabindex="-1"', $html);
+        self::assertStringContainsString('id="' . CardPaymentRoute::ERROR_ID . '"', $html);
+        self::assertStringContainsString('style="color: #cc1818"', $html);
+        self::assertStringNotContainsString($code, $html);
+        self::assertLessThan(
+            strpos($html, 'Fizetés bankkártyával'),
+            strpos($html, $text),
+            'the refusal stands above the card buttons'
+        );
+    }
+
+    public function testAnUnknownRefusalCodeShowsTheGenericText(): void
+    {
+        self::assertSame(
+            'Váratlan hiba történt. Próbáld újra később.',
+            StatusMarkup::cardRefusalText('kalaka_something_else')
+        );
+    }
+
+    public function testARefusalUsesTheThemeAdaptersErrorColour(): void
+    {
+        $this->owing();
+        $contributions = new Contributions();
+        $contributions->paymentProvider($this->provider);
+        $contributions->themeAdapter(new TestThemeAdapter(new ThemeAdaptation(
+            [ElementRole::SubmitButton->value => ['et_pb_button']],
+            errorColour: '#e02b20'
+        )));
+        Contributions::record($contributions);
+        ThemeAdapters::reset();
+        CardRefusalCookie::read(
+            ['kalaka_card_refusal' => 'kalaka_card_payment_unavailable'],
+            new RecordingResponse()
+        );
+
+        $html = $this->statusBlock();
+
+        self::assertStringContainsString('style="color: #e02b20"', $html);
+        self::assertStringContainsString('class="wp-element-button et_pb_button"', $html);
+        ThemeAdapters::reset();
+    }
+
+    public function testARefusalShowsAloneWhereThereIsNoCardButton(): void
+    {
+        $key = $this->owing();
+        $this->pay($key, '5000');
+        CardRefusalCookie::read(
+            ['kalaka_card_refusal' => 'kalaka_card_payment_unavailable'],
+            new RecordingResponse()
+        );
+
+        $html = $this->statusBlock();
+        self::assertStringContainsString(StatusMarkup::CARD_UNAVAILABLE, $html);
+        self::assertStringNotContainsString('Fizetés bankkártyával', $html);
+
+        foreach ([[RegistrationStatus::Withdrawn, '00A0'], [RegistrationStatus::Removed, '00A2']] as [$status, $code]) {
+            CardRefusalState::set(null);
+            $other = $this->stored($code, $status);
+            $this->charge($other, '1000');
+            $this->activate($other);
+            CardRefusalCookie::read(['kalaka_card_refusal' => 'kalaka_no_payment_provider'], new RecordingResponse());
+            $html = $this->statusBlock();
+            self::assertStringContainsString(StatusMarkup::CARD_NO_PROVIDER, $html, $status->value);
+            self::assertStringNotContainsString('Fizetés bankkártyával', $html, $status->value);
+        }
+
+        $waiting = $this->stored('00A5', RegistrationStatus::Waitlisted);
+        $this->activate($waiting);
+        CardRefusalCookie::read(['kalaka_card_refusal' => 'kalaka_card_nonce_invalid'], new RecordingResponse());
+        $html = $this->statusBlock();
+        self::assertStringContainsString(StatusMarkup::CARD_STALE, $html);
+        self::assertStringNotContainsString('Fizetés bankkártyával', $html);
+    }
+
+    /**
+     * The stale `_wpnonce` of #354, through WordPress's own cookie check and `rest_post_dispatch` (as a real
+     * request's `serve_request()` runs them): a plain post becomes the route's own refusal answer, JSON and
+     * other routes keep WordPress's 403.
+     *
+     * @param array<string, mixed> $params
+     */
+    private function staleNonceAnswer(
+        string $route,
+        string $method,
+        string $contentType,
+        array $params,
+    ): \WP_REST_Response {
+        rest_get_server();
+        // phpcs:disable WordPress.Security.NonceVerification -- a test of WordPress's own cookie check
+        $result = rest_cookie_check_errors(null);
+        // phpcs:enable WordPress.Security.NonceVerification
+        self::assertInstanceOf(\WP_Error::class, $result);
+        self::assertSame('rest_cookie_invalid_nonce', $result->get_error_code());
+
+        $request = new \WP_REST_Request($method, $route);
+        $request->set_header('Content-Type', $contentType);
+        $request->set_body_params($params);
+        $response = apply_filters(
+            'rest_post_dispatch',
+            rest_convert_error_to_response($result),
+            rest_get_server(),
+            $request
+        );
+        self::assertInstanceOf(\WP_REST_Response::class, $response);
+
+        return $response;
+    }
+
+    /** @param array<string, mixed> $params */
+    private function staleNoncePost(string $contentType, array $params): \WP_REST_Response
+    {
+        return $this->staleNonceAnswer('/kalaka-portal/v1/card-payment', 'POST', $contentType, $params);
+    }
+
+    public function testAStaleWpRestNonceOnAPlainPostBecomesTheRefusals303AndCookie(): void
+    {
+        $this->owing();
+        $params = ['return_url' => home_url('/vissza/')];
+
+        // Logged out, with a bad nonce.
+        wp_set_current_user(0);
+        $GLOBALS['wp_rest_auth_cookie'] = true;
+        // phpcs:disable WordPress.Security.NonceVerification -- a test of WordPress's own cookie check
+        $_POST = ['_wpnonce' => 'kalaka_wrong'];
+        $_REQUEST = $_POST;
+        // phpcs:enable WordPress.Security.NonceVerification
+        $loggedOut = $this->staleNoncePost('application/x-www-form-urlencoded', $params);
+
+        // Logged in, with a bad nonce.
+        wp_set_current_user(self::factory()->user->create(['role' => 'subscriber']));
+        $GLOBALS['wp_rest_auth_cookie'] = true;
+        // phpcs:disable WordPress.Security.NonceVerification -- a test of WordPress's own cookie check
+        $_POST = ['_wpnonce' => 'kalaka_wrong'];
+        $_REQUEST = $_POST;
+        // phpcs:enable WordPress.Security.NonceVerification
+        $loggedIn = $this->staleNoncePost('application/x-www-form-urlencoded', $params);
+
+        // Logged in at render (the nonce was made for this person), logged out at post.
+        $user = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($user);
+        $rendered = wp_create_nonce('wp_rest');
+        wp_set_current_user(0);
+        $GLOBALS['wp_rest_auth_cookie'] = true;
+        // phpcs:disable WordPress.Security.NonceVerification -- a test of WordPress's own cookie check
+        $_POST = ['_wpnonce' => $rendered];
+        $_REQUEST = $_POST;
+        // phpcs:enable WordPress.Security.NonceVerification
+        $loggedOutAtPost = $this->staleNoncePost('application/x-www-form-urlencoded', $params);
+
+        $answers = ['logged out' => $loggedOut, 'logged in' => $loggedIn, 'logged out at post' => $loggedOutAtPost];
+        foreach ($answers as $label => $response) {
+            self::assertSame(303, $response->get_status(), $label);
+            self::assertSame(
+                home_url('/vissza/') . '#' . CardPaymentRoute::ERROR_ID,
+                $response->get_headers()['Location'] ?? null,
+                $label
+            );
+            self::assertStringStartsWith(
+                'kalaka_card_refusal=kalaka_card_nonce_invalid;',
+                (string) ($response->get_headers()['Set-Cookie'] ?? ''),
+                $label
+            );
+            self::assertStringContainsString(
+                'no-store',
+                (string) ($response->get_headers()['Cache-Control'] ?? ''),
+                $label
+            );
+        }
+        self::assertSame([], $this->provider->requests);
+    }
+
+    public function testAStaleWpRestNonceKeepsWordPresssRefusalForJsonAndOtherRoutes(): void
+    {
+        $this->owing();
+        wp_set_current_user(0);
+        $GLOBALS['wp_rest_auth_cookie'] = true;
+        // phpcs:disable WordPress.Security.NonceVerification -- a test of WordPress's own cookie check
+        $_POST = ['_wpnonce' => 'kalaka_wrong'];
+        $_REQUEST = $_POST;
+        // phpcs:enable WordPress.Security.NonceVerification
+
+        $json = $this->staleNoncePost('application/json', ['return_url' => home_url('/vissza/')]);
+        self::assertSame(403, $json->get_status());
+        self::assertSame('rest_cookie_invalid_nonce', $json->as_error()?->get_error_code());
+
+        $withdraw = $this->staleNonceAnswer(
+            '/kalaka-portal/v1/withdraw',
+            'POST',
+            'application/x-www-form-urlencoded',
+            ['return_url' => home_url('/vissza/')]
+        );
+        self::assertSame(403, $withdraw->get_status());
+        self::assertSame('rest_cookie_invalid_nonce', $withdraw->as_error()?->get_error_code());
+
+        $get = $this->staleNonceAnswer(
+            '/kalaka-portal/v1/card-payment',
+            'GET',
+            'application/x-www-form-urlencoded',
+            ['return_url' => home_url('/vissza/')]
+        );
+        self::assertSame(403, $get->get_status());
+    }
+
+    public function testAStaleWpRestNonceWithAForeignReturnAddressGoesHome(): void
+    {
+        $this->owing();
+        wp_set_current_user(0);
+        $GLOBALS['wp_rest_auth_cookie'] = true;
+        // phpcs:disable WordPress.Security.NonceVerification -- a test of WordPress's own cookie check
+        $_POST = ['_wpnonce' => 'kalaka_wrong'];
+        $_REQUEST = $_POST;
+        // phpcs:enable WordPress.Security.NonceVerification
+
+        $response = $this->staleNoncePost(
+            'application/x-www-form-urlencoded',
+            ['return_url' => 'https://elsewhere.example.net/']
+        );
+
+        self::assertSame(303, $response->get_status());
+        self::assertSame(
+            home_url('/') . '#' . CardPaymentRoute::ERROR_ID,
+            $response->get_headers()['Location'] ?? null
+        );
     }
 }

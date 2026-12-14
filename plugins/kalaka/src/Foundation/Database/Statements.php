@@ -202,18 +202,19 @@ final class Statements
     }
 
     /**
-     * Takes a MariaDB named lock without waiting (`GET_LOCK(name, 0)`). The lock belongs to the connection,
+     * Takes a MariaDB named lock (`GET_LOCK(name, $waitSeconds)`; 0 waits not at all, the default, so other
+     * callers are unchanged). [UNAPPROVED N2010] The lock belongs to the connection,
      * not to a transaction: it outlives commits and rollbacks and is freed when the connection closes.
      * WordPress Playground's SQLite has no named locks; there every call gets it.
      *
      * @return bool whether this connection holds the lock now
      */
-    public function getLock(string $name): bool
+    public function getLock(string $name, int $waitSeconds = 0): bool
     {
         if (self::onSqlite()) {
             return true;
         }
-        $rows = $this->select($this->prepare('SELECT GET_LOCK(%s, 0) AS got', [$name]));
+        $rows = $this->select($this->prepare('SELECT GET_LOCK(%s, %d) AS got', [$name, max(0, $waitSeconds)]));
 
         return ($rows[0]['got'] ?? null) === '1';
     }

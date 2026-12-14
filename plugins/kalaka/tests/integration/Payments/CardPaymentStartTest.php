@@ -108,7 +108,7 @@ final class CardPaymentStartTest extends PortalTestCase
         );
     }
 
-    public function testAStartThatCannotGetTheLockIsRefusedAsInFlightAndCallsNoProvider(): void
+    public function testAStartThatCannotGetTheLockWithinItsWaitIsRefusedAsInFlightAndCallsNoProvider(): void
     {
         $key = $this->stored('12A3');
         $this->charge($key, '5000');
@@ -117,7 +117,7 @@ final class CardPaymentStartTest extends PortalTestCase
         $other->query("SELECT GET_LOCK('" . $name . "', 0)");
 
         try {
-            (new CardPayments())->start($key);
+            (new CardPayments(lockWaitSeconds: 1))->start($key);
             self::fail('Nothing refused it.');
         } catch (CardPaymentInFlight $e) {
             self::assertSame('kalaka_card_payment_in_flight', $e->errorCode());
@@ -126,6 +126,32 @@ final class CardPaymentStartTest extends PortalTestCase
         } finally {
             $other->query("SELECT RELEASE_LOCK('" . $name . "')");
         }
+    }
+
+    public function testAStartWaitsForTheLockAndThenStartsWhenItIsFreedWithinTheWait(): void
+    {
+        $key = $this->stored('12A3');
+        $this->charge($key, '5000');
+        $name = (new NamedLock('card_' . $key->eventId . '_12a3'))->scoped();
+
+        // A second process holds the lock on its own connection, then frees it shortly after the start began
+        // waiting on it (a named lock is its holder connection's to release).
+        $code = '$c = new mysqli(' . var_export(DB_HOST, true) . ', ' . var_export(DB_USER, true) . ', '
+            . var_export(DB_PASSWORD, true) . ', ' . var_export(DB_NAME, true) . '); '
+            . '$c->query(' . var_export("SELECT GET_LOCK('" . $name . "', 0)", true) . '); usleep(1000000); '
+            . '$c->query(' . var_export("SELECT RELEASE_LOCK('" . $name . "')", true) . ');';
+        $process = proc_open([PHP_BINARY, '-r', $code], [], $pipes);
+        self::assertIsResource($process);
+        usleep(300000);
+
+        try {
+            $url = (new CardPayments(lockWaitSeconds: 5))->start($key);
+        } finally {
+            proc_close($process);
+        }
+
+        self::assertSame('https://pay.example.test/1', $url);
+        self::assertCount(1, $this->provider->requests);
     }
 
     public function testARequestInFlightAtTheProviderIsRefusedAndAPendingOneIsNot(): void

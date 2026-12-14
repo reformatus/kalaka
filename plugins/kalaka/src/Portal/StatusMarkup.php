@@ -91,6 +91,25 @@ final class StatusMarkup
      */
     public const WITHDRAW_CLOSED = 'A jelentkezés időközben lezárult, ezért a lemondás nem sikerült.';
 
+    /** T1533 (owner, 2026-12-14) `kalaka_card_payment_unavailable`: a card payment cannot be started now. */
+    public const CARD_UNAVAILABLE = 'Most nem tudsz bankkártyával fizetni. Próbáld újra később.';
+
+    /** T1534 (owner, 2026-12-14) `kalaka_no_payment_provider`: no provider can take this payment. */
+    public const CARD_NO_PROVIDER = 'A bankkártyás fizetés jelenleg nem érhető el.';
+
+    /**
+     * T1535 (owner, 2026-12-14, for the case that remains) `kalaka_card_payment_in_flight`: an earlier card
+     * payment has not settled and cannot be replaced, or a racing start held the lock past its wait.
+     */
+    public const CARD_IN_FLIGHT = 'Egy korábbi bankkártyás fizetésed még nem zárult le,'
+        . ' ezért most nem indíthatsz újat.';
+
+    /**
+     * T1536 (owner, 2026-12-14) `kalaka_card_nonce_invalid`, `kalaka_card_amount_refused` and `kalaka_invalid_input`:
+     * the page the post came from was out of date, so the payment never started.
+     */
+    public const CARD_STALE = 'Az oldal nem volt naprakész, ezért a fizetés nem indult el. Próbáld újra.';
+
     /** The status block "Jelentkezésem állapota". */
     public static function status(?RegistrationStatusView $view, bool $badLink, ?WithdrawOffer $withdraw = null): string
     {
@@ -114,7 +133,7 @@ final class StatusMarkup
                 return $html . self::box(
                     '<p><strong>Várólistán vagy.</strong> Amíg nem kerülsz be, nem kell fizetned.</p>',
                     'very-light-gray'
-                ) . self::withdraw($withdraw) . '</section>';
+                ) . self::cardError($view) . self::withdraw($withdraw) . '</section>';
             case RegistrationStatus::Withdrawn:
                 return $html . '<p><strong>Lemondtad ezt a jelentkezést.</strong></p>' . self::moneySection($view)
                     . self::withdraw($withdraw)
@@ -129,7 +148,7 @@ final class StatusMarkup
 
         $payment = $view->payment;
         if ($payment === null) {
-            return $html . self::withdraw($withdraw) . '</section>';
+            return $html . self::cardError($view) . self::withdraw($withdraw) . '</section>';
         }
         $confirmed = $view->confirmation !== null && $view->confirmation->confirmed;
         if ($payment->overdue) {
@@ -207,8 +226,10 @@ final class StatusMarkup
     private static function moneySection(RegistrationStatusView $view, bool $card = false): string
     {
         $button = $card ? self::payByCard($view) : '';
+        // Where the card buttons stand, above them; with none there it stands alone. [UNAPPROVED N2007]
+        $error = self::cardError($view);
         if (!$view->showsMoney()) {
-            return $button;
+            return $error . $button;
         }
         $own = self::table($view->money);
         $day = $view->paymentDeadlineDay();
@@ -220,10 +241,10 @@ final class StatusMarkup
         }
         $note = '<p>Az átutalásokat kézzel rögzítjük, ezért néhány napba is telhet, mire itt megjelennek.</p>';
         if ($view->otherPayerMoney === []) {
-            return '<h3>Pénzügyek</h3>' . $own . $note . $button;
+            return '<h3>Pénzügyek</h3>' . $own . $note . $error . $button;
         }
 
-        $columns = '<div class="kalaka-money-column kalaka-money-participant">' . $own . $button . '</div>';
+        $columns = '<div class="kalaka-money-column kalaka-money-participant">' . $own . $error . $button . '</div>';
         foreach ($view->otherPayerMoney as $other) {
             $columns .= '<div class="kalaka-money-column kalaka-money-other"><h4>' . esc_html($other->label)
                 . '</h4>' . self::table($other->money) . '</div>';
@@ -446,6 +467,39 @@ final class StatusMarkup
             MoneyText::of($offer->retained),
             MoneyText::of($offer->surplus),
         );
+    }
+
+    /**
+     * A refused card payment: the same alert a refused withdrawal shows (`role="alert"`, `tabindex="-1"`, the
+     * theme adapter's error colour through `ThemeStyle::errorColor()`), at the card buttons' place.
+     * [UNAPPROVED N2007] It never shows the code itself.
+     */
+    private static function cardError(RegistrationStatusView $view): string
+    {
+        $text = $view->cardRefusal === null ? null : self::cardRefusalText($view->cardRefusal);
+        if ($text === null) {
+            return '';
+        }
+        $colour = ThemeStyle::errorColor() ?? '#cc1818';
+
+        return '<p id="' . esc_attr(CardPaymentRoute::ERROR_ID) . '" class="kalaka-card-error" role="alert"'
+            . ' tabindex="-1" style="' . esc_attr('color: ' . $colour) . '">' . esc_html($text) . '</p>';
+    }
+
+    /**
+     * [UNAPPROVED N2007] What a refused card payment shows, by the route's code (T1533 to T1536 are the
+     * owner's, 2026-12-14): the stale-page codes share one text, and any other code gets the generic text of
+     * `kalaka_system_failure`.
+     */
+    public static function cardRefusalText(string $code): string
+    {
+        return match ($code) {
+            'kalaka_card_payment_unavailable' => self::CARD_UNAVAILABLE,
+            'kalaka_no_payment_provider' => self::CARD_NO_PROVIDER,
+            'kalaka_card_payment_in_flight' => self::CARD_IN_FLIGHT,
+            'kalaka_card_nonce_invalid', 'kalaka_card_amount_refused', 'kalaka_invalid_input' => self::CARD_STALE,
+            default => (new SystemFailure())->publicMessage(),
+        };
     }
 
     /**
