@@ -550,7 +550,6 @@ function initInserted(form, roots, swappedKeys) {
  *
  * @param {HTMLFormElement} form
  * @param {{availability: Object, parts: Object, branches: Object}} answer
- * @return {Element[]} the branch roots put in
  */
 function apply(form, { availability, parts, branches }) {
 	const started = forms.get(form);
@@ -594,35 +593,32 @@ function apply(form, { availability, parts, branches }) {
 		}
 	}
 	initInserted(form, inserted, swappedKeys);
-
-	return inserted;
 }
 
 /**
- * Whether a branch just put in opens with an answer (a prefill, a draft value, an unticked box, which
- * the server stores as 0). The server walked the request's answers, which did not have it, so a chain
- * that reads it was judged on an empty field: one more re-fetch is due. It ends by itself, as each
- * branch is put in once.
+ * Whether a trigger answers now that the request did not have: a field of a branch just put in that opens
+ * with a value (a prefill, a draft, an unticked box, which the server stores as 0), or of a branch shown
+ * again with what was typed in it. The server judged the form without it, so one more re-fetch is due.
+ * It ends: what a field shows depends only on the fields before it.
  *
  * @param {HTMLFormElement} form
- * @param {Element[]}       roots the branch roots `apply()` put in
- * @return {boolean} Whether one of their fields now answers.
+ * @param {Object}          sent the answers the applied request carried
+ * @return {boolean} Whether there is such a trigger.
  */
-function broughtAnswers(form, roots) {
+function unsentTrigger(form, sent) {
 	const answers = answersOf(form);
 
-	return roots.some((root) =>
-		[...root.querySelectorAll('[data-kalaka-field]')].some((wrapper) => {
-			const value = answers[wrapper.getAttribute('data-kalaka-field')];
+	return (forms.get(form).triggers ?? []).some((key) => {
+		const value = answers[key];
 
-			// An unticked box (false) is an answer, unlike an empty text or no option.
-			return (
-				value !== undefined &&
-				value !== '' &&
-				!(Array.isArray(value) && value.length === 0)
-			);
-		})
-	);
+		// An unticked box (false) is an answer, unlike an empty text or no option.
+		return (
+			!Object.hasOwn(sent, key) &&
+			value !== undefined &&
+			value !== '' &&
+			!(Array.isArray(value) && value.length === 0)
+		);
+	});
 }
 
 function hasPages(started) {
@@ -1273,9 +1269,10 @@ async function run(form) {
 
 	let response;
 	let checked = null;
+	let request;
 	do {
 		started.dirty = false;
-		const request = { version: started.version, answers: answersOf(form) };
+		request = { version: started.version, answers: answersOf(form) };
 		if (started.checking !== null) {
 			request.page = started.checking;
 			checked = started.checking;
@@ -1313,13 +1310,13 @@ async function run(form) {
 			alertOf(form).textContent = '';
 			started.stale = false;
 		}
-		const inserted = apply(form, body);
+		apply(form, body);
 		applied = body.availability;
 		if (started.wantAccount && body.account) {
 			started.wantAccount = false;
 			applyAccount(form, body.account);
 		}
-		again = broughtAnswers(form, inserted);
+		again = unsentTrigger(form, request.answers);
 	}
 	reflect(form);
 

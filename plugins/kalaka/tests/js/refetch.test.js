@@ -557,7 +557,7 @@ describe('a withheld branch arriving in branches (#383)', () => {
 		choose(root(), 'fee', 'extra');
 		await settle();
 
-		// Two requests: inserting nothing new on the second ends it.
+		// Two requests: the second carried it, so nothing is left unsent.
 		expect(globalThis.fetch).toHaveBeenCalledTimes(2);
 		expect(sentBody(0).answers).not.toHaveProperty('supporter');
 		expect(sentBody(1).answers.supporter).toBe(value);
@@ -575,6 +575,33 @@ describe('a withheld branch arriving in branches (#383)', () => {
 
 	test('an inserted unticked box is an answer too, and is sent in one more re-fetch', async () => {
 		await arriveWith(consent('supporter'), false);
+	});
+
+	test('a filled field of a branch shown again is sent in one more re-fetch', async () => {
+		const page = form(
+			radios('fee', ['basic', 'extra']) +
+				anchor(0) +
+				branch(0, 1, text('plain_note'), true),
+			{ triggers: ['fee', 'supporter'] }
+		);
+		globalThis.fetch.mockResolvedValue(respond(200, answer('extra')));
+		await load(page);
+		choose(root(), 'fee', 'extra');
+		await settle();
+		type(root(), 'supporter', 'typed');
+		await settle();
+		globalThis.fetch.mockResolvedValue(respond(200, answer('basic')));
+		choose(root(), 'fee', 'basic');
+		await settle();
+		globalThis.fetch.mockClear();
+
+		// Shown again: the request that shows it could not carry what it holds, the next one does.
+		globalThis.fetch.mockResolvedValue(respond(200, answer('extra')));
+		choose(root(), 'fee', 'extra');
+		await settle();
+		expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+		expect(sentBody(0).answers).not.toHaveProperty('supporter');
+		expect(sentBody(1).answers.supporter).toBe('typed');
 	});
 
 	test('a withheld chain inside an answer-driven branch lands at its anchor there', async () => {
