@@ -270,6 +270,45 @@ final class FormBlockTest extends FormsTestCase
         self::assertStringNotContainsString('data-kalaka-branch="1"', $html);
         self::assertFalse($this->isDisabled($html, 'one'));
         self::assertStringNotContainsString('name="other"', $html);
+        // Its inert anchor stands at the chain's place for a branch that starts to hold later (#383).
+        self::assertSame(1, substr_count($html, '<template data-kalaka-branch-anchor="0"></template>'));
+    }
+
+    /** #383: a block that sits only in a branch the page does not ship still gets its assets at load. */
+    public function testAWithdrawnBranchBlocksAssetsAreEnqueuedAtLoad(): void
+    {
+        wp_register_script_module('kalaka-test-assets-module', 'https://example.org/test.js');
+        wp_register_script('kalaka-test-assets-script', 'https://example.org/test.js');
+        wp_register_style('kalaka-test-assets-style', 'https://example.org/test.css');
+        wp_register_style('kalaka-test-assets-vstyle', 'https://example.org/test.css');
+        register_block_type('kalaka-test/withheld-assets', [
+            'render_callback' => static fn (): string => '<p>assets</p>',
+            'view_script_module_ids' => ['kalaka-test-assets-module'],
+            'view_script_handles' => ['kalaka-test-assets-script'],
+            'style_handles' => ['kalaka-test-assets-style'],
+            'view_style_handles' => ['kalaka-test-assets-vstyle'],
+        ]);
+        try {
+            // The branch reads an event value that does not hold: its block never renders on the page.
+            $never = ['match' => 'all', 'items' => [
+                ['key' => 'event.name', 'operator' => 'equals', 'value' => 'Ilyen nevű tábor nincs'],
+            ]];
+            $id = $this->formOf(
+                $this->branch('if', $never, '<!-- wp:kalaka-test/withheld-assets /-->')
+                . $this->branch('else', null, $this->field('text', 'other'))
+            );
+
+            $html = $this->render($id);
+
+            self::assertStringNotContainsString('assets</p>', $html);
+            self::assertStringContainsString('<template data-kalaka-branch-anchor="0"></template>', $html);
+            self::assertContains('kalaka-test-assets-module', wp_script_modules()->get_queue());
+            self::assertContains('kalaka-test-assets-script', wp_scripts()->queue);
+            self::assertContains('kalaka-test-assets-style', wp_styles()->queue);
+            self::assertContains('kalaka-test-assets-vstyle', wp_styles()->queue);
+        } finally {
+            unregister_block_type('kalaka-test/withheld-assets');
+        }
     }
 
     public function testAChoiceFieldRendersOnlyTheOptionsItOffers(): void

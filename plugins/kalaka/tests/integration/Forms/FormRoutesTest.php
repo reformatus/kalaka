@@ -298,6 +298,231 @@ final class FormRoutesTest extends FormsTestCase
         self::assertStringNotContainsString('value="pro_a"', (string) ((array) $basic['parts'])['modules']);
     }
 
+    /** @param list<array<string, mixed>> $items @return array<string, mixed> */
+    private function allOf(array $items): array
+    {
+        return ['match' => 'all', 'items' => $items];
+    }
+
+    /** @return array<string, mixed> */
+    private function item(string $key, string $operator, mixed $value): array
+    {
+        return ['key' => $key, 'operator' => $operator, 'value' => $value];
+    }
+
+    /** @param array<string, mixed>|null $condition */
+    private function branch(string $name, ?array $condition, string $inner): string
+    {
+        $attributes = $condition === null ? '' : ' ' . wp_json_encode(['condition' => $condition]);
+
+        return '<!-- wp:kalaka/' . $name . $attributes . ' -->' . $inner . '<!-- /wp:kalaka/' . $name . ' -->';
+    }
+
+    /**
+     * #383's cases in one form: chain 0 `fee = extra AND event.seats_left > 0` (supporter / plain_note),
+     * chain 1 `event.seats_left = 0` alone (full_note / open_note), chain 2 the answer-driven
+     * `fee = basic` holding chain 3, a withheld chain inside it (inner_open / inner_full).
+     */
+    private function withheldChainsForm(int $capacity = 10): int
+    {
+        $seatsPositive = $this->allOf([$this->item('event.seats_left', 'greaterThan', '0')]);
+
+        return $this->openForm(
+            $this->slotFields()
+            . $this->field('choice', 'fee', ['options' => [
+                ['value' => 'basic', 'label' => 'Alap'],
+                ['value' => 'extra', 'label' => 'Támogatott'],
+            ]])
+            . $this->branch('if', $this->allOf([
+                $this->item('fee', 'equals', 'extra'),
+                $this->item('event.seats_left', 'greaterThan', '0'),
+            ]), $this->field('text', 'supporter', ['required' => true]))
+            . $this->branch('else', null, $this->field('text', 'plain_note'))
+            . $this->branch(
+                'if',
+                $this->allOf([$this->item('event.seats_left', 'equals', '0')]),
+                $this->field('text', 'full_note')
+            )
+            . $this->branch('else', null, $this->field('text', 'open_note'))
+            . $this->branch(
+                'if',
+                $this->when('fee', 'basic'),
+                $this->branch('if', $seatsPositive, $this->field('text', 'inner_open'))
+                . $this->branch('else', null, $this->field('text', 'inner_full'))
+            ),
+            $capacity
+        );
+    }
+
+    public function testBranchesCarryOnlyTheHeldBranchOfAWithheldChain(): void
+    {
+        $form = $this->withheldChainsForm();
+
+        // `fee = extra` with seats left: the AND chain's `if` holds, the seats = 0 chain's `else` holds,
+        // and the answer-driven chain around chain 3 does not, so chain 3 sends nothing at all (#383).
+        $extra = $this->data($this->post($form, 'availability', $this->availabilityBody($form, ['fee' => 'extra'])));
+        self::assertSame([0, 1, 3], $extra['availability']['withheld']);
+        self::assertSame([0, 1, null, null], $extra['availability']['chains']);
+        $branches = (array) $extra['branches'];
+        self::assertSame([0, 1], array_keys($branches));
+        self::assertStringStartsWith('<div data-kalaka-chain="0" data-kalaka-branch="0">', trim($branches[0]));
+        self::assertStringContainsString('data-kalaka-field="supporter"', $branches[0]);
+        self::assertStringContainsString(
+            '<span id="kalaka-field-supporter-error" class="kalaka-field__error" hidden></span>',
+            $branches[0]
+        );
+        self::assertStringNotContainsString('plain_note', $branches[0]);
+        self::assertStringContainsString('data-kalaka-field="open_note"', $branches[1]);
+        self::assertStringNotContainsString('full_note', $branches[1]);
+        self::assertStringNotContainsString('inner_open', wp_json_encode($branches));
+
+        // `fee = basic`: the AND chain's `else` holds and the withheld chain inside the answer-driven
+        // branch that now holds sends its own held branch; the other branches' markup is nowhere.
+        $basic = $this->data($this->post($form, 'availability', $this->availabilityBody($form, ['fee' => 'basic'])));
+        $branches = (array) $basic['branches'];
+        self::assertSame([0, 1, 3], array_keys($branches));
+        self::assertStringContainsString('data-kalaka-field="plain_note"', $branches[0]);
+        self::assertStringNotContainsString('supporter', $branches[0]);
+        self::assertStringContainsString('data-kalaka-field="inner_open"', $branches[3]);
+        self::assertStringNotContainsString('inner_full', $branches[3]);
+    }
+
+    public function testBranchesForSeatsLeftEqualsZeroAlone(): void
+    {
+        $form = $this->withheldChainsForm(0);
+
+        $extra = $this->data($this->post($form, 'availability', $this->availabilityBody($form, ['fee' => 'extra'])));
+        $branches = (array) $extra['branches'];
+        self::assertSame([0, 1], array_keys($branches));
+        // No places left: the AND chain falls to its `else`, the seats = 0 chain's `if` holds.
+        self::assertStringContainsString('data-kalaka-field="plain_note"', $branches[0]);
+        self::assertStringNotContainsString('supporter', $branches[0]);
+        self::assertStringContainsString('<div data-kalaka-chain="1" data-kalaka-branch="0">', $branches[1]);
+        self::assertStringContainsString('data-kalaka-field="full_note"', $branches[1]);
+        self::assertStringNotContainsString('open_note', $branches[1]);
+
+        $basic = $this->data($this->post($form, 'availability', $this->availabilityBody($form, ['fee' => 'basic'])));
+        $branches = (array) $basic['branches'];
+        self::assertSame([0, 1, 3], array_keys($branches));
+        self::assertStringContainsString('data-kalaka-field="inner_full"', $branches[3]);
+        self::assertStringNotContainsString('inner_open', $branches[3]);
+    }
+
+    public function testANestedWithheldChainInsideAWithheldBranchSendsOnlyWhatHolds(): void
+    {
+        $inner = $this->branch(
+            'if',
+            $this->allOf([$this->item('event.seats_left', 'equals', '0')]),
+            $this->field('text', 'inner_full')
+        ) . $this->branch('else', null, $this->field('text', 'inner_open'));
+        $content = $this->slotFields()
+            . $this->branch(
+                'if',
+                $this->allOf([$this->item('event.seats_left', 'greaterThan', '0')]),
+                $inner
+            )
+            . $this->branch('else', null, $this->field('text', 'outer_else'));
+
+        $open = $this->openForm($content, 10);
+        $data = $this->data($this->post($open, 'availability', $this->availabilityBody($open)));
+        $branches = (array) $data['branches'];
+        self::assertSame([0, 1], array_keys($branches));
+        // The outer branch carries the inner chain's anchor and its held branch, nothing of the other.
+        self::assertStringContainsString('<template data-kalaka-branch-anchor="1"></template>', $branches[0]);
+        self::assertStringContainsString('data-kalaka-field="inner_open"', $branches[0]);
+        self::assertStringNotContainsString('inner_full', $branches[0]);
+        self::assertStringNotContainsString('outer_else', $branches[0]);
+        self::assertStringContainsString('data-kalaka-field="inner_open"', $branches[1]);
+
+        $full = $this->openForm($content, 0);
+        $data = $this->data($this->post($full, 'availability', $this->availabilityBody($full)));
+        $branches = (array) $data['branches'];
+        // The outer branch does not hold: no inner branch is sent with it, or on its own.
+        self::assertSame([0], array_keys($branches));
+        self::assertStringContainsString('data-kalaka-field="outer_else"', $branches[0]);
+        self::assertStringNotContainsString('inner_open', $branches[0]);
+        self::assertStringNotContainsString('inner_full', $branches[0]);
+    }
+
+    public function testABranchSentLaterOffersOnlyItsOptionsAndHoldsItsGrid(): void
+    {
+        $never = $this->when('fee', 'extra');
+        $form = $this->openForm(
+            $this->slotFields() . $this->field('choice', 'fee', ['options' => [
+                ['value' => 'basic', 'label' => 'Alap'],
+                ['value' => 'extra', 'label' => 'Támogatott'],
+            ]])
+            . $this->branch(
+                'if',
+                $this->allOf([$this->item('event.seats_left', 'greaterThan', '0')]),
+                $this->field('choice', 'module', ['options' => [
+                    ['value' => 'free', 'label' => 'Szabad'],
+                    ['value' => 'paid', 'label' => 'Fizetős', 'condition' => $never],
+                ]]) . $this->block('kalaka/choice-grid', [
+                    'label' => 'Részvétel',
+                    'options' => [['value' => 'yes', 'label' => 'Igen']],
+                    'rows' => [
+                        ['key' => 'friday', 'label' => 'Péntek'],
+                        ['key' => 'saturday', 'label' => 'Szombat'],
+                    ],
+                ])
+            )
+        );
+
+        $data = $this->data($this->post(
+            $form,
+            'availability',
+            $this->availabilityBody($form, self::ANSWERS + ['fee' => 'basic'])
+        ));
+        $html = ((array) $data['branches'])[0];
+
+        self::assertStringContainsString('value="free"', $html);
+        self::assertStringNotContainsString('value="paid"', $html);
+        foreach (['friday', 'saturday'] as $row) {
+            self::assertTrue($data['availability']['fields'][$row]);
+            self::assertStringContainsString('name="' . $row . '"', $html);
+        }
+        $tags = new \WP_HTML_Tag_Processor($html);
+        while ($tags->next_tag('input')) {
+            self::assertNull($tags->get_attribute('disabled'));
+        }
+    }
+
+    public function testBranchesOnAPageThatShows(): void
+    {
+        $form = $this->openForm(
+            $this->page($this->slotFields() . $this->field('choice', 'fee', ['options' => [
+                ['value' => 'basic', 'label' => 'Alap'],
+                ['value' => 'extra', 'label' => 'Támogatott'],
+            ]]))
+            . $this->page(
+                $this->branch(
+                    'if',
+                    $this->allOf([$this->item('event.seats_left', 'greaterThan', '0')]),
+                    $this->field('text', 'supporter')
+                ) . $this->branch('else', null, $this->field('text', 'plain_note')),
+                ['condition' => $this->when('fee', 'extra')]
+            )
+        );
+
+        $extra = $this->data($this->post(
+            $form,
+            'availability',
+            $this->availabilityBody($form, self::ANSWERS + ['fee' => 'extra'], 1)
+        ));
+        $branches = (array) $extra['branches'];
+        self::assertSame([0], array_keys($branches));
+        self::assertStringContainsString('data-kalaka-field="supporter"', $branches[0]);
+
+        // The page does not show: its withheld branch is not sent.
+        $basic = $this->data($this->post(
+            $form,
+            'availability',
+            $this->availabilityBody($form, self::ANSWERS + ['fee' => 'basic'], 0)
+        ));
+        self::assertEquals(new \stdClass(), $basic['branches']);
+    }
+
     public function testAFormWithoutOptionConditionsHasNoPartsAndTheJsonHasObjects(): void
     {
         $form = $this->openForm();
@@ -307,7 +532,7 @@ final class FormRoutesTest extends FormsTestCase
         self::assertSame(200, $response->get_status());
         self::assertSame(
             '{"availability":{"fields":{"name":true,"email":true},"chains":[],"options":[],"triggers":[],'
-            . '"withheld":[],"pages":[],"errors":{}},"parts":{}}',
+            . '"withheld":[],"pages":[],"errors":{}},"parts":{},"branches":{}}',
             wp_json_encode($response->get_data())
         );
     }

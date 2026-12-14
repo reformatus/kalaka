@@ -60,10 +60,39 @@ final class ChainMarks
     /** Set by `prune()` on the branch of a withheld chain it keeps: that branch shows. */
     public const SHOWN_ATTRIBUTE = 'kalakaShown';
 
+    /** The attribute of the inert anchor a withheld chain leaves at its place (`anchorHtml()`). */
+    public const ANCHOR_ATTRIBUTE = 'data-kalaka-branch-anchor';
+
+    /** The anchor's markup: an inert template (no layout effect) carrying its chain's number. */
+    public static function anchorHtml(int $chain): string
+    {
+        return sprintf('<template %s="%d"></template>', self::ANCHOR_ATTRIBUTE, $chain);
+    }
+
+    /**
+     * The anchor as a freeform block, so it renders (as its HTML) wherever the chain stood.
+     *
+     * @return array<string, mixed>
+     */
+    public static function anchorBlock(int $chain): array
+    {
+        $html = self::anchorHtml($chain);
+
+        return [
+            'blockName' => null,
+            'attrs' => [],
+            'innerBlocks' => [],
+            'innerHTML' => $html,
+            'innerContent' => [$html],
+        ];
+    }
+
     /**
      * Withholds branches from marked blocks (N11): of each chain in `$withheld` only the branch given
      * there stays, marked shown; the chain's other branches, and everything inside them, are dropped. A
-     * chain withheld with null keeps no branch.
+     * chain withheld with null keeps no branch. At the place of every withheld chain one inert anchor
+     * block stays (`anchorBlock()`), whether a branch stays or not, so the page's script can put a
+     * branch that starts to hold there later without ever having received the branches that do not.
      *
      * @param list<array<string, mixed>> $blocks blocks `mark()` returned
      * @param array<int, int|null> $withheld chain number → the branch to keep
@@ -76,7 +105,9 @@ final class ChainMarks
         }
 
         $kept = [];
+        $anchored = [];
         foreach ($blocks as $block) {
+            self::anchor($kept, $anchored, $block, $withheld);
             $pruned = self::pruned($block, $withheld);
             if ($pruned !== null) {
                 $kept[] = $pruned;
@@ -84,6 +115,63 @@ final class ChainMarks
         }
 
         return $kept;
+    }
+
+    /**
+     * One withheld branch of marked blocks, pruned as the page prunes it when that branch is the one
+     * that holds (`prune()` on its own block, with no anchor for its own chain: the branch itself is
+     * what lands at its chain's anchor). Null when the branch is not the kept one.
+     *
+     * @param array<string, mixed> $block a branch block `mark()` returned
+     * @param array<int, int|null> $withheld chain number → the branch to keep
+     * @return array<string, mixed>|null
+     */
+    public static function pruneBranch(array $block, array $withheld): ?array
+    {
+        return self::pruned($block, $withheld);
+    }
+
+    /**
+     * The branch block of one chain in marked blocks, wherever it sits; null when there is none.
+     *
+     * @param list<array<string, mixed>> $blocks blocks `mark()` returned
+     * @return array<string, mixed>|null
+     */
+    public static function branchOf(array $blocks, int $chain, int $branch): ?array
+    {
+        foreach ($blocks as $block) {
+            if (self::of($block) === [$chain, $branch]) {
+                return $block;
+            }
+            $found = self::branchOf(
+                is_array($block['innerBlocks'] ?? null) ? array_values($block['innerBlocks']) : [],
+                $chain,
+                $branch
+            );
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Puts the chain's anchor at the head of `$kept` when `$block` is the first branch of a withheld
+     * chain in its sequence and no anchor for it stands there yet.
+     *
+     * @param list<array<string, mixed>> $kept
+     * @param array<int, bool> $anchored
+     * @param array<string, mixed> $block
+     * @param array<int, int|null> $withheld
+     */
+    private static function anchor(array &$kept, array &$anchored, array $block, array $withheld): void
+    {
+        $marks = self::of($block);
+        if ($marks !== null && array_key_exists($marks[0], $withheld) && !isset($anchored[$marks[0]])) {
+            $anchored[$marks[0]] = true;
+            $kept[] = self::anchorBlock($marks[0]);
+        }
     }
 
     /**
@@ -108,14 +196,28 @@ final class ChainMarks
         $content = [];
         $inner = [];
         $index = 0;
+        $anchored = [];
         $blocks = is_array($block['innerBlocks']) ? array_values($block['innerBlocks']) : [];
         foreach (is_array($block['innerContent'] ?? null) ? $block['innerContent'] : [] as $chunk) {
             if (is_string($chunk)) {
                 $content[] = $chunk;
                 continue;
             }
-            $child = $blocks[$index++] ?? null;
-            $child = is_array($child) ? self::pruned($child, $withheld) : null;
+            $next = $blocks[$index++] ?? null;
+            if (is_array($next)) {
+                // The withheld chain's anchor stands where its first branch stood, kept or dropped.
+                $marks = self::of($next);
+                if (
+                    $marks !== null
+                    && array_key_exists($marks[0], $withheld)
+                    && !isset($anchored[$marks[0]])
+                ) {
+                    $anchored[$marks[0]] = true;
+                    $content[] = null;
+                    $inner[] = self::anchorBlock($marks[0]);
+                }
+            }
+            $child = is_array($next) ? self::pruned($next, $withheld) : null;
             if ($child !== null) {
                 $content[] = null;
                 $inner[] = $child;

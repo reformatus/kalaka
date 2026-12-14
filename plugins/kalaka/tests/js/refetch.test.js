@@ -1,12 +1,16 @@
 import {
+	consent,
+	anchor,
 	AVAILABILITY_URL,
 	branch,
 	checkboxes,
 	choose,
 	FAILURE,
+	field,
 	form,
 	hidden,
 	load,
+	page as formPage,
 	radios,
 	respond,
 	sentBody,
@@ -469,6 +473,362 @@ describe('a change of a trigger', () => {
 
 		expect(alert().textContent).toBe('Lépj be újra. Bejelentkezés');
 		expect(alert().querySelector('a').getAttribute('href')).toBe(loginUrl);
+	});
+});
+
+describe('a withheld branch arriving in branches (#383)', () => {
+	/** The page as served: only the `else` of withheld chain 0 shipped, at its anchor. */
+	const withheldPage = form(
+		radios('fee', ['basic', 'extra']) +
+			anchor(0) +
+			branch(0, 1, text('plain_note'), true),
+		{ triggers: ['fee'] }
+	);
+
+	const answer = (fee) => ({
+		availability: {
+			fields: { fee: true, supporter: fee === 'extra', plain_note: fee !== 'extra' },
+			chains: [fee === 'extra' ? 0 : 1],
+			options: {},
+			triggers: ['fee'],
+			withheld: [0],
+		},
+		parts: {},
+		branches:
+			fee === 'extra'
+				? { 0: branch(0, 0, text('supporter'), true) }
+				: { 0: branch(0, 1, text('plain_note'), true) },
+	});
+
+	test('is put in at its anchor, hides and swaps with its else, and keeps typed answers', async () => {
+		globalThis.fetch.mockResolvedValue(respond(200, answer('extra')));
+		await load(withheldPage);
+		expect(document.querySelector('[name="supporter"]')).toBeNull();
+		type(root(), 'plain_note', 'kept');
+
+		choose(root(), 'fee', 'extra');
+		await settle();
+		const supporter = document.querySelector('[name="supporter"]');
+		expect(supporter).not.toBeNull();
+		expect(supporter.closest('[data-kalaka-chain]').hidden).toBe(false);
+		expect(supporter.disabled).toBe(false);
+		expect(document.querySelector('[name="plain_note"]').value).toBe('kept');
+		type(root(), 'supporter', 'typed');
+
+		globalThis.fetch.mockResolvedValue(respond(200, answer('basic')));
+		choose(root(), 'fee', 'basic');
+		await settle();
+		expect(supporter.closest('[data-kalaka-chain]').hidden).toBe(true);
+		expect(supporter.disabled).toBe(true);
+		expect(supporter.value).toBe('typed');
+
+		// The server sends the held branch again; it is already in the page, so nothing is replaced.
+		globalThis.fetch.mockResolvedValue(respond(200, answer('extra')));
+		choose(root(), 'fee', 'extra');
+		await settle();
+		expect(root().querySelectorAll('[data-kalaka-field="supporter"]')).toHaveLength(1);
+		expect(document.querySelector('[name="supporter"]')).toBe(supporter);
+		expect(supporter.value).toBe('typed');
+		expect(supporter.closest('[data-kalaka-chain]').hidden).toBe(false);
+	});
+
+	/** The withheld branch arrives holding `inner`; an answer-driven chain 1 after it reads its field. */
+	async function arriveWith(inner, value) {
+		const page = form(
+			radios('fee', ['basic', 'extra']) +
+				anchor(0) +
+				branch(0, 1, text('plain_note'), true) +
+				branch(1, 0, off(text('reads_it'))),
+			{ triggers: ['fee', 'supporter'] }
+		);
+		const withChain = (held) => {
+			const response = answer('extra');
+			response.availability.chains = [0, held];
+			response.availability.fields.reads_it = held === 0;
+			response.branches = { 0: branch(0, 0, inner, true) };
+
+			return response;
+		};
+		// The first walk had no value for the field; the second one, which has it, holds chain 1.
+		globalThis.fetch
+			.mockResolvedValueOnce(respond(200, withChain(null)))
+			.mockResolvedValue(respond(200, withChain(0)));
+		await load(page);
+		choose(root(), 'fee', 'extra');
+		await settle();
+
+		// Two requests: the second carried it, so nothing is left unsent.
+		expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+		expect(sentBody(0).answers).not.toHaveProperty('supporter');
+		expect(sentBody(1).answers.supporter).toBe(value);
+		const reads = document.querySelector('[name="reads_it"]');
+		expect(reads.closest('[data-kalaka-chain]').hidden).toBe(false);
+		expect(reads.disabled).toBe(false);
+	}
+
+	test('an inserted field opening with a value is sent in one more re-fetch', async () => {
+		await arriveWith(
+			text('supporter').replace('<input', '<input value="Elek"'),
+			'Elek'
+		);
+	});
+
+	test('an inserted unticked box is an answer too, and is sent in one more re-fetch', async () => {
+		await arriveWith(consent('supporter'), false);
+	});
+
+	test('a filled field of a branch shown again is sent in one more re-fetch', async () => {
+		const page = form(
+			radios('fee', ['basic', 'extra']) +
+				anchor(0) +
+				branch(0, 1, text('plain_note'), true),
+			{ triggers: ['fee', 'supporter'] }
+		);
+		globalThis.fetch.mockResolvedValue(respond(200, answer('extra')));
+		await load(page);
+		choose(root(), 'fee', 'extra');
+		await settle();
+		type(root(), 'supporter', 'typed');
+		await settle();
+		globalThis.fetch.mockResolvedValue(respond(200, answer('basic')));
+		choose(root(), 'fee', 'basic');
+		await settle();
+		globalThis.fetch.mockClear();
+
+		// Shown again: the request that shows it could not carry what it holds, the next one does.
+		globalThis.fetch.mockResolvedValue(respond(200, answer('extra')));
+		choose(root(), 'fee', 'extra');
+		await settle();
+		expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+		expect(sentBody(0).answers).not.toHaveProperty('supporter');
+		expect(sentBody(1).answers.supporter).toBe('typed');
+	});
+
+	test('a withheld chain inside an answer-driven branch lands at its anchor there', async () => {
+		const nested = form(
+			radios('fee', ['basic', 'extra']) +
+				branch(
+					0,
+					0,
+					anchor(1) +
+						branch(1, 0, off(text('inner_if'))) +
+						branch(1, 1, off(text('inner_else')))
+				) +
+				branch(0, 1, text('outer_else'), true),
+			{ triggers: ['fee'] }
+		);
+		const nestedAnswer = (fee) => ({
+			availability: {
+				fields: {
+					fee: true,
+					inner_if: fee === 'extra',
+					inner_else: fee === 'basic',
+					outer_else: fee === 'basic',
+				},
+				chains: fee === 'extra' ? [0, 1] : [0, 0],
+				options: {},
+				triggers: ['fee'],
+				withheld: [1],
+			},
+			parts: {},
+			branches: {
+				1:
+					fee === 'extra'
+						? branch(1, 1, text('inner_else'), true)
+						: branch(1, 0, text('inner_if'), true),
+			},
+		});
+		globalThis.fetch.mockResolvedValue(respond(200, nestedAnswer('extra')));
+		await load(nested);
+		expect(document.querySelector('[name="inner_else"]')).not.toBeNull();
+
+		globalThis.fetch.mockResolvedValue(respond(200, nestedAnswer('basic')));
+		choose(root(), 'fee', 'basic');
+		await settle();
+		// The branch that just landed shows; the one reported held before is hidden with its sibling.
+		expect(
+			document.querySelector('[name="inner_if"]').closest('[data-kalaka-chain]').hidden
+		).toBe(false);
+		expect(
+			document.querySelector('[name="inner_else"]').closest('[data-kalaka-chain]').hidden
+		).toBe(true);
+	});
+
+	test('an outer withheld branch lands with its inner anchor and held branch, without duplicates', async () => {
+		const outer = form(
+			radios('fee', ['basic', 'extra']) +
+				anchor(0) +
+				branch(0, 1, text('outer_else'), true),
+			{ triggers: ['fee'] }
+		);
+		const innerElse = branch(1, 1, text('inner_else'), true);
+		globalThis.fetch.mockResolvedValue(
+			respond(200, {
+				availability: {
+					fields: { fee: true, inner_else: true, inner_if: false, outer_else: false },
+					chains: [0, 1],
+					options: {},
+					triggers: ['fee'],
+					withheld: [0, 1],
+				},
+				parts: {},
+				branches: {
+					0: branch(0, 0, anchor(1) + innerElse, true),
+					1: innerElse,
+				},
+			})
+		);
+		await load(outer);
+
+		choose(root(), 'fee', 'extra');
+		await settle();
+
+		expect(root().querySelectorAll('[data-kalaka-field="inner_else"]')).toHaveLength(1);
+		expect(root().querySelectorAll('[data-kalaka-branch-anchor="1"]')).toHaveLength(1);
+		expect(document.querySelector('[name="inner_else"]').disabled).toBe(false);
+	});
+
+	test('inserted fields get their swapped event and ticks, affixes measured', async () => {
+		const swapped = [];
+		document.addEventListener('kalaka:field-swapped', (event) => {
+			swapped.push([
+				event.target.getAttribute('data-kalaka-field'),
+				event.detail.chosen,
+			]);
+		});
+		const offerChecked = checkboxes('offer', ['a', 'b']).replace(
+			'value="a"',
+			'value="a" checked'
+		);
+		const amount = field(
+			'amount',
+			'<div class="kalaka-number"><span class="kalaka-number__prefix">Ft</span><input type="number" name="amount"></div>'
+		);
+		globalThis.fetch.mockResolvedValue(
+			respond(200, {
+				availability: {
+					fields: { fee: true, offer: true, amount: true },
+					chains: [0],
+					options: {},
+					triggers: ['fee'],
+					withheld: [0],
+				},
+				parts: {},
+				branches: { 0: branch(0, 0, offerChecked + amount, true) },
+			})
+		);
+		await load(withheldPage);
+
+		choose(root(), 'fee', 'extra');
+		await settle();
+
+		expect(swapped).toContainEqual(['offer', ['a']]);
+		expect(document.querySelector('input[value="a"]').checked).toBe(true);
+		const wrapper = document.querySelector('[data-kalaka-field="amount"] .kalaka-number');
+		expect(wrapper.style.getPropertyValue('--kalaka-number-prefix-room')).toBe('12px');
+	});
+
+	test('the account login button inside an inserted branch opens the login window', async () => {
+		const opened = jest.fn(() => ({}));
+		window.open = opened;
+		const accountButton =
+			'<div class="kalaka-account" data-kalaka-account="out"><p><button type="button" data-kalaka-account-login data-wp-on--click="actions.logIn">Bejelentkezés</button></p></div>';
+		globalThis.fetch.mockResolvedValue(
+			respond(200, {
+				availability: {
+					fields: { fee: true },
+					chains: [0],
+					options: {},
+					triggers: ['fee'],
+					withheld: [0],
+				},
+				parts: {},
+				branches: { 0: branch(0, 0, accountButton, true) },
+			})
+		);
+		await load(
+			form(radios('fee', ['basic', 'extra']) + anchor(0), {
+				triggers: ['fee'],
+				account: {
+					url: 'http://example.test/wp-login.php?kalaka_form=12',
+					nonceUrl: 'http://example.test/wp-admin/admin-ajax.php?action=rest-nonce',
+					page: 'http://example.test/form',
+					loggedIn: false,
+					error: 'Hiba',
+				},
+			})
+		);
+
+		choose(root(), 'fee', 'extra');
+		await settle();
+		document.querySelector('[data-kalaka-account-login]').click();
+
+		expect(opened).toHaveBeenCalledTimes(1);
+		expect(opened.mock.calls[0][0]).toContain('popup=1');
+	});
+
+	test('a refused submit naming a field not in the page re-fetches it in with its message', async () => {
+		globalThis.fetch
+			.mockResolvedValueOnce(
+				respond(400, {
+					code: 'kalaka_invalid_answers',
+					message: 'Néhány válasz hiányzik.',
+					data: { status: 400, fields: { supporter: 'Hiba' } },
+				})
+			)
+			.mockResolvedValue(respond(200, answer('extra')));
+		await load(form(radios('fee', ['basic', 'extra']) + anchor(0), { triggers: ['fee'] }));
+
+		submit(root());
+		await settle();
+		await settle();
+
+		expect(globalThis.fetch.mock.calls[1][0]).toBe(AVAILABILITY_URL);
+		const slot = document.querySelector(
+			'[data-kalaka-field="supporter"] .kalaka-field__error'
+		);
+		expect(slot.textContent).toBe('Hiba');
+		expect(document.activeElement).toBe(document.querySelector('[name="supporter"]'));
+	});
+
+	test('a page check naming a field not in the page re-fetches it in with its message', async () => {
+		const base = {
+			fields: { fee: true, supporter: true, note: true },
+			chains: [0],
+			options: {},
+			triggers: ['fee'],
+			pages: [true, true],
+			errors: { supporter: 'Hiba' },
+		};
+		globalThis.fetch
+			.mockResolvedValueOnce(
+				respond(200, { availability: base, parts: {}, branches: {} })
+			)
+			.mockResolvedValue(
+				respond(200, {
+					availability: base,
+					parts: {},
+					branches: { 0: branch(0, 0, text('supporter'), true) },
+				})
+			);
+		await load(
+			form(
+				formPage(0, radios('fee', ['basic', 'extra']) + anchor(0)) +
+					formPage(1, text('note')),
+				{ triggers: ['fee'], pages: [true, true] }
+			)
+		);
+
+		document.querySelector('[data-kalaka-next]').click();
+		await settle();
+		await settle();
+
+		expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+		const slot = document.querySelector(
+			'[data-kalaka-field="supporter"] .kalaka-field__error'
+		);
+		expect(slot.textContent).toBe('Hiba');
+		expect(document.querySelector('[data-kalaka-page="0"]').hidden).toBe(false);
 	});
 });
 

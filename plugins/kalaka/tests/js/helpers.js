@@ -67,6 +67,11 @@ export function hidden(key, value) {
 const attribute = (data) =>
 	JSON.stringify(data).replace(/&/g, '&amp;').replace(/'/g, '&#039;');
 
+/** A withheld chain's inert anchor as the server leaves it at the chain's place. */
+export function anchor(chain) {
+	return `<template data-kalaka-branch-anchor="${chain}"></template>`;
+}
+
 /** A branch wrapper as the server renders it: its chain's number and its index, hidden unless it shows. */
 export function branch(chain, index, inner, shows = false) {
 	return `<div data-kalaka-chain="${chain}" data-kalaka-branch="${index}"${
