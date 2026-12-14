@@ -37,6 +37,7 @@ final class OffersInput
             'request' => ['type' => 'boolean'],
             // A limit of 0 is a full offer. [UNAPPROVED N359]
             'limit' => ['type' => ['integer', 'null'], 'minimum' => 0],
+            'automatic' => ['type' => 'boolean'],
         ],
         'required' => ['key', 'label', 'node', 'amount', 'request', 'limit'],
         'additionalProperties' => false,
@@ -68,25 +69,34 @@ final class OffersInput
             $key = (string) $item['key'];
             // The answer key is held only by an offer that must be requested: it declares no answer field otherwise.
             $request = (bool) $item['request'];
+            $automatic = (bool) ($item['automatic'] ?? false);
+            $limit = $item['limit'] === null ? null : (int) $item['limit'];
+            // An automatic offer is granted by the congregation alone: no request and no limit (D6).
+            if ($automatic && ($request || $limit !== null)) {
+                throw new InvalidInput();
+            }
             $answerKey = $key . SetSupportOffers::ANSWER_SUFFIX;
             if (isset($seen[$key]) || ($request && isset($seen[$answerKey]))) {
                 throw new InvalidInput();
             }
-            // One rule for every extension: a key a form's field of the type holds is adopted, any other holder
-            // (staff, system, another type, another declarer) refuses with a RuleViolation.
-            $this->fields->checkDeclarable(
-                $event->id,
-                $key,
-                SetSupportOffers::CONSENT_TYPE,
-                SetSupportOffers::DECLARER
-            );
-            if ($request) {
+            // An automatic offer declares no participant field, so no key is judged for it.
+            if (!$automatic) {
+                // One rule for every extension: a key a form's field of the type holds is adopted, any other holder
+                // (staff, system, another type, another declarer) refuses with a RuleViolation.
                 $this->fields->checkDeclarable(
                     $event->id,
-                    $answerKey,
-                    SetSupportOffers::CHOICE_TYPE,
+                    $key,
+                    SetSupportOffers::CONSENT_TYPE,
                     SetSupportOffers::DECLARER
                 );
+                if ($request) {
+                    $this->fields->checkDeclarable(
+                        $event->id,
+                        $answerKey,
+                        SetSupportOffers::CHOICE_TYPE,
+                        SetSupportOffers::DECLARER
+                    );
+                }
             }
             $seen[$key] = true;
             if ($request) {
@@ -102,7 +112,8 @@ final class OffersInput
                 (string) $item['node'],
                 $amount,
                 $request,
-                $item['limit'] === null ? null : (int) $item['limit'],
+                $limit,
+                $automatic,
             );
         }
 

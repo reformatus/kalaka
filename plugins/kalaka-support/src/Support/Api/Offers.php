@@ -47,9 +47,10 @@ final class Offers
 
     /**
      * Proposed offers, the whole list in order (an empty list removes them), each
-     * `{key, label, node, amount, request, limit}`: `node` the directory node's external ID, `amount` a decimal
-     * string in the event's currency, `request` whether staff or a partner must approve it, `limit` the most
-     * people or null.
+     * `{key, label, node, amount, request, limit, automatic?}`: `node` the directory node's external ID, `amount`
+     * a decimal string in the event's currency, `request` whether staff or a partner must approve it, `limit` the
+     * most people or null, `automatic` (optional, default false) whether the congregation answer alone grants it
+     * (then `request` is false and `limit` null).
      *
      * @param list<array<string, mixed>> $offers
      * @throws NotFound when there is no such event

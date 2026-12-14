@@ -23,11 +23,20 @@ final class OfferRecord
         public bool $needsRequest,
         public ?int $limit,
         public int $version = 0,
+        public bool $automatic = false,
     ) {
     }
 
     public function offer(string $nodeExternalId): Offer
     {
-        return new Offer($this->key, $this->label, $nodeExternalId, $this->amount, $this->needsRequest, $this->limit);
+        return new Offer(
+            $this->key,
+            $this->label,
+            $nodeExternalId,
+            $this->amount,
+            $this->needsRequest,
+            $this->limit,
+            $this->automatic,
+        );
     }
 }

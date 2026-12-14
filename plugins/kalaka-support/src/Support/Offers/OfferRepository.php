@@ -74,6 +74,7 @@ final class OfferRepository extends EntityRepository
             'currency' => $entity->amount->currency()->value,
             'needs_request' => $entity->needsRequest ? 1 : 0,
             'seat_limit' => $entity->limit,
+            'automatic' => $entity->automatic ? 1 : 0,
         ];
     }
 
@@ -89,6 +90,7 @@ final class OfferRepository extends EntityRepository
             $row['needs_request'] === '1',
             $row['seat_limit'] === null ? null : (int) $row['seat_limit'],
             (int) $row['version'],
+            ($row['automatic'] ?? '0') === '1',
         );
     }
 

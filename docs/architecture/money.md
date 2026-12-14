@@ -355,9 +355,13 @@ registration's total, only who owes it.
   where a partner approves, through the one "answer a request" act; while it
   waits, no payment is asked and no due date shown), and an optional limit of
   places. Who sees an offer, and whether it stacks, is set up on the form. A
-  selected offer with a limit takes a place ([Quota places](#quota-places)).
+  selected offer with a limit takes a place ([Quota places](#quota-places)). An
+  offer marked automatic is the exception: it applies to every registration
+  whose congregation answer's path contains the offer's node, with no
+  selection, no request and no limit.
 - **Each applying offer is one participant-side line** of the support stage,
-  named by the offer's label; an offer applies when selected, approved where it
+  named by the offer's label; an offer applies when selected (or, automatic,
+  when the congregation answer's path contains its node), approved where it
   needs a request, and, if limited, holding its place. [UNAPPROVED R389]
 - **Support is capped at the base price,** all offers together, so the fee never
   goes negative and support never pays for extras.

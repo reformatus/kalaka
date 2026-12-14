@@ -128,6 +128,7 @@ final class SetSupportOffers implements AdminUseCase
                     $offer->amount,
                     $offer->needsRequest,
                     $offer->limit,
+                    automatic: $offer->automatic,
                 );
             } else {
                 $record->position = $position;
@@ -136,6 +137,7 @@ final class SetSupportOffers implements AdminUseCase
                 $record->amount = $offer->amount;
                 $record->needsRequest = $offer->needsRequest;
                 $record->limit = $offer->limit;
+                $record->automatic = $offer->automatic;
             }
             $this->offers->upsert($record, $context);
         }
@@ -153,6 +155,10 @@ final class SetSupportOffers implements AdminUseCase
     /** The two fields of an offer: its selection and, when it must be requested, its answer. */
     private function declareFields(Context $context, int $eventId, Offer $offer): void
     {
+        // An automatic offer is granted by the congregation alone: it declares no participant field.
+        if ($offer->automatic) {
+            return;
+        }
         $this->fields->declareExtensionField(
             $context,
             $eventId,

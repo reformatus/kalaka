@@ -69,17 +69,19 @@ It holds the directory, the congregation picker and the support offers.
 
 - An event's offers are rows of `kalaka_support_offers`, written only through `kalaka/set-support-offers`, which
   the money settings apply runs (`Api\Offers::propose()`, the component `support`'s settings document
-  `{"offers": [{key, label, node, amount, request, limit}]}`); the apply then re-evaluates every open
+  `{"offers": [{key, label, node, amount, request, limit, automatic}]}`); the apply then re-evaluates every open
   registration. The save refuses a duplicate or malformed key (`[a-z][a-z0-9_]*`, at most 40 characters: the key
   is also an item key, `support:<key>`), an unknown node, a label outside 1 to 191 characters, an amount that is
-  not positive, a limit under 0 (a limit of 0 is a full offer), more than 50 offers and any unknown property. It
-  also refuses to remove an offer, or to flip its "must be requested" flag, while an open registration has
-  selected it (`OfferChangeGuard`, which calls `Registrations::refuseRemovingChosen()`; the refusal is core's `ItemChosen`, `kalaka_item_chosen`, and the guard throws nothing of its own [UNAPPROVED N699]): in the preview (`Api\Offers::propose()`) and before any save of an
+  not positive, a limit under 0 (a limit of 0 is a full offer), more than 50 offers, any unknown property, and
+  an automatic offer with a request or a limit. `automatic` is optional on input (default false) and always
+  printed. It also refuses to remove an offer, to flip its "must be requested" flag, or to turn it automatic,
+  while an open registration has selected it (`OfferChangeGuard`, which calls `Registrations::refuseRemovingChosen()`; the refusal is core's `ItemChosen`, `kalaka_item_chosen`, and the guard throws nothing of its own [UNAPPROVED N699]): in the preview (`Api\Offers::propose()`) and before any save of an
   apply, so an apply never half-saves; the use case checks again as a guard.
 - The save declares the offer's fields in the same transaction, through core's `declareExtensionField()` as
   declarer `support` (the module's ID, `SetSupportOffers::DECLARER`), money relevant: the selection, a consent field whose key is the offer's key
   (form-writable, titled with the offer's label), and for an offer that must be requested its answer
-  `<key>_answer` (a choice of `approved` and `refused`, not form-writable, written only by `OfferRequests`).
+  `<key>_answer` (a choice of `approved` and `refused`, not form-writable, written only by `OfferRequests`); an
+  automatic offer declares neither field.
   The keys are judged by core's `ParticipantFields::checkDeclarable()` (a form's field of the type is adopted;
   another holder refuses with `RuleViolation`), never by a check of this module. The form links to them by key; who sees an offer, and
   whether it stacks with another, are conditions on the form, never here. A removed offer's fields stay
@@ -89,13 +91,17 @@ It holds the directory, the congregation picker and the support offers.
   offer that awaits its request is composed as granted (`FeeComponentInput::$assumeGranted`), in the offers'
   order and under the same cap.
 - An offer applies, in the settings' order, when its consent holds `1`, it needs no request or its answer is
-  `approved`, and it has no limit or the registration holds its seat. Each applying offer is one participant-side
+  `approved`, and it has no limit or the registration holds its seat. An offer marked automatic is the exception:
+  it applies when a congregation answer's stored path contains its node's external ID (the event's congregation
+  fields found by their type, retired included, in one deliberate read beside the facts), with no selection, no
+  request and no limit. Each applying offer is one participant-side
   `support:<key>` line, named by the offer's own label (`NamedFeeComponent`; a removed offer's line reads as
   „Díj”), negative, and all together are capped at the base price (the tier stage), the earlier
   offers first; an offer awaiting its answer, refused, or without its seat gives no line. The component reads
   facts, its own settings and the seats; never a charge line or an answer row.
 - An offer's seats are `Seats` under the pool `offer.<key>`, at the quota lock level (`OfferSeatPool`, the row
-  of the offer), for every offer, limited or not (a chosen offer always holds its seat row): `OfferClaims` gives
+  of the offer), for every non-automatic offer, limited or not (a chosen offer always holds its seat row; an
+  automatic offer takes no seat and has no pool): `OfferClaims` gives
   a submit's claims and `pools()` the pools of the form variable; the answer act frees and takes the seat through
   core's `Seats` (`release()`; `retake()` with `SeatAct::Answer`, like admission and restore) for the pool
   `OfferRequests::seatPool()` hands it. This module takes and frees a seat nowhere else, and writes nothing of

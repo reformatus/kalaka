@@ -41,6 +41,10 @@ final class OfferClaims implements SeatClaimSource
         $stored = $answers->stored();
         $claims = [];
         foreach ($this->offers->forEvent($event->id) as $offer) {
+            // An automatic offer takes no seat, even when a registration still stores a selection for it.
+            if ($offer->automatic) {
+                continue;
+            }
             if (
                 ($stored[$offer->key] ?? '') === self::SELECTED
                 && ($stored[$offer->key . SetSupportOffers::ANSWER_SUFFIX] ?? '') !== 'refused'
@@ -56,6 +60,9 @@ final class OfferClaims implements SeatClaimSource
     {
         $entries = [];
         foreach ($this->offers->forEvent($event->id) as $offer) {
+            if ($offer->automatic) {
+                continue;
+            }
             $entries[] = new PoolEntry(
                 $offer->key,
                 self::SELECTED,
