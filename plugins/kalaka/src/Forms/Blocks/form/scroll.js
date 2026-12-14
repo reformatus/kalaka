@@ -8,7 +8,8 @@
  *
  * A bar can become fixed or change height only after the scroll (a theme script, as Divi does), so the
  * measurement runs after the next frame and once more shortly after. A person who scrolls in the
- * meantime (wheel, touch, a scrolling key) cancels the correction. A site that already leaves room
+ * meantime (wheel, touch, a scrolling key, Tab, or a mousedown — a scrollbar drag) cancels the
+ * correction. A site that already leaves room
  * (`scroll-padding-top` / `scroll-margin-top`) needs none: nothing covers the form's top edge, so
  * nothing is measured and the scroll stays as the site arranged it.
  */
@@ -103,8 +104,8 @@ export function coveredHeight(form, doc = document, view = doc.defaultView) {
 /**
  * After the form scrolled into view, scrolls back by what covers its top: once after the next frame
  * and once more after `REVEAL_DELAY`, so a bar that becomes fixed or taller only after the scroll is
- * still caught. Does nothing once the person scrolls (wheel, touch or a scrolling key) in the
- * meantime, or the form leaves the page.
+ * still caught. Does nothing once the person scrolls (wheel, touch, a scrolling key, Tab or a
+ * mousedown) in the meantime, or the form leaves the page.
  *
  * @param {Element} form
  * @param {Document} doc
@@ -134,6 +135,8 @@ export function uncoverFormTop(
 				'Home',
 				'End',
 				' ',
+				// Tab moves focus (and the browser scrolls to it): the correction must not pull it back.
+				'Tab',
 			].includes(event.key)
 		) {
 			scrolled = true;
@@ -141,10 +144,13 @@ export function uncoverFormTop(
 	};
 	view.addEventListener('wheel', onScrollGesture, { passive: true });
 	view.addEventListener('touchmove', onScrollGesture, { passive: true });
+	// A mousedown starts a scrollbar drag (or an autoscroll), which neither wheel nor keys announce.
+	view.addEventListener('mousedown', onScrollGesture);
 	view.addEventListener('keydown', onKey);
 	const clean = () => {
 		view.removeEventListener('wheel', onScrollGesture);
 		view.removeEventListener('touchmove', onScrollGesture);
+		view.removeEventListener('mousedown', onScrollGesture);
 		view.removeEventListener('keydown', onKey);
 	};
 	const check = () => {

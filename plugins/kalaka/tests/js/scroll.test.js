@@ -189,6 +189,40 @@ describe('scrolling back by the covered height', () => {
 		expect(window.scrollBy).toHaveBeenCalledTimes(1);
 	});
 
+	test('does not correct once the person tabs in the meantime', () => {
+		jest.useFakeTimers();
+		const form = scene({
+			bars: [{ id: 'bar', position: 'fixed', top: 0, bottom: 80 }],
+		});
+
+		uncoverFormTop(form);
+		jest.advanceTimersByTime(20);
+		expect(window.scrollBy).toHaveBeenCalledTimes(1);
+
+		window.dispatchEvent(
+			new window.KeyboardEvent('keydown', { key: 'Tab' })
+		);
+		jest.advanceTimersByTime(REVEAL_DELAY);
+
+		expect(window.scrollBy).toHaveBeenCalledTimes(1);
+	});
+
+	test('does not correct once the person presses the mouse in the meantime (a scrollbar drag)', () => {
+		jest.useFakeTimers();
+		const form = scene({
+			bars: [{ id: 'bar', position: 'fixed', top: 0, bottom: 80 }],
+		});
+
+		uncoverFormTop(form);
+		jest.advanceTimersByTime(20);
+		expect(window.scrollBy).toHaveBeenCalledTimes(1);
+
+		window.dispatchEvent(new window.MouseEvent('mousedown'));
+		jest.advanceTimersByTime(REVEAL_DELAY);
+
+		expect(window.scrollBy).toHaveBeenCalledTimes(1);
+	});
+
 	test('a cancelled uncovering never scrolls', () => {
 		jest.useFakeTimers();
 		const form = scene({

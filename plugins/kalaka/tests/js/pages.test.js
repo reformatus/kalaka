@@ -602,6 +602,68 @@ describe('the draft page', () => {
 		expect(JSON.parse(draftCalls()[0][1].body).page).toBe(1);
 	});
 
+	test('a bare move sends only the version, the page and the claim count; a move with answers waiting sends both', async () => {
+		await load(paged());
+		await fillFirstPage('camp');
+
+		await clickNext();
+		expect(visible()).toEqual([1]);
+		const withAnswers = JSON.parse(draftCalls()[0][1].body);
+		expect(withAnswers.answers).toEqual(
+			expect.objectContaining({ name: 'Minta Anna', mode: 'camp' })
+		);
+		expect(withAnswers.page).toBe(1);
+
+		backButton().click();
+		await settle();
+		expect(visible()).toEqual([0]);
+
+		const bare = JSON.parse(
+			draftCalls()[draftCalls().length - 1][1].body
+		);
+		expect(bare).toEqual({ version: 34, page: 0, claims: 0 });
+		expect(bare).not.toHaveProperty('answers');
+	});
+
+	test('a draft save due while one is in flight goes out after it, carrying the latest page', async () => {
+		await load(paged());
+		await fillFirstPage('camp');
+		const pending = [];
+		const real = globalThis.fetch.getMockImplementation();
+		globalThis.fetch.mockImplementation((url, options) => {
+			if (url === DRAFT_URL) {
+				return new Promise((resolve) => {
+					pending.push(resolve);
+				});
+			}
+
+			return real(url, options);
+		});
+
+		await clickNext();
+		expect(visible()).toEqual([1]);
+		expect(draftCalls()).toHaveLength(1);
+		expect(pending).toHaveLength(1);
+
+		backButton().click();
+		await settle();
+		expect(visible()).toEqual([0]);
+		// No second post while the first is in flight: it would land out of order.
+		expect(draftCalls()).toHaveLength(1);
+
+		pending[0](respond(200, { saved: true }));
+		await settle();
+		await settle();
+
+		expect(draftCalls()).toHaveLength(2);
+		const followUp = JSON.parse(draftCalls()[1][1].body);
+		expect(followUp.page).toBe(0);
+		expect(followUp).not.toHaveProperty('answers');
+
+		pending[1](respond(200, { saved: true }));
+		await settle();
+	});
+
 	test('a page move saves nothing while a claim choice waits', async () => {
 		await load(paged({ draftPage: 1, draftClaimUrl: CLAIM_URL, pages: [true, true, false, false, true] }));
 

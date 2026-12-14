@@ -213,19 +213,27 @@ final class Drafts
      * guest draft (`ClaimDraft`'s Conflict), and its answers are never written over the draft the choice
      * may bring (S74).
      *
+     * With no answers (`null`, a bare page move, #400) the save is page-only (`SaveDraft::movePage()`): it
+     * stores only the page of a draft that already exists and that still carries the save's claims count and
+     * form version; it never creates a draft and never issues a token, and it changes nothing, quietly, when
+     * there is no such draft to move.
+     *
+     * @param ?AnswerSet $answers the answers to keep, or null for a page-only save
      * @param int $claims the draft's claim count the page opened with (`FormDraft::$claims`)
      * @param ?string $claimToken the token of the request's cookie
-     * @return ?string the claim token for the cookie when the actor is a guest; null for a logged-in person
+     * @return ?string the claim token for the cookie when the actor is a guest and the save is not page-only;
+     *                 null for a logged-in person and for every page-only save
      * @throws PermissionDenied for any other actor
      * @throws \Kalaka\Foundation\Api\Error\VersionConflict when a claim changed the draft since the page opened,
-     *                                                      or waits for the person's choice on it
+     *                                                      or waits for the person's choice on it (never for a
+     *                                                      page-only save)
      * @throws \Kalaka\Foundation\Api\Error\KalakaException
      */
     public function save(
         int $eventId,
         int $formId,
         int $version,
-        AnswerSet $answers,
+        ?AnswerSet $answers,
         int $page,
         int $claims,
         Actor $actor,
@@ -239,6 +247,15 @@ final class Drafts
             'claims' => $claims,
         ];
         if ($actor instanceof GuestActor) {
+            if ($answers === null) {
+                // Page-only: the guest draft the cookie names, if any; no token is generated for a move.
+                if ($claimToken !== null) {
+                    $input['claim_hash'] = DraftClaim::hash($claimToken);
+                }
+                $this->runner()->run(new SaveDraft(null), $input, $actor);
+
+                return null;
+            }
             $held = $claimToken !== null && $this->holdsOf($formId, $claimToken);
             $token = $held ? $claimToken : DraftClaim::generate();
             $input['claim_hash'] = DraftClaim::hash($token);

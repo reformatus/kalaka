@@ -97,14 +97,19 @@ interface FormHost
      * sets (owner ruling 2026-11-26). Any other actor is refused.
      *
      * @param int $version the form version the answers were given against
+     * @param ?AnswerSet $answers the answers to keep, or null for a page-only save (#400): only the page of
+     *        a draft that already exists is stored (and only while it still carries the save's claims count
+     *        and form version); no draft is created, no cookie set, and nothing changes, quietly, when there
+     *        is no such draft
      * @param int $claims the draft's claim count the page opened with (`FormDraft::$claims`)
-     * @throws \Kalaka\Foundation\Api\Error\VersionConflict when a claim changed the draft since
+     * @throws \Kalaka\Foundation\Api\Error\VersionConflict when a claim changed the draft since (never for a
+     *        page-only save)
      * @throws \Kalaka\Foundation\Api\Error\KalakaException
      */
     public function saveDraft(
         Form $form,
         int $version,
-        AnswerSet $answers,
+        ?AnswerSet $answers,
         int $page,
         int $claims,
         Actor $actor
