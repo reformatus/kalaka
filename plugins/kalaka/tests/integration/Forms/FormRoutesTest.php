@@ -444,6 +444,50 @@ final class FormRoutesTest extends FormsTestCase
         self::assertStringNotContainsString('inner_full', $branches[0]);
     }
 
+    public function testABranchSentLaterOffersOnlyItsOptionsAndHoldsItsGrid(): void
+    {
+        $never = $this->when('fee', 'extra');
+        $form = $this->openForm(
+            $this->slotFields() . $this->field('choice', 'fee', ['options' => [
+                ['value' => 'basic', 'label' => 'Alap'],
+                ['value' => 'extra', 'label' => 'Támogatott'],
+            ]])
+            . $this->branch(
+                'if',
+                $this->allOf([$this->item('event.seats_left', 'greaterThan', '0')]),
+                $this->field('choice', 'module', ['options' => [
+                    ['value' => 'free', 'label' => 'Szabad'],
+                    ['value' => 'paid', 'label' => 'Fizetős', 'condition' => $never],
+                ]]) . $this->block('kalaka/choice-grid', [
+                    'label' => 'Részvétel',
+                    'options' => [['value' => 'yes', 'label' => 'Igen']],
+                    'rows' => [
+                        ['key' => 'friday', 'label' => 'Péntek'],
+                        ['key' => 'saturday', 'label' => 'Szombat'],
+                    ],
+                ])
+            )
+        );
+
+        $data = $this->data($this->post(
+            $form,
+            'availability',
+            $this->availabilityBody($form, self::ANSWERS + ['fee' => 'basic'])
+        ));
+        $html = ((array) $data['branches'])[0];
+
+        self::assertStringContainsString('value="free"', $html);
+        self::assertStringNotContainsString('value="paid"', $html);
+        foreach (['friday', 'saturday'] as $row) {
+            self::assertTrue($data['availability']['fields'][$row]);
+            self::assertStringContainsString('name="' . $row . '"', $html);
+        }
+        $tags = new \WP_HTML_Tag_Processor($html);
+        while ($tags->next_tag('input')) {
+            self::assertNull($tags->get_attribute('disabled'));
+        }
+    }
+
     public function testBranchesOnAPageThatShows(): void
     {
         $form = $this->openForm(

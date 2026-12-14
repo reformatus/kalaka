@@ -144,45 +144,39 @@ final class FormEngine
     }
 
     /**
-     * One branch block of a withheld chain, as the page would render it if that branch held: the marked
-     * block pruned with the availability's held branches (`ChainMarks::pruneBranch()`, so a withheld
+     * The held branch block of each withheld chain, as the page would render it if that branch held: the
+     * marked block pruned with the availability's held branches (`ChainMarks::pruneBranch()`, so a withheld
      * chain inside it leaves its anchor and only its held branch), with each request field's attributes
-     * as its definition has them (`self::requestFields()`). Null when the form holds no such branch, or
-     * it is not the branch the availability holds.
+     * as the definition has them (`self::requestFields()`). A chain that holds no branch, or sits inside a
+     * branch that does not hold, has none. The content is read and marked once for all of them.
      *
-     * @return array<string, mixed>|null
+     * @param FormDefinition $definition the definition the availability was walked over
+     * @return array<int, array<string, mixed>> chain number → the branch block
      * @throws SystemFailure when the version is not a revision of the form, or a branch is misplaced
      */
-    public function branchBlock(
-        Form $form,
-        int $version,
-        FormAvailability $availability,
-        int $chain,
-        int $branch
-    ): ?array {
-        if ($availability->heldBranch($chain) !== $branch) {
-            return null;
-        }
-        $found = ChainMarks::branchOf(
-            ChainMarks::mark(array_values(parse_blocks($this->filled($form, $this->posts->content($form, $version))))),
-            $chain,
-            $branch
-        );
-        if ($found === null) {
-            return null;
-        }
-        $definition = $this->definition($form, $version);
+    public function branchBlocks(Form $form, FormDefinition $definition, FormAvailability $availability): array
+    {
         $withheld = [];
-        foreach ($definition->withheldChains() as $number) {
-            $withheld[$number] = $availability->heldBranch($number);
+        foreach ($definition->withheldChains() as $chain) {
+            $withheld[$chain] = $availability->heldBranch($chain);
         }
-        $pruned = ChainMarks::pruneBranch($found, $withheld);
-        if ($pruned === null) {
-            return null;
+        $held = array_filter($withheld, static fn (?int $branch): bool => $branch !== null);
+        if ($held === []) {
+            return [];
         }
-        $blocks = self::requestFields([$pruned], $definition);
+        $marked = ChainMarks::mark(array_values(parse_blocks(
+            $this->filled($form, $this->posts->content($form, $definition->version))
+        )));
+        $blocks = [];
+        foreach ($held as $chain => $branch) {
+            $found = ChainMarks::branchOf($marked, $chain, $branch);
+            $pruned = $found === null ? null : ChainMarks::pruneBranch($found, $withheld);
+            if ($pruned !== null) {
+                $blocks[$chain] = self::requestFields([$pruned], $definition)[0];
+            }
+        }
 
-        return $blocks[0] ?? null;
+        return $blocks;
     }
 
     /**

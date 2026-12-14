@@ -550,6 +550,7 @@ function initInserted(form, roots, swappedKeys) {
  *
  * @param {HTMLFormElement} form
  * @param {{availability: Object, parts: Object, branches: Object}} answer
+ * @return {Element[]} the branch roots put in
  */
 function apply(form, { availability, parts, branches }) {
 	const started = forms.get(form);
@@ -593,6 +594,30 @@ function apply(form, { availability, parts, branches }) {
 		}
 	}
 	initInserted(form, inserted, swappedKeys);
+
+	return inserted;
+}
+
+/**
+ * Whether a branch just put in opens with an answer (a prefill or a draft value). The server walked the
+ * request's answers, which did not have it, so a chain that reads it was judged on an empty field: one
+ * more re-fetch is due. It ends by itself, as each branch is put in once.
+ *
+ * @param {HTMLFormElement} form
+ * @param {Element[]}       roots the branch roots `apply()` put in
+ * @return {boolean} Whether one of their fields now answers.
+ */
+function broughtAnswers(form, roots) {
+	const answers = answersOf(form);
+
+	return roots.some((root) =>
+		[...root.querySelectorAll('[data-kalaka-field]')].some(
+			(wrapper) =>
+				comparable(
+					answers[wrapper.getAttribute('data-kalaka-field')]
+				) !== ''
+		)
+	);
 }
 
 function hasPages(started) {
@@ -1261,6 +1286,7 @@ async function run(form) {
 
 	const { ok, body } = response;
 	let applied = null;
+	let again = false;
 	if (
 		!ok ||
 		body === null ||
@@ -1282,16 +1308,17 @@ async function run(form) {
 			alertOf(form).textContent = '';
 			started.stale = false;
 		}
-		apply(form, body);
+		const inserted = apply(form, body);
 		applied = body.availability;
 		if (started.wantAccount && body.account) {
 			started.wantAccount = false;
 			applyAccount(form, body.account);
 		}
+		again = broughtAnswers(form, inserted);
 	}
 	reflect(form);
 
-	return applied;
+	return again ? refetch(form, checked) : applied;
 }
 
 /**

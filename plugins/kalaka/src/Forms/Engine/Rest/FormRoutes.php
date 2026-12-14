@@ -10,6 +10,7 @@ use Kalaka\Forms\Api\AnswerSet;
 use Kalaka\Forms\Api\DraftClaimChoice;
 use Kalaka\Forms\Api\Form;
 use Kalaka\Forms\Api\FormAvailability;
+use Kalaka\Forms\Api\FormBranch;
 use Kalaka\Forms\Api\FormCaching;
 use Kalaka\Forms\Api\FormDefinition;
 use Kalaka\Forms\Api\FormField;
@@ -240,15 +241,19 @@ final class FormRoutes
         }
         $step = $this->host->accountStep($form);
         $here = $body['account'] ?? null;
-        $withheld = $definition->withheldChains() !== [];
+        // Whether the account block sits in a branch that is sent through `branches`.
+        $inBranch = $definition->account !== null && array_filter(
+            $definition->account->branches,
+            static fn (FormBranch $branch): bool => in_array($branch->chain, $definition->withheldChains(), true)
+        ) !== [];
         // The form's page, found on the server once and only for a logged-in request that needs it (the account
-        // part, or an account block in a branch sent below): a guest's re-fetch never runs the page scan
+        // part, or the account block in a branch sent below): a guest's re-fetch never runs the page scan
         // (`SignUp::page()`, a site-wide content read) on this open route.
-        $page = $step !== null && (is_string($here) || $withheld) && is_user_logged_in()
+        $page = $step !== null && (is_string($here) || $inBranch) && is_user_logged_in()
             ? (SignUp::page($form->id, is_string($here) ? $here : '') ?? home_url('/'))
             : null;
         // A branch's account block renders as the page renders it; a logged-out block does not name the page.
-        $branchAccount = $step !== null && $withheld ? [$step, $page ?? FormsPage::here()] : null;
+        $branchAccount = $step !== null && $inBranch ? [$step, $page ?? FormsPage::here()] : null;
         // [UNAPPROVED N2140] Only withheld chains with a held branch, only that branch.
         $branches = $this->branches->of($form, $definition, $availability, $values, $branchAccount, $preview);
         $answer = [

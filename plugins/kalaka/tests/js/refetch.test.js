@@ -531,6 +531,27 @@ describe('a withheld branch arriving in branches (#383)', () => {
 		expect(supporter.closest('[data-kalaka-chain]').hidden).toBe(false);
 	});
 
+	test('an inserted field opening with an answer is sent in one more re-fetch', async () => {
+		const prefilled = answer('extra');
+		prefilled.branches = {
+			0: branch(
+				0,
+				0,
+				text('supporter').replace('<input', '<input value="Elek"'),
+				true
+			),
+		};
+		globalThis.fetch.mockResolvedValue(respond(200, prefilled));
+		await load(withheldPage);
+		choose(root(), 'fee', 'extra');
+		await settle();
+
+		// The first request could not know the value; the second carries it, and inserting nothing new ends it.
+		expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+		expect(sentBody(0).answers).not.toHaveProperty('supporter');
+		expect(sentBody(1).answers.supporter).toBe('Elek');
+	});
+
 	test('a withheld chain inside an answer-driven branch lands at its anchor there', async () => {
 		const nested = form(
 			radios('fee', ['basic', 'extra']) +
