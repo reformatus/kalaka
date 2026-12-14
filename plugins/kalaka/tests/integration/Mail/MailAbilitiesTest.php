@@ -15,7 +15,7 @@ use Kalaka\Mail\Pause\PauseMail;
 use Kalaka\Mail\Pause\ResumeMail;
 use Kalaka\Mail\Pause\SetMailBudget;
 
-/** The eight Mail use cases as abilities: one entry each, the same one the PHP entries and the command line run. */
+/** The nine Mail use cases as abilities: one entry each, the same one the PHP entries and the command line run. */
 final class MailAbilitiesTest extends MailAdminTestCase
 {
     /** @return array<string, array{\Kalaka\Foundation\Api\UseCase\AdminUseCase, string, string}> */
@@ -57,6 +57,11 @@ final class MailAbilitiesTest extends MailAdminTestCase
                 'Esemény küldésre váró leveleinek törlése',
                 'Egy nem közzétett esemény küldésre váró leveleinek törlése.',
             ],
+            'set-reminder-moments' => [
+                new \Kalaka\Mail\Reminder\SetReminderMoments(),
+                'Emlékeztető időpontjainak mentése',
+                'A közeledő fizetési határidő emlékeztető időpontjainak mentése.',
+            ],
             'send-manual-mail' => [
                 new SendManualMail(),
                 'Levél küldése jelentkezőknek',
@@ -65,7 +70,7 @@ final class MailAbilitiesTest extends MailAdminTestCase
         ];
     }
 
-    public function testTheEightAreAbilitiesOfTheKalakaCategoryWithTheirInputSchema(): void
+    public function testTheNineAreAbilitiesOfTheKalakaCategoryWithTheirInputSchema(): void
     {
         foreach (self::abilities() as $slug => [$useCase, $label, $description]) {
             $ability = $this->ability('kalaka/' . $slug);

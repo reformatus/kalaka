@@ -8,6 +8,7 @@ use Kalaka\Forms\Api\Values;
 use Kalaka\Foundation\Api\Error\SystemFailure;
 use Kalaka\Mail\Api\ActionMail;
 use Kalaka\Mail\Api\ActionMailSettings;
+use Kalaka\Mail\Api\PaymentReminder;
 use Kalaka\Mail\BodyUnusable;
 use Kalaka\Mail\Catalogue\MailLayout;
 use Kalaka\Mail\Catalogue\MailLayoutRepository;
@@ -50,14 +51,15 @@ final class MailRenderer
         RegistrationKey $registration,
         \DateTimeImmutable $now,
         ?int $lineId = null,
+        ?int $reminderDays = null,
     ): RenderedMail {
         $action = ActionMail::tryFrom($mail);
-        if ($action === null) {
+        if ($action === null && $mail !== PaymentReminder::KEY) {
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a key, never output
             throw new SystemFailure('unknown_mail ' . $mail);
         }
         $settings = $this->settings->ofEvent($eventId);
-        $setting = $settings->mail($action);
+        $setting = $settings->mailByKey($mail);
         if ($setting->bodyId === null) {
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a key, never output
             throw new BodyUnusable('no_body ' . $mail);
@@ -68,7 +70,8 @@ final class MailRenderer
             $setting->bodyId,
             $registration,
             $now,
-            $action === ActionMail::PaymentRecorded ? $lineId : null
+            $action === ActionMail::PaymentRecorded ? $lineId : null,
+            $mail === PaymentReminder::KEY ? $reminderDays : null
         );
     }
 
@@ -88,13 +91,14 @@ final class MailRenderer
         int $bodyId,
         RegistrationKey $registration,
         \DateTimeImmutable $now,
-        ?int $lineId = null
+        ?int $lineId = null,
+        ?int $reminderDays = null
     ): RenderedMail {
         $body = $this->posts->published($bodyId, $eventId);
         // The typed `{{money_table}}` and `{{transfer_details}}` stand for their blocks (`MailBlocks::expand()`).
         $content = MailBlocks::expand($body->content);
         try {
-            $types = $this->values->types($eventId, $body->content);
+            $types = $this->values->types($eventId, $body->content, $reminderDays !== null);
             $this->renderer->check($content, $types, $this->values->paths($eventId));
         } catch (SystemFailure $e) {
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a key, never output
@@ -111,7 +115,8 @@ final class MailRenderer
             $lineId,
             str_contains($body->content, MailValues::PAYMENT_DUE),
             str_contains($body->content, MailValues::AMOUNT_NEEDED),
-            str_contains($body->content, MailValues::PAID_IN_FULL)
+            str_contains($body->content, MailValues::PAID_IN_FULL),
+            $reminderDays
         );
         MailInProgress::push($registration);
         try {

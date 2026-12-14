@@ -49,8 +49,30 @@ final class BodyCheck
      */
     private static array $restEvents = [];
 
+    /** Whether the body is the payment reminder's template: assigned to the reminder point, or about to be. */
+    public static function isReminder(
+        int $bodyId,
+        ?int $eventId,
+        \Kalaka\Mail\Api\ActionMail|string|null $assignedTo = null
+    ): bool {
+        if ($assignedTo !== null) {
+            return ($assignedTo instanceof ActionMail ? $assignedTo->value : $assignedTo)
+                === \Kalaka\Mail\Api\PaymentReminder::KEY;
+        }
+        if ($bodyId < 1 || $eventId === null) {
+            return false;
+        }
+        foreach ((new \Kalaka\Mail\Catalogue\ActionMailRepository())->ofEvent($eventId) as $entry) {
+            if ($entry->bodyId === $bodyId) {
+                return $entry->mail === \Kalaka\Mail\Api\PaymentReminder::KEY;
+            }
+        }
+
+        return false;
+    }
+
     /** The problem of a body's content in its event, `<code> <subject>`, or null when it has none. */
-    public static function problem(string $content, ?int $eventId): ?string
+    public static function problem(string $content, ?int $eventId, bool $reminder = false): ?string
     {
         if ($eventId === null) {
             return null;
@@ -60,7 +82,7 @@ final class BodyCheck
             // The two typed money keys stand for their blocks (`MailBlocks::expand()`).
             (new Values())->check(
                 MailBlocks::expand($content),
-                $values->types($eventId, $content),
+                $values->types($eventId, $content, $reminder),
                 $values->paths($eventId)
             );
         } catch (SystemFailure $e) {
@@ -75,7 +97,7 @@ final class BodyCheck
      * of its save (owner 2026-11-26, N960): all of them, as typed; null when there is none or the body has no event
      * yet.
      */
-    public static function unknown(string $content, ?int $eventId): ?UnknownPlaceholder
+    public static function unknown(string $content, ?int $eventId, bool $reminder = false): ?UnknownPlaceholder
     {
         if ($eventId === null) {
             return null;
@@ -84,7 +106,7 @@ final class BodyCheck
             $values = new MailValues();
             $keys = (new Values())->unknownPlaceholders(
                 MailBlocks::expand($content),
-                $values->types($eventId, $content)
+                $values->types($eventId, $content, $reminder)
             );
         } catch (SystemFailure) {
             // Another problem of the body: `problem()` names it.
@@ -98,8 +120,12 @@ final class BodyCheck
      * The refusal of a live body's save, or null: the value check, then the account-link rule. The editor's
      * filters and the command line share it; `$assignedTo` is the mail a body is about to be assigned to.
      */
-    public static function refusal(int $id, string $content, ?int $eventId, ?ActionMail $assignedTo = null): ?string
-    {
+    public static function refusal(
+        int $id,
+        string $content,
+        ?int $eventId,
+        \Kalaka\Mail\Api\ActionMail|string|null $assignedTo = null
+    ): ?string {
         return self::judge($id, $content, $eventId, $assignedTo)[1];
     }
 
@@ -109,18 +135,30 @@ final class BodyCheck
      *
      * @return array{?string, ?string}
      */
-    private static function judge(int $id, string $content, ?int $eventId, ?ActionMail $assignedTo): array
-    {
-        $unknown = self::unknown($content, $eventId);
+    private static function judge(
+        int $id,
+        string $content,
+        ?int $eventId,
+        \Kalaka\Mail\Api\ActionMail|string|null $assignedTo
+    ): array {
+        // `reminder.days_before` is declared for the payment reminder only (D5): a body assigned to another
+        // point, or to none, reads it as an unknown key.
+        $reminder = self::isReminder($id, $eventId, $assignedTo);
+        $unknown = self::unknown($content, $eventId, $reminder);
         if ($unknown !== null) {
             return ['unknown_placeholder ' . implode(', ', $unknown->keys), $unknown->publicMessage()];
         }
-        $problem = self::problem($content, $eventId);
+        $problem = self::problem($content, $eventId, $reminder);
 
         return [
             $problem,
             $problem === null
-                ? (new AccountLinkRule())->problem($id, $content, $eventId, $assignedTo)
+                ? (new AccountLinkRule())->problem(
+                    $id,
+                    $content,
+                    $eventId,
+                    $assignedTo instanceof ActionMail ? $assignedTo : ActionMail::tryFrom((string) $assignedTo)
+                )
                 : self::message($problem),
         ];
     }
@@ -159,7 +197,7 @@ final class BodyCheck
         $event = is_array($meta) && array_key_exists(MailPosts::META_EVENT_ID, $meta)
             ? self::eventId($meta[MailPosts::META_EVENT_ID])
             : (new MailPosts())->eventOf($id);
-        $unknown = self::unknown($content, $event);
+        $unknown = self::unknown($content, $event, self::isReminder($id, $event));
         if ($unknown !== null) {
             return $unknown->toWpError();
         }

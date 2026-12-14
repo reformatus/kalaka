@@ -47,14 +47,16 @@ final class MailTemplates
     public function createFor(int $eventId, string $mail, Actor $actor): array
     {
         $this->events->find($eventId) ?? throw new NotFound();
-        $action = ActionMail::tryFrom($mail) ?? throw new InvalidInput();
-        $input = ['event_id' => $eventId, 'mail' => $action->value, 'body_id' => null];
+        $action = ActionMail::tryFrom($mail);
+        $point = $action !== null ? $action->value : ($mail === PaymentReminder::KEY ? $mail : null);
+        $point ?? throw new InvalidInput();
+        $input = ['event_id' => $eventId, 'mail' => $point, 'body_id' => null];
         AdminAccess::check(new UpdateActionMail(), $input, $actor);
 
         $made = $this->draft($eventId);
         try {
             $this->settings->update(
-                ['event_id' => $eventId, 'mail' => $action->value, 'body_id' => $made['id']],
+                ['event_id' => $eventId, 'mail' => $point, 'body_id' => $made['id']],
                 $actor
             );
         } catch (\Throwable $e) {

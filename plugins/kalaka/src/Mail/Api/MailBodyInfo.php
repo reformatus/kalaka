@@ -11,7 +11,7 @@ final readonly class MailBodyInfo
 {
     /**
      * @param string $status WordPress's own post status
-     * @param ?ActionMail $usedBy the action mail that has this body assigned; null when none
+     * @param ?string $usedBy the key of the point that has this body assigned; null when none
      * @param ?\DateTimeImmutable $modified when it was last changed; null for a draft never saved (a zero date)
      * @param bool $usesFrame whether the levélkeret wraps a mail made from it (`MailPosts::usesFrame()`)
      * @param MailBody $facts what `UpdateActionMail::refuse()` needs to know of it
@@ -20,7 +20,7 @@ final readonly class MailBodyInfo
         public int $id,
         public string $subject,
         public string $status,
-        public ?ActionMail $usedBy,
+        public ?string $usedBy,
         public ?\DateTimeImmutable $modified,
         public bool $usesFrame,
         public string $editUrl,

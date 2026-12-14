@@ -238,6 +238,7 @@ final class MailPointTemplateTest extends MailAdminTestCase
                 'payment_recorded' => true,
                 'confirmed' => true,
                 'answered' => true,
+                'payment_reminder' => true,
             ],
             array_map(static fn (array $mail): bool => $mail['wired'], $byKey)
         );

@@ -39,7 +39,7 @@ final class ActionMails
     /** Whether the event has the action mail switched on: what `due()` would queue now. */
     public function isOn(int $eventId, ActionMail $action): bool
     {
-        $entry = $this->mails->find(['eventId' => $eventId, 'action' => $action]);
+        $entry = $this->mails->find(['eventId' => $eventId, 'mail' => $action->value]);
 
         return $entry !== null && $entry->enabled;
     }

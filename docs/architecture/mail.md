@@ -36,7 +36,7 @@ answer record, the send batch, and so on.
 |---|---|---|
 | **Action** | an act on one registration (below) | the act's use case, inside its own transaction; "confirmed" by the evaluation's mail step ([Foundation](foundation.md#evaluation)) |
 | **Scheduled** | a point on the event's calendar, for an audience (e.g. everyone `registered`) | the periodic run, one delivery per registration. Not built yet |
-| **Reminder** | time passing while a condition holds; repeats | the periodic run, for each due repeat, keyed by the repeat number. Not built yet |
+| **Reminder** | time passing while a condition holds; for the payment reminder, a (days before the payment deadline, time of day) row of the event's point | the periodic run's reminder step, for each registration its latest passed row, keyed by that row's (days, time) pair |
 | **Manual** | staff send a chosen template to chosen registrations | the staff use case, one send batch; keyed by the batch |
 | **Self-sent** | the registrant asks for it through a participant block (e.g. resend my link), addressed to an email address | the portal use case, rate-limited. Not built yet |
 
@@ -103,9 +103,19 @@ safe.
   ([Events](events-and-forms.md#date-references)): a fixed date and time, a
   point on the event's timeline (e.g. 2 days before the start), or a date type
   that may differ per registration.
-- **Reminders are defined in code** by their module or plugin (e.g. an
-  upcoming late fee). Admins configure the time base and the repeat interval;
-  repeating is supported from the start.
+- **Reminders are defined in code** by their module or plugin. The payment
+  reminder is defined in core: per event its point (in `kalaka_action_mails`,
+  under the key `payment_reminder`) is switched on or off and holds one
+  template like the action mails, and admins configure its moments in core's
+  own dialog — a list of (days before the payment deadline, time of day) rows,
+  each pair at most once and at least one row, with no repeat interval. A row
+  goes out at its time on the calendar day that many days before the deadline
+  day the registrant is shown; a registration gets only its latest passed row,
+  once per pair, and none once its deadline has passed. Its template takes the
+  registration mails' keys and the one value `reminder.days_before`, the day
+  count of the row going out, declared for this point only. There is no
+  activation date: switching the point on, or saving its moments while it is
+  on, asks first when the next run would queue anything, with the count.
 - **An event-wide layout** wraps mails; each template says whether it uses
   it. There is no site-wide layout.
 

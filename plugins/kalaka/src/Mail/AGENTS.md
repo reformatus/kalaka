@@ -26,10 +26,12 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   registration, cause) makes it once-only, and a repeat inserts nothing and is
   no error (`INSERT IGNORE`).
 - Nothing reads `kalaka_deliveries` but the sender (`DeliveryQuery`), the
-  counts of `Api\MailStats` and the staff listing of `wp kalaka mail failed`
+  counts of `Api\MailStats`, the staff listing of `wp kalaka mail failed`
   and of the screen's troubled list (`DeliveryQuery::troubled()`, the same
   query, through `Api\Deliveries::troubled()`: the registration code, never the
-  address or a name); no decision, condition or view depends on it.
+  address or a name), and the payment reminder's step and its warning's count
+  (`Reminder\ReminderPending` through `DeliveryRepository::reminderCauses()`,
+  the pairs already queued); no decision, condition or view depends on it.
 - `wp_mail` is called only by `Sender`, which runs from the nudge hook
   `kalaka_send_mail`, from itself and as the periodic run's step, never in an
   interactive request, and only under the named lock `mail_sender`.
@@ -78,6 +80,28 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   the status is `registered`, so it passes. A held mail is not queued later.
   `ActionMails::isOn()` is the
   plain read of that switch, for a preview that queues nothing.
+- The payment reminder (issue #306, D1–D14) is no action mail: the periodic
+  run's `Reminder\ReminderStep`, beside the sender, decides it — for each
+  published event whose point is on, `Reminder\ReminderPending` (the one read
+  the step and the „Azonnali kiküldés” warning's count share) names each
+  unconfirmed `registered` registration whose deadline is ahead
+  (`Registrations::paymentDueBetween()`, the window to `now + max days + 2`)
+  with its latest passed row, leaving out pairs already queued, and one
+  `Reminder\QueueReminders` use case per event with something pending inserts
+  them in one transaction (kind `reminder`, cause the registration with key
+  `d<days>t<HHMM>`); an idle run runs no use case and writes nothing, and a
+  failed run queues nothing, so the next run sends what is still due. A row's
+  moment counts calendar days from the shown deadline day (the end instant of
+  `Event::paymentDue()` minus one day in the site time zone, at the row's
+  time), never re-derived. The moments live in `kalaka_reminders`
+  (`Reminder\ReminderRepository`, the only writer; `Reminder\SetReminderMoments`
+  saves them, judged by D11's refusals, in sending order; no row is one row,
+  3 days at 08:00). The template takes the registration mails' keys and
+  `reminder.days_before` (the row's day count, a number with its text), declared
+  for this point only (`MailValues::types(..., reminder:)`, `BodyCheck` by the
+  body's assignment) and none in every other mail; the composer reads the count
+  from the delivery's cause key. Body in use, one template per point and the
+  published-only switch-on hold for this point as for the action mails.
 - The "payment recorded" mail is decided by `Api\ActionMails::lineRecorded()` in the use case that recorded the
   line: the participant's money in and out, a payment or a refund, by hand or online, and nothing for a
   correction, a charge itself, a replay or another payer's line (which lines: `Api\PaymentRecordedLines::announces()`, the one rule, which the mail's read of the line through `Portal\Api\MailMoney` uses too); its cause is the ledger line (`ledger_line`, the line's ID), and the mail reads that line at send time
@@ -178,7 +202,13 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   with `registration.from_waitlist` (`yes` while the registration's `registered_by` is
   `admission`).
   A stored row whose key is no longer an action (the former `admitted`) is
-  skipped and logged on read; no schema change removes it.
+  skipped and logged on read; no schema change removes it. A point's key is not
+  only an `ActionMail`: the payment reminder's row carries `payment_reminder`
+  (`Api\PaymentReminder`, not an `ActionMail` case), and the catalogue read
+  (`ActionMailSettings`, `ActionMailSetting`, `EventMailSettings`,
+  `ActionMailRepository::ofEvent()`) admits it, last in the list, with the same
+  switch, template and levélkeret controls; `UpdateActionMail`'s input accepts
+  its key and its account rule stays on "registered".
 - No Mail use case reads WordPress data in its transaction. `UpdateActionMail`
   gets the body's facts (`Catalogue\MailBody`: its event, whether it is
   published, whether it reads `account.password_link`) read before the
@@ -288,12 +318,14 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   (`--yes` skips), after the access check; `clear-event` runs the use case's own `ClearEventMail::refuse()`
   ahead of the question. Whether an event's mail is held is read once, in `Api\MailHold`, by the sender,
   the clear and, from #244, the manual send's warning.
-- The eight use cases `kalaka/update-action-mail`, `kalaka/set-event-mail-layout`,
+- The nine use cases `kalaka/update-action-mail`, `kalaka/set-event-mail-layout`,
   `kalaka/pause-mail`, `kalaka/resume-mail`, `kalaka/set-mail-budget`, `kalaka/clear-mail-queue`,
-  `kalaka/clear-event-mail` and `kalaka/send-manual-mail` are abilities, registered
+  `kalaka/clear-event-mail`, `kalaka/send-manual-mail` and `kalaka/set-reminder-moments`
+  are abilities, registered
   in `Module::boot()`; each is the one entry a screen and the command line share,
   and only the two that read WordPress data first have a `$prepare`
-  (`prepared()`). The screens' reads are `Rest\MailRoutes` under
+  (`prepared()`). `kalaka/queue-payment-reminders` is no ability: only the
+  periodic step runs it, as the system. The screens' reads are `Rest\MailRoutes` under
   `kalaka-admin/v1`: delivery only, with every rule the use case's or an `Api`
   read's own. They are for full access, except the manual mail's preview: its gate
   is `Access::mayReachAdmin()` and `Api\ManualMails::preview()` runs

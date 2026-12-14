@@ -28,7 +28,7 @@ final class ActionMailCatalogueTest extends MailBodyTestCase
         self::assertSame($event, $settings['event_id']);
         self::assertSame('{{content}}', $settings['layout_html']);
         self::assertSame(
-            ['registered', 'waitlisted', 'payment_recorded', 'confirmed', 'answered'],
+            ['registered', 'waitlisted', 'payment_recorded', 'confirmed', 'answered', 'payment_reminder'],
             array_column($settings['mails'], 'mail')
         );
         self::assertSame('Jelentkezés rögzítve', $settings['mails'][0]['label']);
@@ -52,6 +52,7 @@ final class ActionMailCatalogueTest extends MailBodyTestCase
                 ['payment_recorded', 'Pénzmozgás rögzítve'],
                 ['confirmed', 'Jelentkezés véglegesítve'],
                 ['answered', 'Kérelem megválaszolva'],
+                ['payment_reminder', 'Közeledő fizetési határidő'],
             ],
             array_map(
                 static fn (array $mail): array => [$mail['mail'], $mail['label']],
@@ -212,7 +213,7 @@ final class ActionMailCatalogueTest extends MailBodyTestCase
         $log = $this->capturedErrorLog(function () use ($event): void {
             $mails = (new ActionMailSettings())->ofEvent($event)->toArray()['mails'];
             self::assertSame(
-                array_column(ActionMail::cases(), 'value'),
+                [...array_column(ActionMail::cases(), 'value'), 'payment_reminder'],
                 array_column($mails, 'mail')
             );
             self::assertTrue($mails[0]['enabled']);

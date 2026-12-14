@@ -33,11 +33,11 @@ final class ActionMailSettings
     {
         $stored = $this->mails->ofEvent($eventId);
         $mails = [];
-        foreach (ActionMail::cases() as $action) {
-            $entry = $stored[$action->value] ?? null;
+        foreach ([...array_column(ActionMail::cases(), 'value'), PaymentReminder::KEY] as $key) {
+            $entry = $stored[$key] ?? null;
             $mails[] = $entry === null
-                ? new ActionMailSetting($action, false, null)
-                : new ActionMailSetting($action, $entry->enabled, $entry->bodyId);
+                ? new ActionMailSetting($key, false, null)
+                : new ActionMailSetting($key, $entry->enabled, $entry->bodyId);
         }
 
         return new EventMailSettings($eventId, $this->layouts->of($eventId)->html, $mails);
@@ -66,7 +66,9 @@ final class ActionMailSettings
                 $settings->eventId,
                 $mail->action,
                 $mail->enabled,
-                $mail->bodyId
+                $mail->bodyId,
+                0,
+                $mail->key
             ),
             $settings->mails
         );
@@ -75,20 +77,20 @@ final class ActionMailSettings
             $body = $mail->bodyId === null ? null : ($facts[$mail->bodyId] ?? MailBody::read($mail->bodyId));
             $refusals = [];
             $unavailable = null;
-            foreach (['switch_on' => true, 'switch_off' => false] as $key => $enabled) {
-                $after = new ActionMailEntry($settings->eventId, $mail->action, $enabled, $mail->bodyId);
+            foreach (['switch_on' => true, 'switch_off' => false] as $switch => $enabled) {
+                $after = new ActionMailEntry($settings->eventId, $mail->action, $enabled, $mail->bodyId, 0, $mail->key);
                 try {
                     $stored = $mail->bodyId;
-                    UpdateActionMail::refuse($event, $mail->action, $after, $stored, $mail->enabled, $body, $entries);
-                    $refusals[$key] = null;
+                    UpdateActionMail::refuse($event, $mail->key, $after, $stored, $mail->enabled, $body, $entries);
+                    $refusals[$switch] = null;
                 } catch (RuleViolation $refused) {
-                    $refusals[$key] = ['code' => $refused->errorCode(), 'message' => $refused->publicMessage()];
-                    if ($key === 'switch_on' && !$mail->enabled) {
+                    $refusals[$switch] = ['code' => $refused->errorCode(), 'message' => $refused->publicMessage()];
+                    if ($switch === 'switch_on' && !$mail->enabled) {
                         $unavailable = self::unavailable($refused);
                     }
                 }
             }
-            $switches[$mail->action->value] = [
+            $switches[$mail->key] = [
                 'can' => [
                     'enable' => !$mail->enabled && $refusals['switch_on'] === null,
                     'switch_off' => $mail->enabled && $refusals['switch_off'] === null,

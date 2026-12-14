@@ -23,14 +23,20 @@ final readonly class EventMailSettings
 
     public function mail(ActionMail $action): ActionMailSetting
     {
+        return $this->mailByKey($action->value);
+    }
+
+    /** One point by its key (D1): an action mail's, or `payment_reminder`. */
+    public function mailByKey(string $key): ActionMailSetting
+    {
         foreach ($this->mails as $mail) {
-            if ($mail->action === $action) {
+            if ($mail->key === $key) {
                 return $mail;
             }
         }
 
-        // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an action key, never output
-        throw new \LogicException('Every action is in the catalogue: ' . $action->value);
+        // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a point key, never output
+        throw new \LogicException('Every point is in the catalogue: ' . $key);
     }
 
     /**

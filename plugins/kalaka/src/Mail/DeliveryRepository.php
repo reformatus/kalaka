@@ -8,6 +8,8 @@ use Kalaka\Foundation\Api\Audit\Subject;
 use Kalaka\Foundation\Api\Repository\EntityRepository;
 use Kalaka\Foundation\Api\Time\Instant;
 use Kalaka\Foundation\Api\UseCase\Context;
+use Kalaka\Mail\Api\MailKind;
+use Kalaka\Mail\Api\PaymentReminder;
 
 /**
  * The only writer of `kalaka_deliveries`. A delivery maps to no registration lock, so writing one never
@@ -49,6 +51,28 @@ final class DeliveryRepository extends EntityRepository
             [$eventId, DeliveryStatus::Pending->value],
             $context
         );
+    }
+
+    /**
+     * The cause keys of one event's reminder deliveries, by registration code: the reminder step's read of
+     * what is already queued, so its latest passed row is left out (D7). One further reader of this table
+     * beside the sender, the counts and the staff listing (mail.md, "Five kinds of mail").
+     *
+     * @return array<string, list<string>> code → cause keys
+     */
+    public function reminderCauses(int $eventId): array
+    {
+        $causes = [];
+        foreach (
+            $this->findWhere(
+                'event_id = %d AND mail = %s AND kind = %s',
+                [$eventId, PaymentReminder::KEY, MailKind::Reminder->value]
+            ) as $delivery
+        ) {
+            $causes[$delivery->registration->code][] = $delivery->causeKey;
+        }
+
+        return $causes;
     }
 
     protected function table(): string

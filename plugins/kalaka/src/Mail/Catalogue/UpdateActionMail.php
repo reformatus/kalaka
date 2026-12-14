@@ -15,6 +15,7 @@ use Kalaka\Foundation\Api\UseCase\AdminUseCase;
 use Kalaka\Foundation\Api\UseCase\Context;
 use Kalaka\Mail\Api\ActionMail;
 use Kalaka\Mail\Api\ActionMailSettings;
+use Kalaka\Mail\Api\PaymentReminder;
 use Kalaka\Mail\Body\PasswordLinkRequired;
 use Kalaka\Mail\Body\RegisteredMailStaysOn;
 
@@ -75,7 +76,10 @@ final class UpdateActionMail implements AdminUseCase
             'type' => 'object',
             'properties' => [
                 'event_id' => ['type' => 'integer', 'minimum' => 1],
-                'mail' => ['type' => 'string', 'enum' => array_column(ActionMail::cases(), 'value')],
+                'mail' => [
+                    'type' => 'string',
+                    'enum' => [...array_column(ActionMail::cases(), 'value'), PaymentReminder::KEY],
+                ],
                 'enabled' => ['type' => 'boolean'],
                 'body_id' => ['type' => ['integer', 'null'], 'minimum' => 1],
             ],
@@ -143,17 +147,18 @@ final class UpdateActionMail implements AdminUseCase
      */
     public static function refuse(
         Event $event,
-        ActionMail $action,
+        ActionMail|string $action,
         ActionMailEntry $after,
         ?int $storedBody,
         bool $wasEnabled,
         ?MailBody $body,
         array $others,
     ): void {
+        $pointKey = $action instanceof ActionMail ? $action->value : $action;
         // Only a body that actually changes can be taken: switching a mail off, or its layout, passes.
         if ($after->bodyId !== null && $after->bodyId !== $storedBody) {
             foreach ($others as $other) {
-                if ($other->action !== $action && $other->bodyId === $after->bodyId) {
+                if ($other->mail !== $pointKey && $other->bodyId === $after->bodyId) {
                     throw new BodyTaken();
                 }
             }
@@ -178,7 +183,8 @@ final class UpdateActionMail implements AdminUseCase
             }
         }
         // S15: while the event has accounts, "Jelentkezés rögzítve" carries the set-password link (`AccountLinkRule`).
-        if ($action === ActionMail::Registered && $event->accountMode !== AccountMode::Off) {
+        // The account rule stays on "registered" (D1): the reminder's key passes it by.
+        if ($pointKey === ActionMail::Registered->value && $event->accountMode !== AccountMode::Off) {
             if ($wasEnabled && !$after->enabled) {
                 throw new RegisteredMailStaysOn();
             }
@@ -192,9 +198,11 @@ final class UpdateActionMail implements AdminUseCase
      * Whether the mail is one that cannot be switched off: the "registered" mail of an event with accounts
      * (`AccountLinkRule`). Swapping its template then does not switch it off; `refuse()` judges the new one.
      */
-    private static function staysOn(Event $event, ActionMail $action): bool
+    private static function staysOn(Event $event, ActionMail|string $action): bool
     {
-        return $action === ActionMail::Registered && $event->accountMode !== AccountMode::Off;
+        $key = $action instanceof ActionMail ? $action->value : $action;
+
+        return $key === ActionMail::Registered->value && $event->accountMode !== AccountMode::Off;
     }
 
     /**
@@ -209,11 +217,12 @@ final class UpdateActionMail implements AdminUseCase
     {
         $eventId = (int) $input['event_id'];
         $event = $this->events->find($eventId) ?? throw new NotFound();
-        $action = ActionMail::from((string) $input['mail']);
+        $pointKey = (string) $input['mail'];
+        $action = ActionMail::tryFrom($pointKey);
 
-        $entry = $this->mails->findForUpdate(['eventId' => $eventId, 'action' => $action], $context)
-            ?? new ActionMailEntry($eventId, $action);
-        $context->touch(ActionMailRepository::subjectOf($eventId, $action));
+        $entry = $this->mails->findForUpdate(['eventId' => $eventId, 'mail' => $pointKey], $context)
+            ?? new ActionMailEntry($eventId, $action, mail: $pointKey);
+        $context->touch(ActionMailRepository::subjectOf($eventId, $pointKey));
         $wasEnabled = $entry->enabled;
         $storedBody = $entry->bodyId;
 
@@ -226,14 +235,14 @@ final class UpdateActionMail implements AdminUseCase
         }
         if (array_key_exists('enabled', $input)) {
             $entry->enabled = (bool) $input['enabled'];
-        } elseif ($entry->bodyId !== $storedBody && $entry->enabled && !self::staysOn($event, $action)) {
+        } elseif ($entry->bodyId !== $storedBody && $entry->enabled && !self::staysOn($event, $pointKey)) {
             // Unassigning or swapping a point's template switches the point off; a save of the template itself is
             // no change of the point (owner 2026-11-27, walkthrough 8). An explicit `enabled` in the same call
             // is the caller's word and is judged by `refuse()`.
             $entry->enabled = false;
         }
         $others = array_values($this->mails->ofEvent($eventId));
-        self::refuse($event, $action, $entry, $storedBody, $wasEnabled, $this->body, $others);
+        self::refuse($event, $pointKey, $entry, $storedBody, $wasEnabled, $this->body, $others);
 
         $this->mails->upsert($entry, $context);
 

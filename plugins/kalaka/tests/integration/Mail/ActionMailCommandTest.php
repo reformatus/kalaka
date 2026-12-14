@@ -117,7 +117,7 @@ final class ActionMailCommandTest extends MailBodyTestCase
 
         self::assertSame('table', $this->printed[0][0]);
         self::assertSame(
-            ['registered', 'waitlisted', 'payment_recorded', 'confirmed', 'answered'],
+            ['registered', 'waitlisted', 'payment_recorded', 'confirmed', 'answered', 'payment_reminder'],
             array_column($this->printed[0][1], 'mail')
         );
         self::assertSame(

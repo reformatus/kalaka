@@ -90,12 +90,12 @@ final class MailRoutesTest extends MailAdminTestCase
 
         self::assertSame(200, $response->get_status());
         self::assertSame(
-            ['event_id', 'held', 'layout_html', 'mails', 'bodies', 'stats', 'can'],
+            ['event_id', 'held', 'layout_html', 'mails', 'bodies', 'stats', 'can', 'reminder'],
             array_keys($data)
         );
         self::assertSame([$event, false, '{{content}}'], [$data['event_id'], $data['held'], $data['layout_html']]);
         self::assertSame(
-            ['registered', 'waitlisted', 'payment_recorded', 'confirmed', 'answered'],
+            ['registered', 'waitlisted', 'payment_recorded', 'confirmed', 'answered', 'payment_reminder'],
             array_column($data['mails'], 'mail')
         );
         $registered = $data['mails'][0];

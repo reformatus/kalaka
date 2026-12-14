@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kalaka\Mail\Body;
 
 use Kalaka\Mail\Api\ActionMails;
+use Kalaka\Mail\Api\PaymentReminder;
 use Kalaka\Mail\Delivery;
 use Kalaka\Mail\MailComposer;
 use Kalaka\Mail\MailMessage;
@@ -33,12 +34,18 @@ final class ActionMailComposer implements MailComposer
         $line = $delivery->causeType === ActionMails::LINE_CAUSE && ctype_digit($delivery->causeKey)
             ? (int) $delivery->causeKey
             : null;
+        // A reminder delivery's cause key is its (days, time) pair (D3): the day count is the mail's
+        // `reminder.days_before` value (D5), read from the cause at send time.
+        $reminderDays = $delivery->mail === PaymentReminder::KEY
+            ? PaymentReminder::daysOfCause($delivery->causeKey)
+            : null;
         $mail = $this->renderer->render(
             $delivery->registration->eventId,
             $delivery->mail,
             $delivery->registration,
             $now,
-            $line
+            $line,
+            $reminderDays
         );
 
         return new MailMessage($mail->subject, $mail->html, ['Content-Type: text/html; charset=UTF-8'], $mail->version);
