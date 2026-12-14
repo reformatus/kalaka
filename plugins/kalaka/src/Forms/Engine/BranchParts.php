@@ -13,7 +13,7 @@ use Kalaka\Forms\Api\ValueContext;
 
 /**
  * The withheld chains' held branches, rendered for the re-fetch (S76 seam: the response's `branches`).
- * [UNAPPROVED N2140] For each withheld chain whose branch holds for the answers, that branch alone as
+ * For each withheld chain whose branch holds for the answers, that branch alone as
  * the page renders it (`FormPage::renderBranch()` over `FormEngine::branchBlocks()`), keyed by chain
  * number, outer chains before inner ones (chain numbers are document order). A branch that does not
  * hold, or a chain inside one that does not, sends nothing: the browser never receives a branch it

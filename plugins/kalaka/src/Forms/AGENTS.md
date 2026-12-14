@@ -334,7 +334,7 @@ values and conditions, prefill and form links
   (`<template data-kalaka-branch-anchor="N">`) at its place whether a branch
   ships or not (`FormDefinition::withheldChains()`, `ChainMarks::prune()`):
   the re-fetch's `branches` sends only the held branch of a withheld chain
-  that holds now [UNAPPROVED N2140] (`Engine\BranchParts`), and the page's
+  that holds now (`Engine\BranchParts`), and the page's
   script puts it in at the anchor only when that chain+branch is not already
   there, so a branch once received stays and keeps its typed answers. A block
   that sits only in an unshipped branch still has its assets enqueued at load

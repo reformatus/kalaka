@@ -41,7 +41,7 @@ use Kalaka\Foundation\Api\UseCase\Runner;
  *
  * - `POST kalaka-portal/v1/forms/{id}/availability` `{version, answers, page?, account?}` →
  *   `{availability, parts, branches, account?}`: what the form shows for the answers (`FormAvailability::toArray()`,
- *   with `page`'s errors) and the choice fields with option conditions re-rendered (`ChoiceParts`). [UNAPPROVED N2140]
+ *   with `page`'s errors) and the choice fields with option conditions re-rendered (`ChoiceParts`).
  *   `branches` (chain number → markup) carries only the held branch of each withheld chain that holds
  *   now (`Engine\BranchParts`); a branch that does not hold is never sent. It reads
  *   only; it never writes. The account (S15, owner ruling 2026-11-18) never refuses it: in `mandatory` mode
@@ -198,7 +198,7 @@ final class FormRoutes
      * not show is `FormRefused` with its refusal codes; a version that is not the latest is
      * `FormOutdated`.
      *
-     * [UNAPPROVED N2140] The answer's `branches` member (chain number → markup, always an object): only
+     * The answer's `branches` member (chain number → markup, always an object): only
      * the held branch of a withheld chain that holds now (`BranchParts`); nothing of any other branch.
      *
      * @return array{availability: array<string, mixed>, parts: array<string, string>|\stdClass,
@@ -259,7 +259,7 @@ final class FormRoutes
             : null;
         // A branch's account block renders as the page renders it; a logged-out block does not name the page.
         $branchAccount = $step !== null && $inBranch ? [$step, $page ?? FormsPage::here()] : null;
-        // [UNAPPROVED N2140] Only withheld chains with a held branch, only that branch.
+        // Only withheld chains with a held branch, only that branch.
         $branches = $this->branches->of($form, $definition, $availability, $values, $branchAccount, $preview);
         $answer = [
             'availability' => $availability->toArray(),

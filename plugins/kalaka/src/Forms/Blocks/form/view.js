@@ -459,7 +459,7 @@ function swap(form, key, html) {
  * itself (an inert template) stays, for the chain's other branches to land after it later.
  *
  * @param {HTMLFormElement} form
- * @param {Object} branches chain number → the held branch's markup ([UNAPPROVED N2140] `branches`)
+ * @param {Object} branches chain number → the held branch's markup (`branches`)
  * @return {Element[]} the branch roots put in, in order
  */
 function insertBranches(form, branches) {
