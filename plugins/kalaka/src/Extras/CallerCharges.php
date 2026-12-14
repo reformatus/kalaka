@@ -13,8 +13,9 @@ use Kalaka\Registrations\Api\RegistrationFacts;
  * stays `extras:<key>`), and a charge nobody calls is no caller's. One place, so each caller component's lines,
  * shareable amount and names agree.
  *
- * [UNAPPROVED N2002] The approved spec only says a charge called twice counts once (D7); that the form's call
- * holds the line and the caller adds nothing is this choice.
+ * The form's precedence is a fallback only (owner ruling 2026-12-14): a form of the event must not hold a field
+ * for a pointed charge at all (Forms closes it), so a form call here is a value that is there anyway — an
+ * earlier answer or a staff edit — and it counts once, on the extras line.
  */
 final class CallerCharges
 {

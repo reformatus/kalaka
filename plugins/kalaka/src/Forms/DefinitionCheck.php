@@ -30,8 +30,9 @@ use Kalaka\Foundation\Api\Module\Contributions;
  *   because every form of the event declares its fields;
  * - when the form is saved as published or scheduled, the definition check `DefinitionParser` runs on the
  *   live form (keys, options, unknown blocks, the slot's markings, a typed placeholder the part it sits in
- *   cannot fill, and whatever the parser checks later on), and the account block of a registration form whose
- *   event has accounts (`AccountBlock`). A placeholder is refused first, with its own refusal
+ *   cannot fill, and whatever the parser checks later on), the account block of a registration form whose
+ *   event has accounts (`AccountBlock`), and no field whose key an extra-charge caller points at (the late
+ *   fee's charge). A placeholder is refused first, with its own refusal
  *   (`unknown()`, `kalaka_unknown_placeholder`, T990's text, the keys as typed), as a mail body's save
  *   does, and the same problem is the definition check's own, so every other read of the current version
  *   (`Forms::definition()`, the broken-form scan) agrees. A draft
@@ -121,6 +122,10 @@ final class DefinitionCheck
             . ' azonosítója egy olyan jelentkezői mezőé, amelyet egy bővítmény tölt ki („%s”).',
         // The price preview block: one per page (S75).
         'price_preview_count' => 'Az űrlapot így nem lehet menteni: egy oldalon csak egy árelőnézet lehet.',
+        // [UNAPPROVED T1532] The late fee's charge is set by the system, not answered on a form.
+        SlotRules::POINTED_CHARGE_FIELD => 'Az űrlapot így nem lehet menteni: az egyik mezője a késedelmi díjnak'
+            . ' megadott díjtételt állítja be („%s”). A késedelmi díjat a rendszer számítja fel, űrlapon nem'
+            . ' választható.',
     ];
 
     /** The refusal's text for a problem. */
@@ -391,9 +396,18 @@ final class DefinitionCheck
             return $account;
         }
 
+        $host = new EventFormHost();
+        $formRef = new Form($formId, $eventId, $placement, null, false, 0);
+        // A field for a charge an extra-charge caller points at (the late fee's charge) is set by the system,
+        // not answered: no form of the event may hold one, anywhere in it.
+        $pointed = (new SlotRules())->pointedFieldProblem($definition, $host->pointedChargeKeys($formRef));
+        if ($pointed !== null) {
+            return $pointed;
+        }
+
         // An extension's requirement (the owner's ruling 2026-11-19): a registration form of an event with a
         // price ladder holds `price_tier`, required.
-        $required = (new EventFormHost())->slotRequiredKeys(new Form($formId, $eventId, $placement, null, false, 0));
+        $required = $host->slotRequiredKeys($formRef);
 
         return (new SlotRules())->requiredFieldProblem($definition, $required);
     }

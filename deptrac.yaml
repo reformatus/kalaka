@@ -296,6 +296,7 @@ deptrac:
       - View query
     Forms:
       - WordPress
+      - Extras Api
       - Forms Engine
       - Bundled brick/math
       - Forms Api
@@ -662,6 +663,7 @@ deptrac:
       - View query
     Forms Api:
       - WordPress
+      - Extras Api
       - Forms
       - Forms Engine
       - Forms Engine Api

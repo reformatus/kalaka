@@ -12,7 +12,9 @@ use Kalaka\Registrations\Api\RegistrationFacts;
  * of the extra charges it calls. Extras composes each caller as its own fee component under the caller's id, so
  * its lines are `<caller id>:<charge key>` with the charge's amount, label and payer, and the blocked-money check
  * follows them by that id. A charge is counted once: a form field that calls it wins, and the line stays
- * `extras:<charge key>`; the caller then adds nothing. A caller writes nothing.
+ * `extras:<charge key>`; the caller then adds nothing. That precedence is a fallback (owner ruling 2026-12-14):
+ * a form of the event must not hold a field for a pointed charge — Forms closes such a form — so a form call
+ * here is a value that is there anyway. A caller writes nothing.
  */
 interface ExtraChargeCaller
 {
@@ -28,7 +30,8 @@ interface ExtraChargeCaller
 
     /**
      * The charge keys this caller points at for the event, whatever a registration says: the removal guard
-     * refuses taking such a charge out (a money settings preview and apply).
+     * refuses taking such a charge out (a money settings preview and apply), and no form of the event may
+     * hold a field with such a key (Forms closes it).
      *
      * @return list<string>
      */

@@ -44,6 +44,82 @@ final class LateFeeSettingsTest extends LateFeeTestCase
         return $money instanceof Money ? PlainAmount::of($money) : '0';
     }
 
+
+    public function testMoreThanFiftyTiersOrAMalformedTierKeyIsRefused(): void
+    {
+        $this->charge('keses');
+
+        $tiers = array_map(static fn (int $i): string => 'tier_' . $i, range(1, 51));
+        try {
+            $this->lateFee->propose($this->event, ['charge' => 'keses', 'tiers' => $tiers]);
+            self::fail('51 tiers were taken.');
+        } catch (InvalidInput) {
+            self::assertNull($this->lateFee->setting($this->event));
+        }
+
+        foreach (['Normal', 'a b', '', str_repeat('a', 65)] as $tier) {
+            try {
+                $this->lateFee->propose($this->event, ['charge' => 'keses', 'tiers' => [$tier]]);
+                self::fail('The tier key "' . $tier . '" was taken.');
+            } catch (InvalidInput) {
+                self::assertNull($this->lateFee->setting($this->event));
+            }
+        }
+    }
+
+    public function testAnApplyPointingAtAHeldKeyClosesTheFormAndTurningOffReopensIt(): void
+    {
+        $this->declareField('keses', 'kalaka/consent-field', null, 9);
+        $this->charge('keses');
+        $block = static fn (string $name, array $attrs): string => serialize_block([
+            'blockName' => $name,
+            'attrs' => $attrs,
+            'innerBlocks' => [],
+            'innerHTML' => '',
+            'innerContent' => [],
+        ]);
+        $content = $block('kalaka/name-field', ['key' => 'name', 'label' => 'Név', 'displayName' => true])
+            . $block('kalaka/email-field', ['key' => 'email', 'label' => 'E-mail', 'contactEmail' => true])
+            . $block('kalaka/consent-field', ['key' => 'keses', 'label' => 'Késedelmi díj']);
+        // Written around the save check, as a form saved before the late fee pointed here looks.
+        $check = [\Kalaka\Forms\DefinitionCheck::class, 'onInsert'];
+        remove_filter('wp_insert_post_data', $check, 20);
+        try {
+            $formId = wp_insert_post([
+                'post_type' => 'kalaka_form',
+                'post_status' => 'publish',
+                'post_title' => 'Regisztráció',
+                'post_content' => $content,
+                'meta_input' => [
+                    'kalaka_event_id' => $this->event,
+                    'kalaka_placement' => 'registration',
+                ],
+            ], true);
+        } finally {
+            add_filter('wp_insert_post_data', $check, 20, 2);
+        }
+        self::assertIsInt($formId);
+        $form = (new \Kalaka\Forms\Api\Forms())->form($formId);
+        self::assertNotNull($form);
+        self::assertNotNull((new \Kalaka\Forms\Api\Forms())->definition($form, serving: true));
+
+        $this->applyLateFee('keses');
+        $stored = \Kalaka\Forms\BrokenForms::stored();
+        self::assertTrue(
+            (bool) array_filter($stored, static fn (string $line): bool => str_contains($line, '#' . $formId)),
+            'The apply closed the form and listed it: ' . implode('; ', $stored)
+        );
+        try {
+            (new \Kalaka\Forms\Api\Forms())->definition($form, serving: true);
+            self::fail('The closed form should not serve.');
+        } catch (\Kalaka\Foundation\Api\Error\SystemFailure $failure) {
+            self::assertStringContainsString('pointed_charge_field keses', $failure->getMessage());
+        }
+
+        $this->applyLateFee(null);
+        self::assertNotNull((new \Kalaka\Forms\Api\Forms())->definition($form, serving: true));
+    }
+
     public function testAChargeThatIsNoConsentChargeIsRefused(): void
     {
         $this->declareField('ar', 'kalaka/number-field', ['decimals' => 0]);

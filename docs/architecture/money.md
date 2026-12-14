@@ -218,8 +218,10 @@ label, payer and `shareable` rule, as its own `late_fee:<charge key>` line. An
 event that never had the setting has no record, no column and no line; turning
 it off deletes only the setting, so its judgements and the grid column stay.
 Nothing new is stored: the line's source is the caller's id, so the materializer's blocked
-check follows it unchanged; a form field that calls the same charge wins and
-the line stays `extras:<charge key>`.
+check follows it unchanged. A form of the event must not hold a field for that charge, anywhere in it: a
+published save holding one is refused, and a form holding one is closed and listed as broken (an apply that
+points the fee at such a key closes the form; turning the fee off reopens it). A value that is there anyway
+(an earlier answer, a staff edit) counts once, and the line stays `extras:<charge key>`.
 
 - **Judged** once each time the registration becomes `registered`, at its
   payment due, and at the deadline; an admission or restore judges afresh at

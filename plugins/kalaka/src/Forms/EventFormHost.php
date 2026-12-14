@@ -751,6 +751,25 @@ final class EventFormHost implements FormHost
         return array_values(array_unique($keys));
     }
 
+    public function pointedChargeKeys(Form $form): array
+    {
+        $keys = [];
+        foreach (Contributions::current()->extraChargeCallers() as $caller) {
+            // An outside contribution point: a throwing caller is logged and skipped, never the page, as
+            // `slotRequiredKeys()` treats a requirement.
+            $pointed = [];
+            Boundary::background(
+                'pointed charge keys of extra charge caller ' . $caller->id(),
+                static function () use ($caller, $form, &$pointed): void {
+                    $pointed = $caller->pointedKeys($form->eventId);
+                }
+            );
+            array_push($keys, ...$pointed);
+        }
+
+        return array_values(array_unique($keys));
+    }
+
     /**
      * The event's field keys that drive money (S75): an `extension` field's, or one whose value is money relevant
      * (the stored claim, or its block type's capability, `lockedAfterFirstWrite()`), and the keys a fee component

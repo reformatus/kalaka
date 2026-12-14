@@ -30,7 +30,8 @@ plugin. It holds two fee components at the extras stage and is core money
   `<caller id>:<charge key>` with the charge's amount, label, payer and
   `shareable` rule, and the blocked check follows that id. A charge is counted
   once: a form field that calls it wins (the line stays `extras:<key>`) and
-  the caller adds nothing (`CallerCharges`). A caller with settings, an
+  the caller adds nothing (`CallerCharges`) — a fallback only, since no form of
+  the event may hold a field for a pointed charge (Forms closes it). A caller with settings, an
   `Api\ExtraChargeSettings`, carries them as a `ConfigurableFeeComponent`
   through the money settings file. `ChargeRemovalGuard` refuses taking out a
   charge a caller points at.

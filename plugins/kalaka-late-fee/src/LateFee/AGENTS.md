@@ -30,7 +30,10 @@ public API ([Packaging](../../../../docs/architecture/modules-and-extensions.md#
 - `LateFeeCaller` is the second caller of that extra charge
   (`Extras\Api\ExtraChargeCaller`): it returns the key exactly while the
   judgement reads `late`, and Extras composes the charge under `late_fee`, so
-  the line is `late_fee:<charge key>`. A preview caller judges afresh with the
+  the line is `late_fee:<charge key>`. No form of the event holds a field for
+  that charge; Forms closes such a form and refuses its published save
+  (`pointed_charge_field`), and an apply pointing the fee at a held key closes
+  it (`refreshBrokenList()`), turning the fee off reopens it. A preview caller judges afresh with the
   proposed setting (`ProposedLateFee`), so a money settings preview shows the
   fee appearing or going and writes nothing.
 - The judgement reads facts, payments and core decisions, never charge lines;

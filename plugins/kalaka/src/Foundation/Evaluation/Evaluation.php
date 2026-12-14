@@ -190,9 +190,9 @@ final class Evaluation
 
     /**
      * Asks the rule and writes each transition it returns, in order, that changes the running state or the
-     * deadline it judged (its effective time). [UNAPPROVED N2004] The approved spec only says a changed fact never
-     * recomputes a decision; that a same-state transition at a moved effective time is written is this choice —
-     * without it a late-fee record could never move its judged deadline (open→open, late→late).
+     * deadline it judged (its effective time). Without the effective-time comparison a record could never move
+     * its judged deadline in the same state (open→open, late→late), so a money settings apply could not re-judge
+     * at a moved deadline.
      *
      * @param list<string> $visible the kinds the rule reads
      * @param array<string, Decision> $decisions the current decisions; gets what the rule writes
@@ -226,8 +226,8 @@ final class Evaluation
                 throw $error;
             }
             $running = $decisions[$kind] ?? null;
-            // [UNAPPROVED N2004] Write when the state or the effective time differs: a moved judged deadline is
-            // a change even in the same state, so the record can move to the new deadline.
+            // Write when the state or the effective time differs: a moved judged deadline is a change even in
+            // the same state, so the record can move to the new deadline.
             if (
                 $running !== null
                 && $transition->state === $running->state
