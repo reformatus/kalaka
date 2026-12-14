@@ -111,6 +111,8 @@ function bindReminderSwitchOn( input ) {
 		input.checked = false;
 		input.disabled = false;
 		paint( input );
+		// Disabling the switch dropped the keyboard focus.
+		input.focus();
 	};
 	reminderPreviewCount( null ).then(
 		( count ) => {

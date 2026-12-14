@@ -277,6 +277,7 @@ test( 'the enable window cancel reverts the switch and calls nothing', async () 
 	await act( async () => cancels[ cancels.length - 1 ].click() );
 
 	expect( input.checked ).toBe( false );
+	expect( input.ownerDocument.activeElement ).toBe( input );
 	expect( runAbility ).not.toHaveBeenCalled();
 } );
 
