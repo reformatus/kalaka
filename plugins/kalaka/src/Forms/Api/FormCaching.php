@@ -116,7 +116,8 @@ final class FormCaching
     }
 
     /**
-     * Every string value in a block's attributes, recursively.
+     * Every string value in a block's attributes, recursively, without the editor-only names: core's
+     * `metadata` (a block's name in the list view) and Divi's `adminLabel`, which are never rendered.
      *
      * @return list<string>
      */
@@ -129,7 +130,10 @@ final class FormCaching
             return [];
         }
         $texts = [];
-        foreach ($value as $item) {
+        foreach ($value as $key => $item) {
+            if ($key === 'metadata' || $key === 'adminLabel') {
+                continue;
+            }
             foreach (self::attrStrings($item) as $text) {
                 $texts[] = $text;
             }

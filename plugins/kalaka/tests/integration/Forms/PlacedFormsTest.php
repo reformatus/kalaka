@@ -90,6 +90,22 @@ final class PlacedFormsTest extends WP_UnitTestCase
         self::assertSame([46], FormCaching::formIds($nested));
     }
 
+    public function testAShortcodeInAnEditorOnlyNamePlacesNothing(): void
+    {
+        $content = serialize_block([
+            'blockName' => 'divi/text',
+            'attrs' => [
+                'metadata' => ['name' => '[kalaka_form id="48"]'],
+                'module' => ['meta' => ['adminLabel' => ['desktop' => ['value' => '[kalaka_form id="49"]']]]],
+            ],
+            'innerBlocks' => [],
+            'innerHTML' => '',
+            'innerContent' => [],
+        ]);
+
+        self::assertSame([], FormCaching::formIds($content));
+    }
+
     public function testAnEscapedShortcodeInBlockAttributesStaysLiteral(): void
     {
         $content = serialize_block([
