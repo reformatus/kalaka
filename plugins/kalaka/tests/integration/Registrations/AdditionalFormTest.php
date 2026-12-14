@@ -263,6 +263,88 @@ final class AdditionalFormTest extends FormsTestCase
     }
 
     /**
+     * #407: a shown optional single choice (a choice field, a scale, a grid row) cleared in the browser
+     * sends no key for its group; left blank, it clears the registration's value like any shown blank.
+     */
+    public function testAShownSingleChoiceLeftBlankClearsItsValue(): void
+    {
+        $choice = $this->field('choice', 'size', ['options' => [
+            ['value' => 's', 'label' => 'Kicsi'],
+            ['value' => 'm', 'label' => 'Nagy'],
+        ]]);
+        $scale = $this->field('scale', 'rating', ['min' => 1, 'max' => 3]);
+        $grid = $this->block('kalaka/choice-grid', [
+            'label' => 'Részvétel',
+            'required' => false,
+            'options' => [
+                ['value' => 'yes', 'label' => 'Jelen leszek'],
+                ['value' => 'no', 'label' => 'Nem leszek jelen'],
+            ],
+            'rows' => [['key' => 'friday', 'label' => 'Péntek']],
+        ]);
+        $form = $this->additional($choice . $scale . $grid);
+
+        $this->send($form, ['size' => 'm', 'rating' => '2', 'friday' => 'yes']);
+        self::assertSame('m', $this->values()['size']);
+        self::assertSame('2', $this->values()['rating']);
+        self::assertSame('yes', $this->values()['friday']);
+
+        // The cleared form sends no key for any of the three groups.
+        $this->send($form, []);
+        self::assertArrayNotHasKey('size', $this->values());
+        self::assertArrayNotHasKey('rating', $this->values());
+        self::assertArrayNotHasKey('friday', $this->values());
+    }
+
+    /** A single choice in a branch that does not show sends no key either, and keeps its value. */
+    public function testASingleChoiceInAHiddenBranchKeepsItsValueWhenBlank(): void
+    {
+        $choice = $this->field('choice', 'size', ['options' => [
+            ['value' => 's', 'label' => 'Kicsi'],
+            ['value' => 'm', 'label' => 'Nagy'],
+        ]]);
+        $branch = '<!-- wp:kalaka/if ' . wp_json_encode(['condition' => [
+            'match' => 'all',
+            'items' => [['key' => 'note', 'operator' => 'equals', 'value' => 'mutasd']],
+        ]]) . ' -->' . $choice . '<!-- /wp:kalaka/if -->';
+        $form = $this->additional($this->field('text', 'note') . $branch);
+
+        $this->send($form, ['note' => 'mutasd', 'size' => 'm']);
+        self::assertSame('m', $this->values()['size']);
+
+        // `note` blank hides the branch: the choice's sent answer is dropped and its value kept,
+        // while the shown `note` itself clears.
+        $this->send($form, ['size' => 's']);
+        self::assertSame('m', $this->values()['size']);
+        self::assertArrayNotHasKey('note', $this->values());
+    }
+
+    /** A registration submit with no answer for an optional single choice stores no answer for it. */
+    public function testARegistrationSubmitWithoutASingleChoiceStoresNoAnswer(): void
+    {
+        $choice = $this->field('choice', 'size', ['options' => [
+            ['value' => 's', 'label' => 'Kicsi'],
+            ['value' => 'm', 'label' => 'Nagy'],
+        ]]);
+        $slot = $this->insertForm(
+            $this->slotFields() . $choice,
+            ['kalaka_event_id' => $this->event]
+        );
+
+        $key = $this->submitter()->submit(
+            new SubmitRequest(
+                $slot,
+                $this->readForm($slot)->version,
+                self::ANSWERS,
+                SubmitToken::generate()
+            ),
+            new GuestActor()
+        )->registration;
+
+        self::assertArrayNotHasKey('size', (new Registrations())->values($key));
+    }
+
+    /**
      * A hidden field of an additional form writes only what its prefill (the registration's current values)
      * gives: the value it holds stays, and a request's value for it is dropped. With no current value nothing
      * is written either — a hidden field is never the registrant's typing (events-and-forms.md, "Changing

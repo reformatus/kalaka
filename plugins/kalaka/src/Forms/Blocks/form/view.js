@@ -72,6 +72,7 @@ import {
 	measureNumberAffixes,
 } from './number';
 import { reloadPage } from './page';
+import { guardSingleChoiceClearing } from './clearing';
 import { uncoverFormTop } from './scroll';
 
 // A focused number field never changes on the mouse wheel (topic 7), and its affixes get the room they
@@ -2167,6 +2168,8 @@ store('kalaka/form', {
 					context.draftStart !== true,
 			};
 			forms.set(form, started);
+			// #407: clicking the chosen option of an optional single choice again clears it.
+			guardSingleChoiceClearing(form);
 			if (started.account) {
 				// The return page's message, same origin only; or, with no opener, focus and visibility.
 				window.addEventListener('message', (event) => {

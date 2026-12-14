@@ -483,6 +483,40 @@ final class DraftPageTest extends FormsTestCase
         self::assertSame('félkész', $host->draft($form)->answers->answers['note']);
     }
 
+    /** #407: a draft saved without the cleared choice's key opens with nothing chosen for it. */
+    public function testADraftSavedWithoutAClearedSingleChoiceOpensWithNothingChosen(): void
+    {
+        $form = (new Forms())->form($this->form);
+        self::assertNotNull($form);
+        $host = new EventFormHost();
+        $user = $this->logIn();
+
+        $host->saveDraft(
+            $form,
+            $form->version,
+            new AnswerSet(['size' => 'm', 'note' => 'x']),
+            0,
+            0,
+            new AccountActor($user)
+        );
+        ObjectCache::clear();
+        self::assertMatchesRegularExpression('#name="size"\s+value="m"[^>]* checked#', $this->render());
+
+        // The cleared form's autosave sends no `size` key.
+        $host->saveDraft(
+            $form,
+            $form->version,
+            new AnswerSet(['note' => 'x']),
+            0,
+            0,
+            new AccountActor($user)
+        );
+        self::assertSame(['note' => 'x'], $host->draft($form)->answers->answers);
+        ObjectCache::clear();
+        $html = $this->render();
+        self::assertDoesNotMatchRegularExpression('#name="size"[^>]* checked#', $html);
+    }
+
     /** Owner ruling 2026-11-26: a guest's page carries the autosave route; with no draft yet the first answer starts it. */
     public function testAGuestsPageCarriesTheAutosaveRouteAndStartsItOnlyWithNoDraftYet(): void
     {
