@@ -103,18 +103,18 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   closed event, nothing to pay). It is the page's own read, `Portal\Api\MailMoney::amountNeeded()`, and read only
   for a body that mentions it, like the deadline.
 - Whether the registration is paid in full is the mail value `registration.paid_in_full`:
-  [UNAPPROVED N2080 to N2083] a choice of `yes` or `no` with no display text, like `registration.from_waitlist`,
+  a choice of `yes` or `no` with no display text, like `registration.from_waitlist`,
   for a condition (the "payment recorded" mail's optional part). It is the status page's own last money row
   across every payer's table (`Portal\Api\MailMoney::paidInFull()`: the participant's `ParticipantMoney` and
   each `OtherPayerMoney`, `due` positive means `Még fizetendő`, `due` null means overpaid, zero means settled;
   below one fillér counts as zero through `MoneyRead`/`countsAsZero()`), never the emptiness of
   `registration.amount_needed`: that is also none once the registration is confirmed, so a deposit alone on an
   event where the deposit confirms would read as paid in full. It looks at every payer of the registration,
-  not the participant's alone [UNAPPROVED N2081], so a congregation share still owed reads `no`. It is none
+  not the participant's alone, so a congregation share still owed reads `no`. It is none
   wherever the page shows no money table (`RegistrationStatusView::showsMoney()`: a waitlisted registration, a
-  closed or archived event, no view) [UNAPPROVED N2082]; a withdrawn or removed registration on an open event
+  closed or archived event, no view); a withdrawn or removed registration on an open event
   keeps its tables on the page and reads `yes`/`no` from them. A registration with no charges at all has a
-  zero `due` everywhere and reads `yes` [UNAPPROVED N2083]. Like the deadline and the amount needed, it is
+  zero `due` everywhere and reads `yes`. Like the deadline and the amount needed, it is
   read only for a body that mentions the key (an inline value or a condition), so a mail that never reads it
   costs no status read.
 - The same two blocks typed by hand: a paragraph or an HTML block that holds only `{{money_table}}` or

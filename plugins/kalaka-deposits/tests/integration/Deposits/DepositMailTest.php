@@ -137,7 +137,7 @@ final class DepositMailTest extends MailBodyTestCase
     }
 
     /**
-     * [UNAPPROVED N2080 to N2083] `registration.paid_in_full` is not `amount_needed` emptiness: after the
+     * `registration.paid_in_full` is not `amount_needed` emptiness: after the
      * deposit alone the registration is confirmed and `amount_needed` is none, yet it still owes the rest,
      * so it reads `no`; only the full payment reads `yes`.
      */

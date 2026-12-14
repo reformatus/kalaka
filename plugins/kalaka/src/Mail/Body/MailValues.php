@@ -69,7 +69,7 @@ use Kalaka\Registrations\Api\SecretLinks;
  * own last money row across every payer's table (`Portal\Api\MailMoney::paidInFull()`), never the emptiness
  * of `registration.amount_needed` (which is also none once the registration is confirmed, so a deposit alone
  * on an event where the deposit confirms would read as paid in full). Made through `MailMoney` too, and only
- * for a body that mentions the key. [UNAPPROVED N2080]
+ * for a body that mentions the key.
  */
 final class MailValues
 {
@@ -89,7 +89,7 @@ final class MailValues
     public const AMOUNT_NEEDED = 'registration.amount_needed';
 
     /**
-     * [UNAPPROVED N2080] Whether nothing is left to pay on the registration (every payer's money table):
+     * Whether nothing is left to pay on the registration (every payer's money table):
      * a choice of `yes` or `no`, with no display text, like `from_waitlist`; none where the status page
      * shows no money table.
      */
@@ -255,7 +255,7 @@ final class MailValues
      * @param bool $amountNeeded whether the body mentions `registration.amount_needed`: only then is the status
      *        page's read made, else the key is none and no read runs
      * @param bool $paidInFull whether the body mentions `registration.paid_in_full`: only then is the status
-     *        page's read made, else the key is none and no read runs [UNAPPROVED N2080]
+     *        page's read made, else the key is none and no read runs
      * @throws SystemFailure no such registration (`no_registration`) or event (`no_event`), a slot form that
      *         is not usable now, or a field of a type no longer contributed
      */
@@ -368,7 +368,6 @@ final class MailValues
      * The `registration.paid_in_full` value: `yes` when every payer's money table has nothing due, `no`
      * while any payer still owes, and none where the status page shows no money table
      * (`Portal\Api\MailMoney::paidInFull()`). Read only for a body that mentions the key.
-     * [UNAPPROVED N2080 to N2083]
      */
     private function paidInFull(RegistrationKey $key): Value
     {

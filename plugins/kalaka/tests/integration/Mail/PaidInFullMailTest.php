@@ -18,7 +18,6 @@ use Kalaka\Registrations\Api\RegistrationKey;
 /**
  * The mail value `registration.paid_in_full` (N2080 to N2083): a yes/no choice with no display text, the
  * status page's last money row across every payer's table, or none where the page shows no money table.
- * [UNAPPROVED N2080 to N2083]
  */
 final class PaidInFullMailTest extends MailBodyTestCase
 {

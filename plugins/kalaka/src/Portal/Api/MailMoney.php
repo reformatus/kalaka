@@ -91,11 +91,11 @@ final class MailMoney
      * last row of every money table (`MoneyRead`: `due` is set unless the payer overpaid, and is zero when
      * settled; below one fillér counts as zero, money.md "Amounts"). True when the participant's and every
      * other payer's table has no positive `due` — the registration as a whole, not the participant's payer
-     * alone [UNAPPROVED N2081] — and false while any payer still owes. Unlike `amountNeeded()` it does not
+     * alone — and false while any payer still owes. Unlike `amountNeeded()` it does not
      * stop at confirmation: a registration confirmed by its deposit alone still owes the rest. Null where
      * the page shows no money table (`RegistrationStatusView::showsMoney()`: no view, a waitlisted
-     * registration, a closed or archived event) [UNAPPROVED N2082]; a registration with no charges has a
-     * zero `due` on every table and reads true [UNAPPROVED N2083].
+     * registration, a closed or archived event); a registration with no charges has a
+     * zero `due` on every table and reads true.
      */
     public function paidInFull(RegistrationKey $key): ?bool
     {
