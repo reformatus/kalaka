@@ -47,7 +47,7 @@ page, and the account area
   awaits an answer the state says „Elbírálás alatt.” — under the confirmed box
   when confirmed, replacing the waiting line when unconfirmed — and the card
   payment, transfer and deadline lines are already hidden by their own rules.
-  [UNAPPROVED N2018, T1537] A balance below zero shows as an overpayment,
+  A balance below zero shows as an overpayment,
   never as a negative amount to pay. Only the last row is bold:
   „Még fizetendő”, or „Túlfizetés” when overpaid, whether or not anything is payable now. [R530]
 - The money table is built from `ParticipantMoney` alone (`StatusMarkup`; the mail look is `MailMarkup`, reached

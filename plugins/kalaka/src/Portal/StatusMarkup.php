@@ -111,7 +111,7 @@ final class StatusMarkup
     public const CARD_STALE = 'Az oldal nem volt naprakész, ezért a fizetés nem indult el. Próbáld újra.';
 
     /**
-     * [UNAPPROVED T1537] SB-4: the status block's state line while a request awaits an answer (owner,
+     * SB-4: the status block's state line while a request awaits an answer (owner,
      * 2026-12-14). Bold on the first sentence only, like the plain state lines.
      */
     public const AWAITING_ANSWER = '<p><strong>Elbírálás alatt.</strong> Kérjük, ne fizess, amíg e-mailben meg nem'
@@ -164,12 +164,12 @@ final class StatusMarkup
             // SQ-8: the text on handling an overpayment is the stakeholders'; until then the table's
             // "Túlfizetés" row carries the amount and the box says nothing more.
             $state = self::box('<p><strong>Visszaigazolva.</strong></p>', 'light-green-cyan');
-            // [UNAPPROVED N2018] A request awaiting an answer stands under the confirmed box.
+            // A request awaiting an answer stands under the confirmed box.
             if ($payment->awaitsAnswer) {
                 $state .= self::AWAITING_ANSWER;
             }
         } elseif ($payment->awaitsAnswer) {
-            // [UNAPPROVED N2018] While a request awaits an answer, this line replaces „Fizetésre vár.”; there is
+            // While a request awaits an answer, this line replaces „Fizetésre vár.”; there is
             // no deposit sentence (depositMissing is null while awaiting).
             $state = self::AWAITING_ANSWER;
         } else {
