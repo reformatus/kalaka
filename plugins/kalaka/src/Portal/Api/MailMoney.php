@@ -87,6 +87,41 @@ final class MailMoney
     }
 
     /**
+     * Whether nothing is left to pay for the mail key `registration.paid_in_full`: the status page's own
+     * last row of every money table (`MoneyRead`: `due` is set unless the payer overpaid, and is zero when
+     * settled; below one fillér counts as zero, money.md "Amounts"). True when the participant's and every
+     * other payer's table has no positive `due` — the registration as a whole, not the participant's payer
+     * alone — and false while any payer still owes. Unlike `amountNeeded()` it does not
+     * stop at confirmation: a registration confirmed by its deposit alone still owes the rest. Null where
+     * the page shows no money table (`RegistrationStatusView::showsMoney()`: no view, a waitlisted
+     * registration, a closed or archived event); a registration with no charges has a
+     * zero `due` on every table and reads true.
+     */
+    public function paidInFull(RegistrationKey $key): ?bool
+    {
+        $view = $this->status->of($key);
+        if ($view === null || !$view->showsMoney()) {
+            return null;
+        }
+        if (self::owes($view->money)) {
+            return false;
+        }
+        foreach ($view->otherPayerMoney as $other) {
+            if (self::owes($other->money)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** Whether a payer's money table still shows an amount due (its last row, `Még fizetendő`). */
+    private static function owes(ParticipantMoney $money): bool
+    {
+        return $money->due !== null && $money->due->isPositive();
+    }
+
+    /**
      * The movement a payment or a refund line of the participant is, as the table lists it, with its method's ID;
      * null for any other line, a correction or another payer's line included (a correction sends no "payment
      * recorded" mail, so it reads as none).

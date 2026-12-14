@@ -100,7 +100,7 @@ sheets.
 
 ## REFISZ: Téli Tali, opening before Christmas 2026
 
-REFISZ's winter conference, 2027-02-03 to 02-05, about 200–250 people. It
+REFISZ's winter conference, 2027-02-05 to 02-07, about 200–250 people. It
 works like a summer camp with smaller amounts. Registration opens as early as
 feasible; the date is not fixed. It builds on everything in IVK's release.
 
@@ -116,16 +116,16 @@ feasible; the date is not fixed. It builds on everything in IVK's release.
    deposit as the confirmation threshold, and a deposit payment request of the threshold minus what has been paid, capped at the
    remaining balance; a donation and an invoice request.
 4. **Mails as at the summer camps:** application received, waitlisted,
-   confirmed and fully paid. Someone who pays everything at once gets only the
-   fully-paid mail; if that needs real extra logic, both are sent, as today.
+   confirmed and payment recorded. There is no separate fully-paid mail: the
+   payment mail has an optional part for a registration paid in full.
 5. **Operations on REFISZ's host:** as for IVK (item 8).
 
-### Must exist within about ten days of opening
+### Must exist within a few days of opening
 
-Payment is due 14 days after registering, and the deposit reminder goes out
-after 11 days, so these must exist before the first registrants reach them:
+Payment is due 7 days after registering, and the deposit reminder goes out
+after 4 days, so these must exist before the first registrants reach them:
 
-6. **The deposit reminder,** 11 days after registering while unconfirmed.
+6. **The deposit reminder,** 4 days after registering while unconfirmed.
 7. **The late fee** when the payment deadline passes while unconfirmed, with
    the value-date rule. It is charged only on the normal and discounted
    tiers: people on a higher tier have paid it in advance, and staff never
@@ -138,7 +138,7 @@ after 11 days, so these must exist before the first registrants reach them:
 
 10. **Extra sign-ups** (choices inside the event) and their mails.
 
-### Must exist before the conference (2027-02-03)
+### Must exist before the conference (2027-02-05)
 
 11. **The wallet:** buffet top-ups and spending at the event.
 12. **The desk:** check-in, the arrival mail on any check-in route, cash
