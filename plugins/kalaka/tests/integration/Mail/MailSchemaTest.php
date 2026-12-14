@@ -76,9 +76,16 @@ final class MailSchemaTest extends WP_UnitTestCase
         'outcome' => 'varchar(20)',
     ];
 
+    private const REMINDERS = [
+        'event_id' => 'bigint(20) unsigned',
+        'mail' => 'varchar(64)',
+        'version' => 'int(10) unsigned',
+        'moments' => 'longtext',
+    ];
+
     public function testTheTablesExistWithTheirColumnsAndTheDeclaredCollation(): void
     {
-        self::assertSame(5, (int) get_option('kalaka_schema_mail'));
+        self::assertSame(6, (int) get_option('kalaka_schema_mail'));
         self::assertSame([], LoadState::current()->failures);
         self::assertSame(self::DELIVERIES, $this->columns('kalaka_deliveries'));
         self::assertSame(self::STATES, $this->columns('kalaka_mail_states'));
@@ -86,6 +93,7 @@ final class MailSchemaTest extends WP_UnitTestCase
         self::assertSame(self::LAYOUTS, $this->columns('kalaka_mail_layouts'));
         self::assertSame(self::BATCHES, $this->columns('kalaka_mail_batches'));
         self::assertSame(self::BATCH_MEMBERS, $this->columns('kalaka_mail_batch_members'));
+        self::assertSame(self::REMINDERS, $this->columns('kalaka_reminders'));
     }
 
     public function testTheKeysAreAsDeclaredWithoutAPrefixIndex(): void

@@ -168,6 +168,45 @@ final class Texts
     public const LAYOUT_TITLE = 'Levélkeret';
     public const LAYOUT_FIELD = 'A levélkeret HTML-je';
     public const CLEAR_QUEUED = 'Az esemény küldésre váró leveleinek törlése';
+    // The payment reminder's dialog and immediate-send window (issue #306, D11, D13; owner-approved 2026-12-14).
+    public const REMINDER_TITLE = 'Küldési pont: Közeledő fizetési határidő';
+
+    public const REMINDER_SETTINGS_TOOLTIP = 'Beállítások';
+
+    public const REMINDER_SETTINGS_NAME = 'Beállítások: Közeledő fizetési határidő';
+
+    public const REMINDER_GROUP = 'Mikor menjen ki a levél?';
+
+    public const REMINDER_ROW_MID = 'nappal a fizetési határidő előtt,';
+
+    public const REMINDER_ROW_END = 'órától';
+
+    public const REMINDER_DAYS_FIELD = 'Hány nappal a fizetési határidő előtt';
+
+    public const REMINDER_TIME_FIELD = 'Küldés kezdete (óra:perc)';
+
+    public const REMINDER_ADD = 'Időpont hozzáadása';
+
+    public const REMINDER_REMOVE = 'Időpont törlése';
+
+    public const REMINDER_EMPTY = 'Legalább egy időpontot meg kell adni.';
+
+    public const REMINDER_DUPLICATE = 'Ez az időpont már szerepel a listában.';
+
+    public const REMINDER_DAYS_INVALID = 'A napok száma csak 0 és 365 közötti egész szám lehet.';
+
+    public const REMINDER_TIME_MISSING = 'Minden sorban add meg, hány órától menjen ki a levél.';
+
+    public const REMINDER_IMMEDIATE_TITLE = 'Azonnali kiküldés';
+
+    public const REMINDER_ENABLE_BODY = 'Bekapcsolás után %d jelentkező néhány percen belül megkapja az emlékeztetőt.';
+
+    public const REMINDER_SAVE_BODY = 'Mentés után %d jelentkező néhány percen belül megkapja az emlékeztetőt.';
+
+    public const REMINDER_ENABLE_CONFIRM = 'Bekapcsolás és kiküldés';
+
+    public const REMINDER_SAVE_CONFIRM = 'Mentés és kiküldés';
+
     public const DELIVERY_FAILED = self::FAILED;
     public const DELIVERY_SENDING = self::STUCK;
     public const DELIVERY_PENDING = self::WITH_ERROR;

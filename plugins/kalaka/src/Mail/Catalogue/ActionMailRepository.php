@@ -8,18 +8,20 @@ use Kalaka\Foundation\Api\Audit\Subject;
 use Kalaka\Foundation\Api\Entry\Boundary;
 use Kalaka\Foundation\Api\Repository\EntityRepository;
 use Kalaka\Mail\Api\ActionMail;
+use Kalaka\Mail\Api\PaymentReminder;
 
 /**
  * The only writer of `kalaka_action_mails`.
  *
- * @extends EntityRepository<array{eventId: int, action: ActionMail}, ActionMailEntry>
+ * @extends EntityRepository<array{eventId: int, mail: string}, ActionMailEntry>
  */
 final class ActionMailRepository extends EntityRepository
 {
     /**
-     * One event's stored settings, by action key, in one statement. A row whose key is no action of the
-     * catalogue is skipped and logged, never an error: an extension's action mails come with their own
-     * act point (deferred).
+     * One event's stored settings, by point key, in one statement. A row whose key is no action of the
+     * catalogue is skipped and logged, never an error — except the reminder's key, which is a point that
+     * is no `ActionMail` case and is admitted (D1). An extension's action mails come with their own act
+     * point (deferred).
      *
      * @return array<string, ActionMailEntry>
      */
@@ -27,22 +29,22 @@ final class ActionMailRepository extends EntityRepository
     {
         $entries = [];
         foreach ($this->findWhere('event_id = %d', [$eventId]) as $entry) {
-            if ($entry->action === null) {
+            if ($entry->action === null && $entry->mail !== PaymentReminder::KEY) {
                 Boundary::report(
                     'action mails of event ' . $eventId,
                     new \UnexpectedValueException('A stored action mail with an unknown key: ' . $entry->mail)
                 );
                 continue;
             }
-            $entries[$entry->action->value] = $entry;
+            $entries[$entry->mail] = $entry;
         }
 
         return $entries;
     }
 
-    public static function subjectOf(int $eventId, ActionMail $action): Subject
+    public static function subjectOf(int $eventId, ActionMail|string $action): Subject
     {
-        return new Subject('action_mail', $eventId, $action->value);
+        return new Subject('action_mail', $eventId, $action instanceof ActionMail ? $action->value : $action);
     }
 
     protected function table(): string
@@ -62,7 +64,7 @@ final class ActionMailRepository extends EntityRepository
 
     protected function keyToColumns(mixed $key): array
     {
-        return ['event_id' => $key['eventId'], 'mail' => $key['action']->value];
+        return ['event_id' => $key['eventId'], 'mail' => $key['mail']];
     }
 
     protected function toRow(object $entity): array

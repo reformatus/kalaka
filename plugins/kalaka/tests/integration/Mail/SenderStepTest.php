@@ -106,9 +106,11 @@ final class SenderStepTest extends MailTestCase
         (new Module())->contribute($contributions);
 
         $steps = $contributions->periodicSteps();
-        self::assertCount(1, $steps);
-        self::assertInstanceOf(Sender::class, $steps[0]);
-        self::assertSame('mail_sender', $steps[0]->name());
+        self::assertCount(2, $steps);
+        self::assertInstanceOf(\Kalaka\Mail\Reminder\ReminderStep::class, $steps[0]);
+        self::assertSame('payment_reminders', $steps[0]->name());
+        self::assertInstanceOf(Sender::class, $steps[1]);
+        self::assertSame('mail_sender', $steps[1]->name());
         self::assertSame(
             ['mail_paused_after_errors', 'mail_paused'],
             array_map(static fn ($warning): string => $warning->id(), $contributions->siteWarnings())
@@ -119,7 +121,7 @@ final class SenderStepTest extends MailTestCase
     {
         $contributions = new Contributions();
         (new Module())->contribute($contributions);
-        $sender = $contributions->periodicSteps()[0];
+        $sender = $contributions->periodicSteps()[1];
         self::assertInstanceOf(Sender::class, $sender);
 
         $composer = (new \ReflectionProperty(Sender::class, 'composer'))->getValue($sender);

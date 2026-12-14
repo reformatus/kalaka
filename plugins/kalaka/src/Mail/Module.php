@@ -27,6 +27,8 @@ use Kalaka\Mail\Cli\MailCommand;
 use Kalaka\Mail\Cli\ManualMailBatchesCommand;
 use Kalaka\Mail\Cli\ManualMailCommand;
 use Kalaka\Mail\Manual\SendManualMail;
+use Kalaka\Mail\Reminder\ReminderStep;
+use Kalaka\Mail\Reminder\SetReminderMoments;
 use Kalaka\Mail\Pause\BudgetSetting;
 use Kalaka\Mail\Pause\PauseCause;
 use Kalaka\Mail\Pause\PauseMail;
@@ -156,6 +158,20 @@ CREATE TABLE {prefix}kalaka_mail_batch_members (
 SQL;
 
     /**
+     * The payment reminder's own settings (issue #306, D2): one event's moments, a JSON list of
+     * `{days_before, time}` rows. Schema 6 adds this table only; every row of schema 5 stays as it is.
+     */
+    private const REMINDERS = <<<'SQL'
+CREATE TABLE {prefix}kalaka_reminders (
+  event_id bigint(20) unsigned NOT NULL,
+  mail varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_hungarian_ci NOT NULL,
+  version int(10) unsigned NOT NULL,
+  moments longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_hungarian_ci NOT NULL,
+  PRIMARY KEY  (event_id,mail)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_hungarian_ci
+SQL;
+
+    /**
      * Kaláka's blocks a mail body may hold besides its own: the condition blocks (mail.md, "Content").
      */
     public const BODY_BLOCKS = [
@@ -184,13 +200,14 @@ SQL;
 
     public function schema(): Schema
     {
-        return new Schema(5, [
+        return new Schema(6, [
             self::DELIVERIES,
             self::STATES,
             self::ACTION_MAILS,
             self::LAYOUTS,
             self::BATCHES,
             self::BATCH_MEMBERS,
+            self::REMINDERS,
         ]);
     }
 
@@ -208,6 +225,7 @@ SQL;
         $state = new RequestState();
         $to->siteWarning(new PauseWarning(PauseCause::Errors, $state));
         $to->siteWarning(new PauseWarning(PauseCause::Manual, $state));
+        $to->periodicStep(new ReminderStep());
         $to->periodicStep($this->sender());
         $to->blockHost(new BlockHost(self::BODY_BLOCKS, MailPosts::POST_TYPE, hostOnly: self::OWN_BLOCKS));
     }
@@ -274,6 +292,11 @@ SQL;
             new ClearEventMail(),
             'Esemény küldésre váró leveleinek törlése',
             'Egy nem közzétett esemény küldésre váró leveleinek törlése.'
+        );
+        Abilities::register(
+            new SetReminderMoments(),
+            'Fizetési emlékeztető időpontjainak mentése',
+            'Annak mentése, hogy egy esemény fizetési határideje előtt mikor menjenek ki az emlékeztetők.'
         );
         Abilities::register(
             new SendManualMail(),

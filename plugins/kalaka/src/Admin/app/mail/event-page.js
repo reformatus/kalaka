@@ -14,6 +14,11 @@ import { runAbility } from '../grid/api';
 import { fmt } from '../grid/format';
 import CodeName from './CodeName';
 import { problemText } from './format';
+import {
+	ImmediateModal,
+	REMINDER_KEY,
+	ReminderSettingsModal,
+} from './ReminderDialog';
 import { BATCHES, BODIES } from './texts';
 import './event-page.scss';
 
@@ -84,10 +89,107 @@ function paint( input ) {
 	}
 }
 
+/** How many reminder mails the next run would queue (D13): with `moments` when given, else the stored ones. */
+async function reminderPreviewCount( moments ) {
+	const data = await apiFetch( {
+		path: `${ config.rest }/events/${ config.event }/mail/reminder/preview`,
+		method: 'POST',
+		data: moments ? { moments } : {},
+	} );
+	return data && typeof data.count === 'number' ? data.count : 0;
+}
+
+/**
+ * The reminder point's switch-on (D13): when the next run would queue anything, the „Azonnali kiküldés”
+ * window asks first; „Mégsem” leaves the switch off and changes nothing. With nothing to queue, or for
+ * every other point, the switch acts at once as before.
+ */
+function bindReminderSwitchOn( input ) {
+	input.disabled = true;
+	paint( input );
+	const revert = () => {
+		input.checked = false;
+		input.disabled = false;
+		paint( input );
+	};
+	reminderPreviewCount( null ).then(
+		( count ) => {
+			if ( count > 0 ) {
+				let confirmed = false;
+				openModal( ( close ) => (
+					<ImmediateModal
+						texts={ config.texts }
+						count={ count }
+						variant="enable"
+						close={ () => {
+							close();
+							if ( ! confirmed ) {
+								revert();
+							}
+						} }
+						onConfirm={ async () => {
+							await runAbility( 'kalaka/update-action-mail', {
+								event_id: config.event,
+								mail: REMINDER_KEY,
+								enabled: true,
+							} );
+							// Only now: closing after a failed call reverts the switch.
+							confirmed = true;
+							window.location.reload();
+						} }
+					/>
+				) );
+				return;
+			}
+			runAbility( 'kalaka/update-action-mail', {
+				event_id: config.event,
+				mail: REMINDER_KEY,
+				enabled: true,
+			} ).then(
+				() => window.location.reload(),
+				( error ) => {
+					revert();
+					showError( input, problemText( error, config.texts.actFail ) );
+				}
+			);
+		},
+		( error ) => {
+			revert();
+			showError( input, problemText( error, config.texts.actFail ) );
+		}
+	);
+}
+
+/** The reminder point's settings icon (D9): the moments dialog, on the row's own button. */
+export function bindReminderSettings( button ) {
+	button.addEventListener( 'click', () => {
+		openModal( ( close ) => (
+			<ReminderSettingsModal
+				texts={ config.texts }
+				enabled={ Boolean( config.reminder && config.reminder.enabled ) }
+				initial={ ( config.reminder && config.reminder.moments ) || [] }
+				previewCount={ ( moments ) => reminderPreviewCount( moments ) }
+				saveMoments={ async ( moments ) => {
+					await runAbility( 'kalaka/set-reminder-moments', {
+						event_id: config.event,
+						moments,
+					} );
+					window.location.reload();
+				} }
+				close={ close }
+			/>
+		) );
+	} );
+}
+
 /** The switch: the read's `enabled`, the server's own refusals decide whether it may move. */
 export function bindSwitch( input ) {
 	input.addEventListener( 'change', () => {
 		const on = input.checked;
+		if ( on && input.dataset.kalakaSwitch === REMINDER_KEY ) {
+			bindReminderSwitchOn( input );
+			return;
+		}
 		input.disabled = true;
 		paint( input );
 		act(
@@ -473,6 +575,7 @@ if ( config ) {
 	document.querySelectorAll( '[data-kalaka-remove]' ).forEach( bindRemove );
 	document.querySelectorAll( '[data-kalaka-troubled]' ).forEach( ( button ) => bindWindow( button, TroubledWindow ) );
 	document.querySelectorAll( '[data-kalaka-batches]' ).forEach( ( button ) => bindWindow( button, BatchesWindow ) );
+	document.querySelectorAll( '[data-kalaka-reminder-settings]' ).forEach( bindReminderSettings );
 	document.querySelectorAll( '[data-kalaka-clear-event]' ).forEach( bindClear );
 	document.querySelectorAll( '[data-kalaka-layout]' ).forEach( bindLayout );
 }

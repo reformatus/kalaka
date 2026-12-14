@@ -36,8 +36,8 @@ final class MailBodies
     {
         $users = [];
         foreach ($this->mails->ofEvent($eventId) as $entry) {
-            if ($entry->bodyId !== null && $entry->action !== null) {
-                $users[$entry->bodyId] = $entry->action;
+            if ($entry->bodyId !== null) {
+                $users[$entry->bodyId] = $entry->mail;
             }
         }
 
@@ -116,7 +116,7 @@ final class MailBodies
         return $posts;
     }
 
-    private function info(\WP_Post $post, int $eventId, ?ActionMail $usedBy): MailBodyInfo
+    private function info(\WP_Post $post, int $eventId, ?string $usedBy): MailBodyInfo
     {
         return new MailBodyInfo(
             $post->ID,

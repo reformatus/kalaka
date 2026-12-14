@@ -25,6 +25,8 @@ use Kalaka\Mail\Api\MailHold;
 use Kalaka\Mail\Api\MailStats;
 use Kalaka\Mail\Api\MailTemplates;
 use Kalaka\Mail\Api\ManualMails;
+use Kalaka\Mail\Api\PaymentReminder;
+use Kalaka\Mail\Api\Reminders;
 use Kalaka\Mail\Api\TroubledDelivery;
 use Kalaka\Mail\Manual\SendManualMail;
 use Kalaka\Mail\Pause\MailState;
@@ -121,6 +123,12 @@ final class MailRoutes
         // The selection is the use case's own schema (codes, or a view with the grid's filters and search), so a
         // client learns the rule before a send.
         $selection = (new SendManualMail())->inputSchema()['properties']['selection'] ?? [];
+        Boundary::route(self::NAMESPACE, self::EVENT . '/mail/reminder/preview', [
+            'methods' => 'POST',
+            'callback' => [self::class, 'reminderPreview'],
+            'permission_callback' => $full,
+            'args' => ['id' => $id, 'moments' => ['required' => false]],
+        ]);
         Boundary::route(self::NAMESPACE, self::EVENT . '/mail/manual/preview', [
             'methods' => 'POST',
             'callback' => [self::class, 'preview'],
@@ -183,7 +191,7 @@ final class MailRoutes
                 'id' => $body->id,
                 'subject' => $body->subject,
                 'status' => $body->status,
-                'used_by' => $body->usedBy?->value,
+                'used_by' => $body->usedBy,
                 'modified' => self::time($body->modified),
                 'uses_frame' => $body->usesFrame,
                 'edit_url' => $body->editUrl,
@@ -196,7 +204,27 @@ final class MailRoutes
                 'stuck_sending' => $stats->stuckSending,
             ],
             'can' => ['clear_event' => MailHold::mayClear($event)],
+            'reminder' => [
+                'moments' => (new Reminders())->momentsOf($eventId),
+            ],
         ]);
+    }
+
+    /**
+     * `POST /events/{id}/mail/reminder/preview`: how many reminder mails the next periodic run would queue
+     * (D13) — with the posted `moments` when the dialog asks before saving them, else with the stored ones.
+     * The one pending read (`ReminderPending`) the run itself queues from, so the number cannot disagree.
+     *
+     * @param \WP_REST_Request<array<string, mixed>> $request
+     * @throws NotFound for an event that does not exist
+     */
+    public static function reminderPreview(\WP_REST_Request $request): \WP_REST_Response
+    {
+        $event = self::event($request);
+        $now = \Kalaka\Foundation\Api\UseCase\Runner::current()->clock()->now();
+        $count = (new Reminders())->pendingCount($event, $request->get_param('moments'), $now);
+
+        return new \WP_REST_Response(['count' => $count]);
     }
 
     public static function sender(): \WP_REST_Response
@@ -271,7 +299,8 @@ final class MailRoutes
             'code' => $delivery->code,
             'name' => $names[$delivery->code] ?? null,
             'mail' => $delivery->mail,
-            'label' => $delivery->action?->label(),
+            'label' => $delivery->action?->label()
+                ?? ($delivery->mail === PaymentReminder::KEY ? PaymentReminder::LABEL : null),
             'kind' => $delivery->kind->value,
             'status' => $delivery->status,
             'attempts' => $delivery->attempts,
@@ -366,7 +395,8 @@ final class MailRoutes
                 'uses_frame' => $held->usesFrame,
                 'edit_url' => $held->editUrl,
             ],
-            'wired' => ActionMail::from((string) $mail['mail'])->isWired(),
+            'wired' => $mail['mail'] === PaymentReminder::KEY
+                || (ActionMail::tryFrom((string) $mail['mail'])?->isWired() ?? false),
         ];
     }
 

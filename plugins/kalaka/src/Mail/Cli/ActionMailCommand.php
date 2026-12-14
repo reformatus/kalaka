@@ -12,6 +12,7 @@ use Kalaka\Foundation\Api\UseCase\Runner;
 use Kalaka\Mail\Api\ActionMail;
 use Kalaka\Mail\Api\ActionMailSetting;
 use Kalaka\Mail\Api\ActionMailSettings;
+use Kalaka\Mail\Api\PaymentReminder;
 use Kalaka\Mail\Body\BodyCheck;
 use Kalaka\Mail\Body\MailPosts;
 use Kalaka\Mail\Catalogue\SetEventMailLayout;
@@ -101,7 +102,7 @@ final class ActionMailCommand
         Boundary::cli(function () use ($args): void {
             CliInput::fullAccess();
             $eventId = CliInput::existingEventId($args);
-            $mail = $this->settings->ofEvent($eventId)->mail(self::kind($args));
+            $mail = $this->settings->ofEvent($eventId)->mailByKey(self::kind($args));
             $post = $mail->bodyId === null ? null : get_post($mail->bodyId);
             $data = $mail->toArray() + [
                 'body' => $post instanceof \WP_Post
@@ -188,11 +189,11 @@ final class ActionMailCommand
             $actor = CliActor::current();
             AdminAccess::check(
                 new UpdateActionMail(),
-                ['event_id' => $eventId, 'mail' => $action->value, 'body_id' => null],
+                ['event_id' => $eventId, 'mail' => $action, 'body_id' => null],
                 $actor
             );
 
-            $stored = $this->settings->ofEvent($eventId)->mail($action)->bodyId;
+            $stored = $this->settings->ofEvent($eventId)->mailByKey($action)->bodyId;
             $existing = $stored !== null && $this->posts->eventOf($stored) === $eventId ? $stored : null;
             if ($existing === null && $title === null) {
                 throw new CommandFailure('The mail has no body yet: give its subject with --title=<subject>.');
@@ -206,7 +207,7 @@ final class ActionMailCommand
             $id = self::save($existing, $eventId, $content, $title);
             if ($existing === null) {
                 try {
-                    $input = ['event_id' => $eventId, 'mail' => $action->value, 'body_id' => $id];
+                    $input = ['event_id' => $eventId, 'mail' => $action, 'body_id' => $id];
                     $this->settings->update($input, $actor);
                 } catch (\Throwable $e) {
                     self::discard($id);
@@ -214,7 +215,7 @@ final class ActionMailCommand
                 }
             }
 
-            \WP_CLI::success('The body of ' . $action->value . ' is saved (post ' . $id . ').');
+            \WP_CLI::success('The body of ' . $action . ' is saved (post ' . $id . ').');
         });
     }
 
@@ -250,9 +251,9 @@ final class ActionMailCommand
     {
         $eventId = CliInput::eventId($args);
         $action = self::kind($args);
-        $input = ['event_id' => $eventId, 'mail' => $action->value, 'enabled' => $enabled];
+        $input = ['event_id' => $eventId, 'mail' => $action, 'enabled' => $enabled];
         $this->settings->update($input, CliActor::current());
-        \WP_CLI::success($action->value . ' is ' . ($enabled ? 'on' : 'off') . '.');
+        \WP_CLI::success($action . ' is ' . ($enabled ? 'on' : 'off') . '.');
     }
 
     /**
@@ -324,18 +325,16 @@ final class ActionMailCommand
      * @param list<string> $args
      * @throws CommandFailure when the kind is none of the catalogue's
      */
-    private static function kind(array $args): ActionMail
+    private static function kind(array $args): string
     {
         $given = $args[1] ?? '';
-        $action = ActionMail::tryFrom($given);
-        if ($action === null) {
-            $error = new CommandFailure(
-                'The mail must be one of: ' . implode(', ', array_column(ActionMail::cases(), 'value')) . '.'
-            );
+        $keys = [...array_column(ActionMail::cases(), 'value'), PaymentReminder::KEY];
+        if (!in_array($given, $keys, true)) {
+            $error = new CommandFailure('The mail must be one of: ' . implode(', ', $keys) . '.');
             throw $error;
         }
 
-        return $action;
+        return $given;
     }
 
     /**
@@ -383,8 +382,8 @@ final class ActionMailCommand
     private static function row(ActionMailSetting $mail): array
     {
         return [
-            'mail' => $mail->action->value,
-            'label' => $mail->action->label(),
+            'mail' => $mail->key,
+            'label' => $mail->label(),
             'enabled' => $mail->enabled ? 'yes' : 'no',
             'body_id' => $mail->bodyId === null ? '' : (string) $mail->bodyId,
         ];

@@ -116,7 +116,26 @@ final class EventPage
                     'pending' => Texts::DELIVERY_PENDING,
                 ],
                 'senderLink' => Texts::SENDER_LINK,
+                'save' => Texts::SAVE,
+                'reminderTitle' => Texts::REMINDER_TITLE,
+                'reminderGroup' => Texts::REMINDER_GROUP,
+                'reminderRowMid' => Texts::REMINDER_ROW_MID,
+                'reminderRowEnd' => Texts::REMINDER_ROW_END,
+                'reminderDaysField' => Texts::REMINDER_DAYS_FIELD,
+                'reminderTimeField' => Texts::REMINDER_TIME_FIELD,
+                'reminderAdd' => Texts::REMINDER_ADD,
+                'reminderRemove' => Texts::REMINDER_REMOVE,
+                'reminderEmpty' => Texts::REMINDER_EMPTY,
+                'reminderDuplicate' => Texts::REMINDER_DUPLICATE,
+                'reminderDaysInvalid' => Texts::REMINDER_DAYS_INVALID,
+                'reminderTimeMissing' => Texts::REMINDER_TIME_MISSING,
+                'immediateTitle' => Texts::REMINDER_IMMEDIATE_TITLE,
+                'immediateEnableBody' => Texts::REMINDER_ENABLE_BODY,
+                'immediateSaveBody' => Texts::REMINDER_SAVE_BODY,
+                'immediateEnable' => Texts::REMINDER_ENABLE_CONFIRM,
+                'immediateSave' => Texts::REMINDER_SAVE_CONFIRM,
             ],
+            'reminder' => $data['reminder'],
             'urls' => [
                 'layout' => self::layoutUrl($event),
                 'sender' => admin_url('admin.php?page=' . MailPages::siteSlug()),
@@ -211,13 +230,13 @@ final class EventPage
         $html .= '</tr></thead><tbody>';
         foreach ($data['mails'] as $mail) {
             /** @var ActionMailSetting $mail */
-            $point = $data['points'][$mail->action->value] ?? ['template' => null, 'wired' => false];
+            $point = $data['points'][$mail->key] ?? ['template' => null, 'wired' => false];
             if (!$point['wired']) {
                 continue;
             }
             $body = $point['template'];
             $html .= '<tr>';
-            $html .= '<th scope="row">' . esc_html($mail->action->label()) . '</th>';
+            $html .= '<th scope="row">' . esc_html($mail->label()) . '</th>';
             if ($body === null) {
                 $html .= self::cell(Texts::TEMPLATE_COLUMN, esc_html(Texts::NO_TEMPLATE));
                 $html .= self::cell(Texts::TEMPLATE_STATUS, esc_html(Texts::NONE));
@@ -228,6 +247,7 @@ final class EventPage
             }
             $html .= self::cell(Texts::SWITCH_COLUMN, self::toggle($mail, $data));
             $html .= '<td class="kalaka-mail-acts"><span class="kalaka-mail-buttons">'
+                . ($mail->key === \Kalaka\Mail\Api\PaymentReminder::KEY ? self::reminderSettingsButton() : '')
                 . ($body === null
                     ? self::chooseButton($mail) . self::newButton($mail)
                     : self::editButton($body) . self::removeButton($mail))
@@ -273,7 +293,7 @@ final class EventPage
      */
     private static function toggle(ActionMailSetting $mail, array $data): string
     {
-        $switch = $data['switches'][$mail->action->value] ?? [
+        $switch = $data['switches'][$mail->key] ?? [
             'can' => ['enable' => false, 'switch_off' => false],
         ];
         $allowed = $mail->enabled ? $switch['can']['switch_off'] : $switch['can']['enable'];
@@ -281,8 +301,8 @@ final class EventPage
 
         return '<span class="' . $classes . '">'
             . '<input type="checkbox" class="components-form-toggle__input"'
-            . ' data-kalaka-switch="' . esc_attr($mail->action->value) . '"'
-            . ' aria-label="' . esc_attr($mail->action->label()) . '"'
+            . ' data-kalaka-switch="' . esc_attr($mail->key) . '"'
+            . ' aria-label="' . esc_attr($mail->label()) . '"'
             . ($mail->enabled ? ' checked' : '')
             . ($allowed ? '' : ' disabled')
             . '>'
@@ -305,7 +325,7 @@ final class EventPage
     private static function removeButton(ActionMailSetting $mail): string
     {
         return '<button type="button" class="components-button is-compact has-icon kalaka-mail-remove"'
-            . ' data-kalaka-remove="' . esc_attr($mail->action->value) . '"'
+            . ' data-kalaka-remove="' . esc_attr($mail->key) . '"'
             . ' aria-label="' . esc_attr(Texts::REMOVE_TEMPLATE) . '" title="' . esc_attr(Texts::REMOVE_TEMPLATE) . '">'
             . '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"'
             . ' focusable="false" fill="none" stroke="currentColor" stroke-width="1.5">'
@@ -313,10 +333,30 @@ final class EventPage
             . '</button>';
     }
 
+    /**
+     * The reminder point's settings icon (D9): in the row's actions, before „Szerkesztés”, and only on this
+     * row; it opens the moments dialog (`app/mail/event-page.js`). Its tooltip is „Beállítások”, its name
+     * „Beállítások: Közeledő fizetési határidő” (D11). The glyph is `@wordpress/icons`' `settings` path.
+     */
+    private static function reminderSettingsButton(): string
+    {
+        return '<button type="button" class="components-button is-compact has-icon kalaka-mail-reminder-settings"'
+            . ' data-kalaka-reminder-settings'
+            . ' aria-label="' . esc_attr(Texts::REMINDER_SETTINGS_NAME) . '" title="'
+            . esc_attr(Texts::REMINDER_SETTINGS_TOOLTIP) . '">'
+            . '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"'
+            . ' focusable="false" fill="none" stroke="currentColor" stroke-width="1.5">'
+            . '<path d="M5 8H19M19 16H5M10.75 8C10.75 8.82843 10.0784 9.5 9.25 9.5C8.42157 9.5 7.75 8.82843 7.75 8'
+            . 'C7.75 7.17157 8.42157 6.5 9.25 6.5C10.0784 6.5 10.75 7.17157 10.75 8ZM16.25 16C16.25 16.8284 '
+            . '15.5784 17.5 14.75 17.5C13.9216 17.5 13.25 16.8284 13.25 16C13.25 15.1716 13.9216 14.5 14.75 14.5'
+            . 'C15.5784 14.5 16.25 15.1716 16.25 16Z"></path></svg>'
+            . '</button>';
+    }
+
     private static function chooseButton(ActionMailSetting $mail): string
     {
         return '<button type="button" class="button button-compact" data-kalaka-choose="'
-            . esc_attr($mail->action->value) . '">'
+            . esc_attr($mail->key) . '">'
             . esc_html(Texts::CHOOSE_TEMPLATE) . '</button>';
     }
 
@@ -327,7 +367,7 @@ final class EventPage
     private static function newButton(ActionMailSetting $mail): string
     {
         return '<button type="button" class="button button-compact" data-kalaka-new="'
-            . esc_attr($mail->action->value) . '">'
+            . esc_attr($mail->key) . '">'
             . esc_html(Texts::NEW_TEMPLATE) . '</button>';
     }
 
@@ -411,7 +451,8 @@ final class EventPage
      *         refusals: array{switch_on: ?array{code: string, message: string},
      *         switch_off: ?array{code: string, message: string}}, enable_unavailable: ?string}>,
      *     stats: EventMailStats, held: bool, troubled: list<TroubledDelivery>,
-     *     batches: list<BatchInfo>, canClear: bool}
+     *     batches: list<BatchInfo>, canClear: bool,
+     *     reminder: array{enabled: bool, moments: list<array{days_before: int, time: string}>}}
      */
     private static function data(Event $event): array
     {
@@ -440,6 +481,10 @@ final class EventPage
             // The clear act is offered only while `ClearEventMail` would run, the same check the route's `can` uses;
             // the use case refuses again. [UNAPPROVED N1284]
             'canClear' => MailHold::mayClear($event),
+            'reminder' => [
+                'enabled' => $settings->mailByKey(\Kalaka\Mail\Api\PaymentReminder::KEY)->enabled,
+                'moments' => (new \Kalaka\Mail\Api\Reminders())->momentsOf($event->id),
+            ],
         ];
     }
 
@@ -455,9 +500,9 @@ final class EventPage
     {
         $points = [];
         foreach ($mails as $mail) {
-            $points[$mail->action->value] = [
+            $points[$mail->key] = [
                 'template' => $mail->bodyId === null ? null : ($bodies[$mail->bodyId] ?? null),
-                'wired' => $mail->action->isWired(),
+                'wired' => $mail->key === \Kalaka\Mail\Api\PaymentReminder::KEY || ($mail->action?->isWired() ?? false),
             ];
         }
 

@@ -151,6 +151,30 @@
 	margin-top: $grid-unit-20;
 }
 
+/* The reminder's moments dialog (D10): one row per moment, the words between the fields. */
+.kalaka-reminder-group {
+	margin: 0 0 $grid-unit-20;
+	padding: 0;
+	border: 0;
+
+	legend {
+		margin: 0 0 $grid-unit-10;
+		padding: 0;
+	}
+}
+
+.kalaka-reminder-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: $grid-unit-10;
+	margin: 0 0 $grid-unit-10;
+
+	input[type="number"] {
+		width: 5em;
+	}
+}
+
 /* The levélkeret screen: the field on half the width, the other half is the roadmap's preview. [UNAPPROVED N1308] */
 .kalaka-mail-layout {
 	max-width: 50%;

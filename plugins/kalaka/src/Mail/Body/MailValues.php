@@ -94,6 +94,9 @@ final class MailValues
      * shows no money table.
      */
     public const PAID_IN_FULL = 'registration.paid_in_full';
+
+    /** The day count of the reminder row going out (D5): a number with its text; declared for the payment reminder only. */
+    public const REMINDER_DAYS = 'reminder.days_before';
     public const ACCOUNT_UNVERIFIED = 'account.unverified';
     public const ACCOUNT_PASSWORD_LINK = 'account.password_link';
 
@@ -173,7 +176,7 @@ final class MailValues
      *
      * @return array<string, ValueType>
      */
-    public function types(int $eventId, string $content = ''): array
+    public function types(int $eventId, string $content = '', bool $reminder = false): array
     {
         return [
             ...array_map(
@@ -189,6 +192,7 @@ final class MailValues
             self::PAYMENT_DUE => ValueType::Date,
             self::AMOUNT_NEEDED => ValueType::Number,
             self::PAID_IN_FULL => ValueType::Choice,
+            ...($reminder ? [self::REMINDER_DAYS => ValueType::Number] : []),
             self::FROM_WAITLIST => ValueType::Choice,
             self::AWAITS_ANSWER => ValueType::Choice,
             self::ACCOUNT_UNVERIFIED => ValueType::Choice,
@@ -268,6 +272,7 @@ final class MailValues
         bool $paymentDue = false,
         bool $amountNeeded = false,
         bool $paidInFull = false,
+        ?int $reminderDays = null,
     ): ValueContext {
         $record = $this->read($key);
         $link = $this->links->url($key, home_url('/'));
@@ -334,6 +339,9 @@ final class MailValues
                 ? Value::none(ValueType::Choice)
                 : EventValues::yesNo($unverified),
             self::ACCOUNT_PASSWORD_LINK => self::text($setPassword ?? ''),
+            self::REMINDER_DAYS => $reminderDays === null
+                ? Value::none(ValueType::Number)
+                : Value::number((string) $reminderDays, (string) $reminderDays),
             ...$this->payment($key, $lineId),
         ]);
     }
