@@ -48,7 +48,7 @@ final class Values
     /**
      * The keys a document places as values (a `kalaka/value` binding, an inline value or a typed placeholder), found
      * by the same walk the save check and the render use; a key that only a condition names is not among
-     * them. The mail's save check asks it for the set-password link.
+     * them. A mail's values ask it for the page links a body places.
      *
      * @return list<string>
      */

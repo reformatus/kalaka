@@ -115,8 +115,7 @@ final class ActionMailCommand
     }
 
     /**
-     * Switches an action mail on. It needs a published body (see `body`); in an event with accounts the
-     * "registered" mail's body must carry the set-password link.
+     * Switches an action mail on. It needs a published body (see `body`).
      *
      * ## OPTIONS
      *
@@ -137,7 +136,7 @@ final class ActionMailCommand
     }
 
     /**
-     * Switches an action mail off. The "registered" mail of an event with accounts cannot be switched off.
+     * Switches an action mail off.
      *
      * ## OPTIONS
      *
