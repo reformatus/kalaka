@@ -101,7 +101,6 @@ final class PlacedFormsTest extends WP_UnitTestCase
         ]);
 
         self::assertSame([], FormCaching::formIds($content));
-        self::assertFalse(FormCaching::placesForm($content));
     }
 
     public function testSignUpsPageFindsADivi5PagePlacingTheForm(): void

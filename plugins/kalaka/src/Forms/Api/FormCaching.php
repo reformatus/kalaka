@@ -43,16 +43,9 @@ final class FormCaching
      */
     public static function placesForm(string $content): bool
     {
-        if (has_block(self::BLOCK, $content)) {
-            return true;
-        }
-        foreach (self::texts($content) as $text) {
-            if (self::placesShortcode($text)) {
-                return true;
-            }
-        }
-
-        return false;
+        return has_block(self::BLOCK, $content)
+            || (str_contains($content, '[' . self::SHORTCODE)
+                && preg_match('/' . get_shortcode_regex([self::SHORTCODE]) . '/', $content) === 1);
     }
 
     /**
@@ -94,49 +87,6 @@ final class FormCaching
     }
 
     /**
-     * The texts a shortcode may stand in: the raw content and every string value in the parsed blocks'
-     * attributes (recursively, inner blocks included), where a builder's JSON escaping is already undone.
-     *
-     * @return list<string>
-     */
-    private static function texts(string $content): array
-    {
-        $texts = [$content];
-        $walk = static function (array $blocks) use (&$walk, &$texts): void {
-            foreach ($blocks as $block) {
-                if (!is_array($block)) {
-                    continue;
-                }
-                foreach (self::attrStrings($block['attrs'] ?? null) as $text) {
-                    $texts[] = $text;
-                }
-                $walk(is_array($block['innerBlocks'] ?? null) ? $block['innerBlocks'] : []);
-            }
-        };
-        $walk(parse_blocks($content));
-
-        return $texts;
-    }
-
-    /** Whether a text holds the shortcode (not an escaped `[[kalaka_form …]]`). */
-    private static function placesShortcode(string $text): bool
-    {
-        if (!str_contains($text, '[' . self::SHORTCODE)) {
-            return false;
-        }
-        $pattern = '/' . get_shortcode_regex([self::SHORTCODE]) . '/';
-        if (preg_match_all($pattern, $text, $matches, PREG_SET_ORDER) > 0) {
-            foreach ($matches as $m) {
-                if (!($m[1] === '[' && $m[6] === ']')) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    /**
      * The IDs of the shortcode in a text, in order: not an escaped `[[kalaka_form …]]`, as
      * `do_shortcode_tag()` leaves it literal.
      *
@@ -145,10 +95,14 @@ final class FormCaching
     private static function shortcodeIds(string $text): array
     {
         $ids = [];
+        if (!str_contains($text, '[' . self::SHORTCODE)) {
+            return $ids;
+        }
         $pattern = '/' . get_shortcode_regex([self::SHORTCODE]) . '/';
         if (preg_match_all($pattern, $text, $matches, PREG_SET_ORDER) > 0) {
             foreach ($matches as $m) {
                 if ($m[1] === '[' && $m[6] === ']') {
+                    // An escaped `[[kalaka_form …]]` is literal text, as `do_shortcode_tag()` leaves it.
                     continue;
                 }
                 $id = absint(shortcode_parse_atts($m[3])['id'] ?? 0);
