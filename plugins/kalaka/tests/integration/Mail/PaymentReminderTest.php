@@ -20,6 +20,7 @@ use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\Registrations;
 use Kalaka\Registrations\Api\Requests;
 use Kalaka\Tests\Integration\Foundation\TestClock;
+use Kalaka\Tests\Integration\LogCapture;
 use Kalaka\Tests\Integration\Registrations\TestRequestSource;
 
 /**
@@ -30,6 +31,8 @@ use Kalaka\Tests\Integration\Registrations\TestRequestSource;
  */
 final class PaymentReminderTest extends MailAdminTestCase
 {
+    use LogCapture;
+
     private const REGISTERED = '2026-11-27 08:00:00';
 
     // --- AC1: the point, the default row, the refusals -------------------------------------------------
@@ -438,18 +441,10 @@ final class PaymentReminderTest extends MailAdminTestCase
         );
         ObjectCache::clear();
         $this->atTime('2026-12-01 07:05:00');
-        $log = (string) tempnam(get_temp_dir(), 'kalaka-log');
-        $before = ini_set('error_log', $log);
-
-        try {
-            $this->step();
-        } finally {
-            ini_set('error_log', (string) $before);
-        }
+        [$log] = $this->captureLog(fn () => $this->step());
 
         self::assertSame([(string) $healthy], array_column($this->reminders(), 'event_id'));
-        self::assertStringContainsString('payment reminders for event ' . $broken, (string) file_get_contents($log));
-        unlink($log);
+        self::assertStringContainsString('payment reminders for event ' . $broken, $log);
     }
 
     // --- AC8: the template's keys ----------------------------------------------------------------------
