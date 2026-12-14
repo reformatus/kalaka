@@ -48,7 +48,9 @@ final class Drafts
      * does not hold (`linkChanges()`); the `wp` request's claim settles it otherwise, before the render. A
      * guest's draft is met in the same way by the handoff that waits in the handoff cookie (N1106): the
      * guest's own draft opens, and `claimConflict` says the handoff would change it.
-     * `claims` is the draft's claim count, which the autosave carries back (`SaveDraft`).
+     * `claims` is the draft's claim count, which the autosave carries back (`SaveDraft`). The opening page
+     * (`FormDraft::$page`) is the draft's saved page against the form's current version, the guest draft's
+     * while it waits for the person's choice.
      *
      * @param ?string $claimToken the token of the request's cookie
      * @param ?string $handoffToken the token of the request's handoff cookie
@@ -72,16 +74,31 @@ final class Drafts
                 $guest === null ? 0 : $guest->claims,
                 $changes,
                 guestStart: $guest === null,
-                guestChoice: $changes > 0
+                guestChoice: $changes > 0,
+                page: $this->openingPage($formId, $guest)
             );
         }
         $own = $this->drafts->ofUser($eventId, $formId, $userId);
         if ($own === null) {
-            return new FormDraft($guest === null ? new AnswerSet() : $guest->answers, true, false);
+            return new FormDraft(
+                $guest === null ? new AnswerSet() : $guest->answers,
+                true,
+                false,
+                page: $this->openingPage($formId, $guest)
+            );
         }
         $changes = $guest === null ? 0 : count($this->changedKeys($formId, $own, $guest));
 
-        return new FormDraft($own->answers, true, $changes > 0, $own->claims, $changes);
+        // While the guest draft waits for the person's choice, its page is the opening one: that is where
+        // the login started. Once it is settled, the kept draft holds that page itself (the claim paths).
+        return new FormDraft(
+            $own->answers,
+            true,
+            $changes > 0,
+            $own->claims,
+            $changes,
+            page: $changes > 0 ? $this->openingPage($formId, $guest) : $this->openingPage($formId, $own)
+        );
     }
 
     /**
@@ -135,6 +152,21 @@ final class Drafts
         }
 
         return $own->resolvedChoice === null ? null : DraftClaimChoice::tryFrom($own->resolvedChoice);
+    }
+
+    /**
+     * The page the form should open on for a draft: the page it was left on, but only against the form's
+     * current version (a saved page names pages of the version it was saved against); 0 when there is no
+     * draft, the form is gone, or the versions differ.
+     */
+    private function openingPage(int $formId, ?Draft $draft): int
+    {
+        if ($draft === null) {
+            return 0;
+        }
+        $form = $this->forms()->form($formId);
+
+        return $form !== null && $draft->formVersion === $form->version ? $draft->page : 0;
     }
 
     /** The guest draft of the form under the token: not claimed; a plain read. */

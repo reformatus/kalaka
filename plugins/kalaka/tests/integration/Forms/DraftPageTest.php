@@ -206,6 +206,41 @@ final class DraftPageTest extends FormsTestCase
         self::assertArrayNotHasKey('draftClaimUrl', $context);
     }
 
+    /** #400: the page the draft was left on is in the page's context, and only above the first page. */
+    public function testTheContextCarriesTheDraftsPageOnlyAboveTheFirstPage(): void
+    {
+        $user = $this->logIn();
+        self::assertSame(200, $this->autosave(['note' => 'félkész'], 0, 2)->get_status());
+        self::assertSame(2, $this->context($this->render())['draftPage']);
+
+        self::assertSame(200, $this->autosave(['note' => 'félkész'], 0, 0)->get_status());
+        self::assertArrayNotHasKey('draftPage', $this->context($this->render()));
+    }
+
+    /** #400: while a claim waits the context carries the guest draft's page, and the load after the choice keeps it with the notice. */
+    public function testTheContextCarriesTheGuestPageWhileAClaimWaitsAndAfterTheChoice(): void
+    {
+        $user = $this->logIn();
+        self::assertSame(200, $this->autosave(['name' => 'Teszt Anna', 'note' => 'saját'])->get_status());
+
+        wp_set_current_user(0);
+        self::assertSame(200, $this->autosave(['note' => 'a kvízből'], 0, 2)->get_status());
+        self::assertNotNull(DraftClaim::current());
+
+        wp_set_current_user($user);
+        $actor = new AccountActor($user);
+        $this->landing($actor);
+        $context = $this->context($this->render());
+        self::assertArrayHasKey('draftClaimUrl', $context);
+        self::assertSame(2, $context['draftPage']);
+
+        self::assertSame(200, $this->post('draft/claim', ['choice' => 'merge'])->get_status());
+        (new DraftHandoff())->handle($this->page(), null, $actor);
+        $context = $this->context($this->render());
+        self::assertSame('merge', $context['draftClaimNotice']);
+        self::assertSame(2, $context['draftPage']);
+    }
+
     public function testADraftAnswerTheFormNoLongerAcceptsOpensEmpty(): void
     {
         $user = $this->logIn();
@@ -808,12 +843,12 @@ final class DraftPageTest extends FormsTestCase
      *
      * @param array<string, mixed> $answers
      */
-    private function autosave(array $answers, int $claims = 0): \WP_REST_Response
+    private function autosave(array $answers, int $claims = 0, int $page = 0): \WP_REST_Response
     {
         return $this->post('draft', [
             'version' => $this->version(),
             'answers' => $answers,
-            'page' => 0,
+            'page' => $page,
             'claims' => $claims,
         ]);
     }

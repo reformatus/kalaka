@@ -497,7 +497,8 @@ final class EventFormHost implements FormHost
             $draft->linkChanges,
             $notice,
             $draft->guestStart,
-            $draft->guestChoice
+            $draft->guestChoice,
+            $draft->page
         );
     }
 

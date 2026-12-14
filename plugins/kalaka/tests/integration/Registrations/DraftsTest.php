@@ -148,6 +148,61 @@ final class DraftsTest extends FormsTestCase
         self::assertFalse($opening->claimConflict);
     }
 
+    /** #400: opening carries the draft's saved page, for a person's own draft and for a guest's. */
+    public function testTheOpeningPageIsTheDraftsSavedPageForTheAccountAndForAGuest(): void
+    {
+        $anna = $this->person();
+        $this->save($anna, self::ANSWERS, 2);
+        $token = $this->typed(['note' => 'vendég']);
+
+        self::assertSame(2, $this->drafts->opening($this->event, $this->form, $anna->userId, null)->page);
+        self::assertSame(2, $this->drafts->opening($this->event, $this->form, null, $token)->page);
+        self::assertSame(0, $this->drafts->opening($this->event, $this->form, null, null)->page);
+    }
+
+    /** #400: a page saved against another version of the form opens on the first page. */
+    public function testAOpeningPageSavedAgainstAnotherVersionGives0(): void
+    {
+        self::assertNotSame(1, $this->version());
+        $anna = $this->person();
+        $this->drafts->save(
+            $this->event,
+            $this->form,
+            1,
+            new AnswerSet(self::ANSWERS),
+            2,
+            0,
+            $anna
+        );
+        $token = $this->drafts->save(
+            $this->event,
+            $this->form,
+            1,
+            new AnswerSet(['note' => 'vendég']),
+            2,
+            0,
+            new GuestActor()
+        );
+        self::assertNotNull($token);
+
+        self::assertSame(0, $this->drafts->opening($this->event, $this->form, $anna->userId, null)->page);
+        self::assertSame(0, $this->drafts->opening($this->event, $this->form, null, $token)->page);
+    }
+
+    /** #400: while the guest draft waits for the person's choice, its page is the opening one. */
+    public function testTheOpeningPageWhileAClaimWaitsIsTheGuestDraftsPage(): void
+    {
+        $anna = $this->person();
+        $this->save($anna, self::ANSWERS + ['note' => 'saját'], 0);
+        $token = $this->typed(['note' => 'a kvízből']);
+
+        $opening = $this->drafts->opening($this->event, $this->form, $anna->userId, $token);
+
+        self::assertTrue($opening->claimConflict);
+        self::assertSame(2, $opening->page);
+        self::assertSame(self::ANSWERS + ['note' => 'saját'], $opening->answers->answers);
+    }
+
     /** Owner ruling 2026-11-26: a guest's save is the guest draft the handoff writes: created, then updated. */
     public function testAGuestsSaveCreatesTheGuestDraftAndALaterOneUpdatesIt(): void
     {
@@ -537,6 +592,69 @@ final class DraftsTest extends FormsTestCase
         self::assertSame('0', $rows[0]['claims']);
         self::assertFalse($this->drafts->holds($token));
         self::assertFalse($this->drafts->opening($this->event, $this->form, $anna->userId, $token)->claimConflict);
+    }
+
+    /** #400: settled as keep_draft, the person's draft takes the guest draft's page. */
+    public function testAClaimSettledAsKeepDraftTakesTheGuestDraftsPage(): void
+    {
+        $anna = $this->person();
+        $this->save($anna, self::ANSWERS + ['note' => 'a kvízből'], 0);
+        $token = $this->typed(['note' => 'a kvízből', 'name' => 'Teszt Anna']);
+
+        self::assertSame(DraftClaimOutcome::Settled, $this->drafts->claim($this->form, $token, $anna));
+
+        $rows = $this->draftRows();
+        self::assertCount(1, $rows);
+        self::assertSame('2', $rows[0]['page']);
+        self::assertSame('0', $rows[0]['claims']);
+        self::assertSame(2, $this->drafts->opening($this->event, $this->form, $anna->userId, null)->page);
+    }
+
+    /** #400: the guest draft becoming the person's keeps its page. */
+    public function testAGuestDraftBecomingThePersonsKeepsItsPage(): void
+    {
+        $anna = $this->person();
+        $token = $this->typed(['note' => 'a kvízből']);
+
+        self::assertSame(DraftClaimOutcome::Claimed, $this->drafts->claim($this->form, $token, $anna));
+
+        self::assertSame('2', $this->draftRows()[0]['page']);
+        self::assertSame(2, $this->drafts->opening($this->event, $this->form, $anna->userId, null)->page);
+    }
+
+    /** #400: whichever choice the person makes, the kept draft takes the guest draft's page. */
+    public function testAChoiceOnAClaimTakesTheGuestDraftsPageWhateverTheChoice(): void
+    {
+        foreach ([DraftClaimChoice::Merge, DraftClaimChoice::KeepLink, DraftClaimChoice::KeepDraft] as $choice) {
+            $anna = $this->person();
+            $this->save($anna, self::ANSWERS + ['note' => 'saját'], 0);
+            $token = $this->typed(['note' => 'a kvízből']);
+
+            $this->drafts->resolve($this->event, $this->form, $token, $choice, $anna);
+
+            $opening = $this->drafts->opening($this->event, $this->form, $anna->userId, null);
+            self::assertSame(2, $opening->page, $choice->value);
+            $expected = match ($choice) {
+                DraftClaimChoice::KeepDraft => self::ANSWERS + ['note' => 'saját'],
+                DraftClaimChoice::KeepLink => ['note' => 'a kvízből'],
+                DraftClaimChoice::Merge => self::ANSWERS + ['note' => 'a kvízből'],
+            };
+            $answers = $opening->answers->answers;
+            ksort($answers);
+            ksort($expected);
+            self::assertSame($expected, $answers, $choice->value);
+        }
+    }
+
+    /** #400: a guest's choice on a handoff keeps the guest's own page, not the handoff's. */
+    public function testAGuestsChoiceKeepsTheirOwnPage(): void
+    {
+        $token = $this->typed(['note' => 'gépelt']);
+        $handoff = $this->handOver(['note' => 'linkből']);
+
+        $this->drafts->resolveGuest($this->form, $token, $handoff, DraftClaimChoice::Merge, new GuestActor());
+
+        self::assertSame('2', $this->rowOf($token)['page']);
     }
 
     public function testOnlyTheKeysTheLinkSetsDifferentlyAreItsChanges(): void

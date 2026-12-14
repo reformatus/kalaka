@@ -81,6 +81,10 @@ final class ClaimDraft implements PortalUseCase
             if ($changed) {
                 return DraftClaimOutcome::Conflict;
             }
+            // Settled as keep_draft, but the kept draft takes the guest draft's page and its form version
+            // (#400): that is where the login started.
+            $own->page = $guest->page;
+            $own->formVersion = $guest->formVersion;
             $own->resolvedClaim = $guest->claimHash;
             $own->resolvedChoice = DraftClaimChoice::KeepDraft->value;
             $this->drafts->upsert($own, $context);
