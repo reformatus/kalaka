@@ -174,7 +174,7 @@ interface FormHost
      * The extra-charge keys an extra-charge caller points at for the form's event (the late fee's charge): a
      * form of the event must not hold a field with such a key, anywhere in it, because the charge is set by the
      * system, not answered (`Engine\SlotRules::pointedFieldProblem()`). A form being served that holds one is
-     * closed, like one without the account block; a published save holding one is refused. [UNAPPROVED N2005]
+     * closed, like one without the account block; a published save holding one is refused.
      *
      * @return list<string>
      */

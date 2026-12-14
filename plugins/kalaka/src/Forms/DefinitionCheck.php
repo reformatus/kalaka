@@ -122,7 +122,7 @@ final class DefinitionCheck
             . ' azonosítója egy olyan jelentkezői mezőé, amelyet egy bővítmény tölt ki („%s”).',
         // The price preview block: one per page (S75).
         'price_preview_count' => 'Az űrlapot így nem lehet menteni: egy oldalon csak egy árelőnézet lehet.',
-        // [UNAPPROVED T1532] The late fee's charge is set by the system, not answered on a form.
+        // The late fee's charge is set by the system, not answered on a form.
         SlotRules::POINTED_CHARGE_FIELD => 'Az űrlapot így nem lehet menteni: az egyik mezője a késedelmi díjnak'
             . ' megadott díjtételt állítja be („%s”). A késedelmi díjat a rendszer számítja fel, űrlapon nem'
             . ' választható.',

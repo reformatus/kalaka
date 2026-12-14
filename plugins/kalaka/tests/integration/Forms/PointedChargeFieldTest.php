@@ -13,7 +13,7 @@ use Kalaka\Foundation\Api\Module\Contributions;
 /**
  * A form field for a charge an extra-charge caller points at (the late fee's charge, owner ruling 2026-12-14):
  * saving it as published is refused on every path, serving it is closed; a draft or a stored definition is not
- * checked. [UNAPPROVED T1532]
+ * checked.
  */
 final class PointedChargeFieldTest extends FormsTestCase
 {
