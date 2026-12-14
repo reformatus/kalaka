@@ -696,7 +696,7 @@ function showButtons(form) {
 	sendButton(form).hidden = terminal || !last;
 }
 
-/** The page a load opens on (#400): the draft's page when it shows and is not terminal, else the nearest earlier page that shows and is not terminal, else the first page. [UNAPPROVED N2143] */
+/** The page a load opens on (#400): the draft's page when it shows and is not terminal, else the nearest earlier page that shows and is not terminal, else the first page. */
 function openingPage(form, started) {
 	const wanted = Number(started.draftPage);
 	if (!Number.isInteger(wanted) || wanted <= 0) {
