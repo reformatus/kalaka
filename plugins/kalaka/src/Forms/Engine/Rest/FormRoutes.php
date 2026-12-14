@@ -240,16 +240,15 @@ final class FormRoutes
         }
         $step = $this->host->accountStep($form);
         $here = $body['account'] ?? null;
-        // A branch's account block renders for this visitor as the page renders it: its page is the form's
-        // page found on the server, resolved only for a logged-in request (as the account part's is), since
-        // a logged-out block does not name it.
-        $branchAccount = null;
-        if ($step !== null) {
-            $page = is_user_logged_in()
-                ? (SignUp::page($form->id, is_string($here) ? $here : '') ?? home_url('/'))
-                : FormsPage::here();
-            $branchAccount = [$step, $page];
-        }
+        $withheld = $definition->withheldChains() !== [];
+        // The form's page, found on the server once and only for a logged-in request that needs it (the account
+        // part, or an account block in a branch sent below): a guest's re-fetch never runs the page scan
+        // (`SignUp::page()`, a site-wide content read) on this open route.
+        $page = $step !== null && (is_string($here) || $withheld) && is_user_logged_in()
+            ? (SignUp::page($form->id, is_string($here) ? $here : '') ?? home_url('/'))
+            : null;
+        // A branch's account block renders as the page renders it; a logged-out block does not name the page.
+        $branchAccount = $step !== null && $withheld ? [$step, $page ?? FormsPage::here()] : null;
         // [UNAPPROVED N2140] Only withheld chains with a held branch, only that branch.
         $branches = $this->branches->of($form, $definition, $availability, $values, $branchAccount, $preview);
         $answer = [
@@ -257,11 +256,10 @@ final class FormRoutes
             'parts' => $parts === [] ? new \stdClass() : $parts,
             'branches' => $branches === [] ? new \stdClass() : (object) $branches,
         ];
-        // The account part is only meaningful after a login: it is resolved for a logged-in request only, so a
-        // guest's re-fetch never runs the form's page scan (`SignUp::page()`, a site-wide content read) on this
-        // open route. With no account step it answers nothing either.
-        if ($step !== null && is_string($here) && is_user_logged_in()) {
-            $answer['account'] = $this->account($step, $form, $definition, $here);
+        // The account part is only meaningful after a login, so it is answered for a logged-in request only.
+        // With no account step it answers nothing either.
+        if ($step !== null && is_string($here) && $page !== null) {
+            $answer['account'] = $this->account($step, $form, $definition, $page);
         }
 
         return $answer;
@@ -290,16 +288,15 @@ final class FormRoutes
     }
 
     /**
-     * The account block re-rendered for the current visitor, its logout returning to the form's page found
-     * on the server (`SignUp::page()`; `$requested` only picks among the pages that place the form), and,
+     * The account block re-rendered for the current visitor, its logout returning to `$page` (the form's page
+     * found on the server, `SignUp::page()`), and,
      * for someone logged in, the values the host's prefill gives (the contact email's), which the script fills in
      * only while the field is empty.
      *
      * @return array{html: string, filled: array<string, string>|\stdClass}
      */
-    private function account(AccountStep $step, Form $form, FormDefinition $definition, string $requested): array
+    private function account(AccountStep $step, Form $form, FormDefinition $definition, string $page): array
     {
-        $page = SignUp::page($form->id, $requested) ?? home_url('/');
         // The host's values the form opens with (the account's address in the contact email), as the page's.
         $stored = $this->host->prefill($form);
         $filled = array_intersect_key($stored, array_flip(array_map(
