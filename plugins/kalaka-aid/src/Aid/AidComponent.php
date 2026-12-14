@@ -22,8 +22,11 @@ use Kalaka\Registrations\Api\RegistrationKey;
  * and the aid is one participant-side item line `aid:award`, a negative amount capped at what the participant
  * still owes after the tier, support and share stages and before the extras (Q-B0-8: capped, never refused). No
  * award, or an award of 0 (the answer "no"), writes no line; while the request awaits its answer the award field
- * is empty, so there is no reduction. It reads only the registration's facts and the event's settings (or the
- * proposed ones in a preview), never a charge line. The line is named by the event's aid label
+ * is empty, so there is no reduction — except in a draft composed as if granted (`FeeComponentInput::$draft` with
+ * `$assumeGranted`): there a pending aid request composes as if granted for the amount asked for, the participant's
+ * part before this stage less what the participant stated they can pay in `aid_can_pay`, so the price preview
+ * shows the line and the total as if granted. It reads only the registration's facts and the event's settings (or
+ * the proposed ones in a preview), never a charge line. The line is named by the event's aid label
  * (`NamedFeeComponent`). [UNAPPROVED N119]
  */
 final class AidComponent implements ConfigurableFeeComponent, NamedFeeComponent
@@ -62,6 +65,13 @@ final class AidComponent implements ConfigurableFeeComponent, NamedFeeComponent
         }
         $award = self::awardOf($input);
         $part = $input->before->total(Payer::PARTICIPANT);
+        if ($award === null && $input->draft && $input->assumeGranted) {
+            // A pending aid request in a draft composed as if granted: the award asked for is the participant's
+            // part before this stage less what the participant stated they can pay. Outside a draft (or without
+            // the as-if-granted composition) an unanswered request still has no award and reduces nothing.
+            $canPay = self::amountOf($input, AidRequests::CAN_PAY_FIELD);
+            $award = $canPay === null ? null : $part->minus($canPay);
+        }
         if ($award === null || !$award->isPositive() || !$part->isPositive()) {
             return FeeTargets::none();
         }
@@ -112,11 +122,17 @@ final class AidComponent implements ConfigurableFeeComponent, NamedFeeComponent
     /** The award in `aid_award`, or null: no such field, no value, or one that is not an amount. */
     private static function awardOf(FeeComponentInput $input): ?Money
     {
-        $kind = $input->facts->fieldKind(self::AWARD_FIELD);
-        if ($kind === null || !$kind->isNumber() || !$input->facts->has(self::AWARD_FIELD)) {
+        return self::amountOf($input, self::AWARD_FIELD);
+    }
+
+    /** The amount a number field holds as the award read holds it, or null: no such field, no value, or not an amount. */
+    private static function amountOf(FeeComponentInput $input, string $field): ?Money
+    {
+        $kind = $input->facts->fieldKind($field);
+        if ($kind === null || !$kind->isNumber() || !$input->facts->has($field)) {
             return null;
         }
-        $data = $input->facts->get(self::AWARD_FIELD)->data;
+        $data = $input->facts->get($field)->data;
         $shape = '/^[0-9]{1,' . AidRequests::MAX_INTEGER_DIGITS . '}(\.[0-9]{1,8})?$/';
         if (!is_string($data) || preg_match($shape, $data) !== 1) {
             return null;

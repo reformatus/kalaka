@@ -65,8 +65,11 @@ is asked until decided. Sponsor and church support is the other extension
   writes nothing. The award is one participant-side item line `aid:award`,
   capped at what the participant owes after the tier, support and share
   stages and before the extras; the component's cap stays for a part that falls after the answer. No award, or
-  an award of 0, writes no line; an unanswered request has no award, so it
-  reduces nothing. It never reads a charge line.
+  an award of 0, writes no line; an unanswered request has no award, so in a real composition it reduces
+  nothing. Only a draft composed as if granted (`FeeComponentInput::$draft` with `$assumeGranted`) composes a
+  pending request as if granted for the amount asked for — the participant's part before the aid stage less
+  `aid_can_pay` — so the price preview shows the line and the total as if granted; an asked amount of zero (or
+  below) writes no line. It never reads a charge line.
 - Aid reduces only the participant's part, never the congregation's share.
 - The aid line is named by the event's aid label (`NamedFeeComponent`); the label
   is never „Kedvezmény” (any case, trimmed): `propose()` and `SetAid` refuse it.

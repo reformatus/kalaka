@@ -80,8 +80,9 @@ retention and the materializer
   that awaits its request is composed as granted (`FeeComponentInput::$assumeGranted`), and a second
   composition without it decides which lines depend on the answer (`ComposedFee::$linesDependOnAnswer`, with each
   payer's moved target in `::$dependsOnAnswer`), so the preview notes exactly those lines. [UNAPPROVED R484] A pending
-  aid request composes no line (its award is not a form answer); the preview notes it separately, with no
-  amount and the totals unchanged. A limited offer reads the form's `seats_left` value, 0 while the event is full.
+  aid request composes as if granted under `$assumeGranted` too: its line carries the amount it would reduce by
+  and the totals are the as-if-granted totals; an asked amount of zero composes no line because nothing is
+  reduced. A limited offer reads the form's `seats_left` value, 0 while the event is full.
 - A component that cannot say what is owed and a person can act on why
   throws `Api\FeeRefusal` with a text for staff and, when its form can reach the case, one for the registrant (none:
   the registrant gets the generic failure);

@@ -249,9 +249,11 @@ built yet.
   it has a line — and renders nothing until a tier is chosen. [UNAPPROVED R480]
   When only one payer's group shows it carries no heading; with two groups both
   are headed with their payer kind's label (owner, 2026-12-14). A pending aid
-  request adds one line to the participant's group, last before its total, named
-  by the request's label and with no amount (the words „elbírálás alatt”); the
-  total does not change. [R630] It is re-fetched with the form; one per page,
+  request shows as if granted, like a selected offer awaiting its request: its
+  line carries the amount it would reduce by and the note „(elbírálástól függ)”
+  in its label, and the total is the as-if-granted total; an asked amount of
+  zero shows no line because nothing is reduced. [R630] It is re-fetched with
+  the form; one per page,
   registration forms only. Forms may hold `core/columns` and `core/column` as
   they hold `core/group`.
 - **After a successful submit** the form is replaced by its **after-submit

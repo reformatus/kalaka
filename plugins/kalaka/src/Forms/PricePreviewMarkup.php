@@ -25,13 +25,12 @@ use Kalaka\Pricing\Api\Materializer;
  * participant's money table give them, then its total. When two payers' groups show, each is headed with the
  * payer kind's own label at the heading level below the page's title; a single group carries no heading
  * (owner, 2026-12-14). The participant's section always shows — a participant who owes nothing reads a 0 Ft
- * total — and the congregation's only when it has a line. A line a selected offer nobody answered yet moves
- * carries the note in its label; a pending aid request has no line in the composition and no amount, and the
- * participant's group adds one line for it, last before the total. Minimal semantic markup with the theme
- * adapter's roles: the `kalaka-money` wrapper carrying `data-kalaka-preview`, a
- * `section.kalaka-money-payer--<payer>` with its `h3.kalaka-money-payer-heading` (when headed) and `dl`, a
- * `div.kalaka-money-line` per line (`--pending` for the one an answer moves, and for a pending aid request)
- * and a `div.kalaka-money-total`; the form's script replaces the wrapper on a re-fetch.
+ * total — and the congregation's only when it has a line. A line a selected request nobody answered yet moves
+ * (a pending aid request composed as if granted included) carries the note in its label; there is no separate
+ * line for such a request. Minimal semantic markup with the theme adapter's roles: the `kalaka-money` wrapper
+ * carrying `data-kalaka-preview`, a `section.kalaka-money-payer--<payer>` with its
+ * `h3.kalaka-money-payer-heading` (when headed) and `dl`, a `div.kalaka-money-line` per line (`--pending` for
+ * the one an answer moves) and a `div.kalaka-money-total`; the form's script replaces the wrapper on a re-fetch.
  * [UNAPPROVED N1760]
  */
 final class PricePreviewMarkup
@@ -62,9 +61,6 @@ final class PricePreviewMarkup
     // the owner's wording, inside the label after the line's name
     private const ANSWER_NOTE = '<em>(elbírálástól függ)</em>';
 
-    // [UNAPPROVED T1561] the owner's wording for a pending aid request, in place of an amount
-    private const AID_PENDING = 'elbírálás alatt';
-
     private const CANNOT_SAY = 'Az összeg most nem számítható ki.';
 
     /** The congregation payer kind the share extension declares (core keeps no payer-kind constant). */
@@ -73,12 +69,8 @@ final class PricePreviewMarkup
     /** The payers whose groups the preview renders, in the order it renders them. */
     private const PAYERS = [Payer::PARTICIPANT, self::CONGREGATION];
 
-    /**
-     * What the payer would owe now, line by line, with the note on each line an unanswered offer moves.
-     *
-     * @param list<string> $pendingAidLabels the labels of the pending aid requests, in the order given
-     */
-    public static function html(ComposedFee $fee, array $pendingAidLabels = []): string
+    /** What the payer would owe now, line by line, with the note on each line an unanswered request moves. */
+    public static function html(ComposedFee $fee): string
     {
         $targets = $fee->targets();
         $labels = self::labelsOf($fee, self::shownSources($fee));
@@ -92,8 +84,7 @@ final class PricePreviewMarkup
             self::PARTICIPANT_TOTAL_LABEL,
             $targets,
             true,
-            $headed,
-            $pendingAidLabels
+            $headed
         );
         $groups .= self::group(
             $fee,
@@ -139,19 +130,17 @@ final class PricePreviewMarkup
     }
 
     /**
-     * One payer's group: a `section` holding a `dl` of the payer's lines in composition order, then its total,
-     * with a pending aid request's lines last before the total (the participant's group only). A line whose
-     * amount the payer does not owe is left out, and the participant's group is shown even when no line is left
-     * (its total reads 0 Ft), the congregation's only when a line gives it. [UNAPPROVED N1759] When headed, the
-     * heading is the payer kind's own label (`PayerKinds::label()`, the one the money tables carry), the
-     * payer's ID for a kind that declares none here; it sits one level below the page's title
-     * (`Engine\PageMarkup` renders that as `h2`).
+     * One payer's group: a `section` whose heading names the payer kind (when headed), holding a `dl` of the
+     * payer's lines in composition order, then its total. A line whose amount the payer does not owe is left
+     * out, and the participant's group is shown even when no line is left (its total reads 0 Ft), the
+     * congregation's only when a line gives it. [UNAPPROVED N1759] When headed, the heading is the payer kind's
+     * own label (`PayerKinds::label()`, the one the money tables carry), the payer's ID for a kind that declares
+     * none here; it sits one level below the page's title (`Engine\PageMarkup` renders that as `h2`).
      *
      * @param array<string, string> $labels source key → its line's name
      * @param array<string, Money> $targets by payer-kind ID
      * @param bool $always whether the group shows with no line of its own (the participant's)
      * @param bool $headed whether the group carries its payer kind's heading (both groups, or neither)
-     * @param list<string> $pendingAidLabels the pending aid requests' labels, last before the total
      */
     private static function group(
         ComposedFee $fee,
@@ -160,8 +149,7 @@ final class PricePreviewMarkup
         string $totalLabel,
         array $targets,
         bool $always,
-        bool $headed,
-        array $pendingAidLabels = []
+        bool $headed
     ): string {
         $lines = '';
         // The composition's own order, which is the ledger's. [UNAPPROVED N1758]
@@ -175,11 +163,6 @@ final class PricePreviewMarkup
             $lines .= '<div class="kalaka-money-line' . ($pending ? ' kalaka-money-line--pending' : '') . '">'
                 . '<dt>' . $name . ($pending ? ' ' . self::ANSWER_NOTE : '') . '</dt>'
                 . '<dd>' . esc_html(MoneyText::of($amount)) . '</dd></div>';
-        }
-        // [UNAPPROVED N2084] a pending aid request's own line, last before the total, with no amount
-        foreach ($pendingAidLabels as $label) {
-            $lines .= '<div class="kalaka-money-line kalaka-money-line--pending"><dt>'
-                . esc_html($label) . '</dt><dd>' . esc_html(self::AID_PENDING) . '</dd></div>';
         }
         if ($lines === '' && !$always) {
             return '';
