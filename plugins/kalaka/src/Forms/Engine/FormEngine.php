@@ -144,6 +144,80 @@ final class FormEngine
     }
 
     /**
+     * One branch block of a withheld chain, as the page would render it if that branch held: the marked
+     * block pruned with the availability's held branches (`ChainMarks::pruneBranch()`, so a withheld
+     * chain inside it leaves its anchor and only its held branch), with each request field's attributes
+     * as its definition has them (`self::requestFields()`). Null when the form holds no such branch, or
+     * it is not the branch the availability holds.
+     *
+     * @return array<string, mixed>|null
+     * @throws SystemFailure when the version is not a revision of the form, or a branch is misplaced
+     */
+    public function branchBlock(
+        Form $form,
+        int $version,
+        FormAvailability $availability,
+        int $chain,
+        int $branch
+    ): ?array {
+        if ($availability->heldBranch($chain) !== $branch) {
+            return null;
+        }
+        $found = ChainMarks::branchOf(
+            ChainMarks::mark(array_values(parse_blocks($this->filled($form, $this->posts->content($form, $version))))),
+            $chain,
+            $branch
+        );
+        if ($found === null) {
+            return null;
+        }
+        $definition = $this->definition($form, $version);
+        $withheld = [];
+        foreach ($definition->withheldChains() as $number) {
+            $withheld[$number] = $availability->heldBranch($number);
+        }
+        $pruned = ChainMarks::pruneBranch($found, $withheld);
+        if ($pruned === null) {
+            return null;
+        }
+        $blocks = self::requestFields([$pruned], $definition);
+
+        return $blocks[0] ?? null;
+    }
+
+    /**
+     * Every block name in the form's version, in document order, the branches a withheld chain does
+     * not ship included: what a page renders must enqueue each one's assets at load, so a branch that
+     * starts to hold later finds its field type's script and style already there.
+     *
+     * @return list<string>
+     * @throws SystemFailure when the version is not a revision of the form, or a branch is misplaced
+     */
+    public function presentBlocks(Form $form, ?int $version = null): array
+    {
+        $version ??= $form->version;
+        $marked = ChainMarks::mark(array_values(parse_blocks(
+            $this->filled($form, $this->posts->content($form, $version))
+        )));
+        $names = [];
+        $walk = static function (array $blocks) use (&$walk, &$names): void {
+            foreach ($blocks as $block) {
+                if (!is_array($block)) {
+                    continue;
+                }
+                $name = $block['blockName'] ?? null;
+                if (is_string($name) && $name !== '') {
+                    $names[] = $name;
+                }
+                $walk(is_array($block['innerBlocks'] ?? null) ? array_values($block['innerBlocks']) : []);
+            }
+        };
+        $walk($marked);
+
+        return array_values(array_unique($names));
+    }
+
+    /**
      * The content with each field block's empty label (and each choice option's) filled from the host's
      * participant-field texts (`FormHost::labelFallbacks()`), so the page, the definition and the answers' texts
      * all read the same labels. The host is asked only when a field block has an empty label; otherwise the

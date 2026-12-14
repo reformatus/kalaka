@@ -321,8 +321,15 @@ values and conditions, prefill and form links
   consent left unticked stores `0` (an answer), a consent that never showed
   stores nothing.
 - Only answer-driven chains ship every branch to the page; a chain that reads
-  any other key ships only its held branch (`FormDefinition::withheldChains()`,
-  `ChainMarks::prune()`).
+  any other key ships only its held branch, and leaves an inert anchor
+  (`<template data-kalaka-branch-anchor="N">`) at its place whether a branch
+  ships or not (`FormDefinition::withheldChains()`, `ChainMarks::prune()`):
+  the re-fetch's `branches` sends only the held branch of a withheld chain
+  that holds now [UNAPPROVED N2140] (`Engine\BranchParts`), and the page's
+  script puts it in at the anchor only when that chain+branch is not already
+  there, so a branch once received stays and keeps its typed answers. A block
+  that sits only in an unshipped branch still has its assets enqueued at load
+  (`FormPage`, `FormEngine::presentBlocks()`).
 - The after-submit section (`Api\AfterSubmit`) is at most one block, at the
   top level outside any branch or page, with no fields; its chains are not the form's (not numbered,
   not walked) and read only `AfterSubmit::TYPES`.

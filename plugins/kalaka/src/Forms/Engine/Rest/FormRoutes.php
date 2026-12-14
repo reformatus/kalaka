@@ -19,6 +19,7 @@ use Kalaka\Forms\Api\PricePreview;
 use Kalaka\Forms\Api\SignUp;
 use Kalaka\Forms\Api\ValueContext;
 use Kalaka\Forms\Engine\AccountMarkup;
+use Kalaka\Forms\Engine\BranchParts;
 use Kalaka\Forms\Engine\ChoiceParts;
 use Kalaka\Forms\Engine\FormEngine;
 use Kalaka\Forms\Engine\FormPage as FormsPage;
@@ -39,8 +40,10 @@ use Kalaka\Foundation\Api\UseCase\Runner;
  * decide, with the current user's roles and whether the form's password was given.
  *
  * - `POST kalaka-portal/v1/forms/{id}/availability` `{version, answers, page?, account?}` →
- *   `{availability, parts, account?}`: what the form shows for the answers (`FormAvailability::toArray()`,
- *   with `page`'s errors) and the choice fields with option conditions re-rendered (`ChoiceParts`). It reads
+ *   `{availability, parts, branches, account?}`: what the form shows for the answers (`FormAvailability::toArray()`,
+ *   with `page`'s errors) and the choice fields with option conditions re-rendered (`ChoiceParts`). [UNAPPROVED N2140]
+ *   `branches` (chain number → markup) carries only the held branch of each withheld chain that holds
+ *   now (`Engine\BranchParts`); a branch that does not hold is never sent. It reads
  *   only; it never writes. The account (S15, owner ruling 2026-11-18) never refuses it: in `mandatory` mode
  *   the account block is `page`'s error instead, while it shows on that page (`AccountMarkup::ERROR_KEY`).
  *   With `account` (the form's page, as the script knows it), a logged-in request's answer carries the
@@ -94,6 +97,8 @@ final class FormRoutes
 
     private readonly ChoiceParts $parts;
 
+    private readonly BranchParts $branches;
+
     public function __construct(
         private readonly FormHost $host,
         ?FormEngine $engine = null,
@@ -101,6 +106,7 @@ final class FormRoutes
     ) {
         $this->forms = $engine ?? new FormEngine($host);
         $this->parts = new ChoiceParts($this->forms);
+        $this->branches = new BranchParts($host, $this->forms);
     }
 
     /** On `rest_api_init`. */
@@ -192,7 +198,12 @@ final class FormRoutes
      * not show is `FormRefused` with its refusal codes; a version that is not the latest is
      * `FormOutdated`.
      *
-     * @return array{availability: array<string, mixed>, parts: array<string, string>|\stdClass}
+     * [UNAPPROVED N2140] The answer's `branches` member (chain number → markup, always an object): only
+     * the held branch of a withheld chain that holds now (`BranchParts`); nothing of any other branch.
+     *
+     * @return array{availability: array<string, mixed>, parts: array<string, string>|\stdClass,
+     *     branches: array<int, string>|\stdClass,
+     *     account?: array{html: string, filled: array<string, string>|\stdClass}}
      * @throws \Kalaka\Foundation\Api\Error\KalakaException
      */
     public function availability(\WP_REST_Request $request): array
@@ -227,12 +238,28 @@ final class FormRoutes
         if ($preview !== null) {
             $parts[PricePreview::BLOCK] = $preview;
         }
-        $answer = ['availability' => $availability->toArray(), 'parts' => $parts === [] ? new \stdClass() : $parts];
+        $step = $this->host->accountStep($form);
+        $here = $body['account'] ?? null;
+        // A branch's account block renders for this visitor as the page renders it: its page is the form's
+        // page found on the server, resolved only for a logged-in request (as the account part's is), since
+        // a logged-out block does not name it.
+        $branchAccount = null;
+        if ($step !== null) {
+            $page = is_user_logged_in()
+                ? (SignUp::page($form->id, is_string($here) ? $here : '') ?? home_url('/'))
+                : FormsPage::here();
+            $branchAccount = [$step, $page];
+        }
+        // [UNAPPROVED N2140] Only withheld chains with a held branch, only that branch.
+        $branches = $this->branches->of($form, $definition, $availability, $values, $branchAccount, $preview);
+        $answer = [
+            'availability' => $availability->toArray(),
+            'parts' => $parts === [] ? new \stdClass() : $parts,
+            'branches' => $branches === [] ? new \stdClass() : (object) $branches,
+        ];
         // The account part is only meaningful after a login: it is resolved for a logged-in request only, so a
         // guest's re-fetch never runs the form's page scan (`SignUp::page()`, a site-wide content read) on this
         // open route. With no account step it answers nothing either.
-        $step = $this->host->accountStep($form);
-        $here = $body['account'] ?? null;
         if ($step !== null && is_string($here) && is_user_logged_in()) {
             $answer['account'] = $this->account($step, $form, $definition, $here);
         }

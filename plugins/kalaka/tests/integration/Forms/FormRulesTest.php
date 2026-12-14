@@ -210,10 +210,14 @@ final class FormRulesTest extends FormsTestCase
         self::assertStringContainsString('data-kalaka-field="insider"', $html);
         self::assertStringNotContainsString('outsider', $html);
         self::assertStringContainsString('<div data-kalaka-chain="1" data-kalaka-branch="0" hidden>', $html);
+        // The withheld chain leaves its one inert anchor at its place, branch shipped or not (#383).
+        self::assertSame(1, substr_count($html, '<template data-kalaka-branch-anchor="0"></template>'));
+        self::assertSame(0, substr_count($html, 'data-kalaka-branch-anchor="1"'));
 
         $none = implode('', array_map('render_block', $this->forms->blocks($form)));
         self::assertStringNotContainsString('insider', $none);
         self::assertStringNotContainsString('outsider', $none);
+        self::assertStringContainsString('<template data-kalaka-branch-anchor="0"></template>', $none);
         self::assertStringContainsString('data-kalaka-field="empty_note"', $none);
     }
 

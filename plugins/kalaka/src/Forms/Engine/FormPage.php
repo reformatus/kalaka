@@ -213,10 +213,7 @@ final class FormPage
         // draft over them (S74), as answers, and what the form shows for them. A draft's text its type finds an
         // error in opens as typed; any other draft answer this version's types do not accept opens empty.
         $draft = $this->host->draft($form);
-        $answers = $this->prefilled(
-            $definition,
-            array_replace($this->host->prefill($form), $this->forms->acceptedValues($definition, $draft->answers))
-        ) + $this->forms->rejectedText($definition, $draft->answers);
+        $answers = $this->openingAnswers($form, $definition);
         $availability = $this->forms->availability($definition, $answers, $values);
         $here = self::here();
         // S75: what the form would owe if submitted now, over the answers as submit walks them.
@@ -227,6 +224,9 @@ final class FormPage
             $values,
             $now
         );
+        // A block that sits only in a branch the page does not ship still needs its script and style at
+        // load: a branch that starts to hold is inserted by the page's script, which cannot enqueue them.
+        $this->enqueuePresentAssets($form, $form->version);
         $content = FieldMarkup::withPrefill($answers, fn (): string => $this->render(
             $this->blocks($form, $form->version, $availability),
             $values,
@@ -393,6 +393,86 @@ final class FormPage
         }
 
         return $answers;
+    }
+
+    /**
+     * The answers the page opens with: the host's stored values with the person's draft over them, each
+     * turned into its field's answer by its type, plus a draft's rejected text as typed. What a branch
+     * the script inserts later opens with, exactly as the page's own fields do.
+     *
+     * @return array<string, mixed>
+     */
+    public function openingAnswers(Form $form, FormDefinition $definition): array
+    {
+        $draft = $this->host->draft($form);
+
+        return $this->prefilled(
+            $definition,
+            array_replace($this->host->prefill($form), $this->forms->acceptedValues($definition, $draft->answers))
+        ) + $this->forms->rejectedText($definition, $draft->answers);
+    }
+
+    /**
+     * One branch block rendered as the page renders it: with its fields' offered options only, its
+     * placeholders and inline values filled, the form page's `render_block` filter on it (its held branch
+     * shown, a field that does not show disabled, its error element added, a grid's hidden rows disabled)
+     * and the answers it opens with. The re-fetch's `branches` (`Engine\BranchParts`).
+     *
+     * @param array<string, mixed> $block
+     * @param array<string, mixed> $prefill the answers a form opens with (`openingAnswers()`)
+     * @param array{AccountStep, string}|null $account the account step and the form's page; null for none
+     * @param ?string $preview the price preview block's markup; null when the form has none (S75)
+     */
+    public function renderBranch(
+        array $block,
+        ValueContext $context,
+        FormAvailability $availability,
+        array $prefill,
+        ?array $account = null,
+        ?string $preview = null
+    ): string {
+        return FieldMarkup::withPrefill(
+            $prefill,
+            fn (): string => $this->render(
+                [$this->offeredOnly($block, $availability)],
+                $context,
+                $availability,
+                $account,
+                $preview
+            )
+        );
+    }
+
+    /**
+     * Enqueues the view assets of every block type in the form (`FormEngine::presentBlocks()`), as
+     * WordPress enqueues a rendered block's own (`WP_Block::render()`): its scripts, script modules and
+     * styles. A block in a branch the page does not ship would otherwise reach the browser only when
+     * the branch is inserted, too late for its script to wire the field.
+     */
+    private function enqueuePresentAssets(Form $form, int $version): void
+    {
+        $registry = \WP_Block_Type_Registry::get_instance();
+        foreach ($this->forms->presentBlocks($form, $version) as $name) {
+            $type = $registry->get_registered($name);
+            if ($type === null) {
+                continue;
+            }
+            foreach ($type->script_handles ?? [] as $handle) {
+                wp_enqueue_script($handle);
+            }
+            foreach ($type->view_script_handles ?? [] as $handle) {
+                wp_enqueue_script($handle);
+            }
+            foreach ($type->view_script_module_ids ?? [] as $handle) {
+                wp_enqueue_script_module($handle);
+            }
+            foreach ($type->style_handles ?? [] as $handle) {
+                wp_enqueue_style($handle);
+            }
+            foreach ($type->view_style_handles ?? [] as $handle) {
+                wp_enqueue_style($handle);
+            }
+        }
     }
 
     /**

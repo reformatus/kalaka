@@ -120,7 +120,9 @@ final class Forms
      * An answer-driven chain ships every branch, each as `<div data-kalaka-chain="N" data-kalaka-branch="i"
      * hidden>…</div>` (`BranchMarkup`); the page shows the one `FormAvailability::$chains` holds. A
      * withheld chain (`FormDefinition::withheldChains()`: it reads an event value or a held fact) ships
-     * only the branch the availability holds, without `hidden`, and nothing of the others.
+     * only the branch the availability holds, without `hidden`, and nothing of the others; at its place
+     * it leaves an inert anchor (`<template data-kalaka-branch-anchor="N">`, `ChainMarks::anchorHtml()`),
+     * whether a branch ships or not, for the re-fetch's branches to land at later.
      *
      * @param FormAvailability|null $availability what shows for the page's answers; without it no branch
      *     of a withheld chain ships
