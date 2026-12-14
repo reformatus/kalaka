@@ -87,18 +87,13 @@ safe.
   off and has its own template. Assigning or swapping a template switches the
   point off; a point cannot be switched on with an unpublished template, and a
   template a switched-on point uses cannot be unpublished, trashed or moved.
-- **The set-password link**
-  ([Registrations](registrations-and-identity.md#accounts-on-the-registration-form))
-  has no mail of its own. A template places it, as the key
-  `account.password_link`, in a branch on `account.unverified`, which is yes
-  while the registration's account is unverified and the mail goes to that
-  account's own address, no when it is verified, and none for a guest,
-  another recipient or an event without accounts. **While an event has
-  accounts, its "registered" mail must contain the key and cannot be switched
-  off,** and a change of an event's account mode to one with accounts is
-  refused unless that mail is on and carries it
-  ([Events](events-and-forms.md#forms-implementation)). WordPress keeps one
-  such link per account, so each new one replaces the last.
+- **No set-password link in Kaláka's mail.** [R620] A new account is verified
+  through WordPress's own new-user mail
+  ([Registrations](registrations-and-identity.md#accounts-on-the-registration-form)):
+  WordPress sends it to the new user again (the site admin's copy stays
+  suppressed), and Kaláka never creates a password reset key. [R622] The
+  "registered" mail needs no such link and can be switched off, also in an
+  event with accounts. [R624]
 - **Scheduled mails are defined freely by admins** at a date reference
   ([Events](events-and-forms.md#date-references)): a fixed date and time, a
   point on the event's timeline (e.g. 2 days before the start), or a date type
@@ -156,8 +151,11 @@ activated.**
   keys as none. **The registration's keys are the event's participant
   fields,** not the fields of the form it came through; a field with no value
   reads as none, so a mail naming a field only one form holds still renders
-  for everyone. A key that is not in the context stays an error: it is
-  refused at save, and a mail whose template went stale fails at send.
+  for everyone. `recipient.email` is the contact address. [R621] A key that
+  is not in the context stays an error: it is refused at save, and a mail
+  whose template went stale fails at send — also a template still holding a
+  removed key, which loads and saves (once the dead block is out) as any
+  other. [R626]
 - **Links:** besides `registration.link`, a template may place a **page link**
   `page_<ID>.link`, the registrant's own secret link to that published page.
   The link is never stored on a delivery, logged or audited.
@@ -196,6 +194,11 @@ yet sent.
   to "sending" before calling `wp_mail`, so overlapping runs never send the
   same delivery. After a successful attempt it is marked sent; after an error
   it goes back to pending ([Failures](#failures)).
+- **One delivery is one message to its addresses:** one `wp_mail` call to the
+  registration's contact address and the current `user_email` of its owner
+  account, if it has one — for action, reminder and manual mails alike.
+  Addresses equal ignoring case appear once; a missing or invalid address is
+  left out, and a deleted owner account adds nothing. [R621]
 - **The sender checks the pause before each claim,** read fresh, so a pause
   set by one run stops an overlapping run after at most the attempt in hand.
   It also holds the mail of an unpublished event.

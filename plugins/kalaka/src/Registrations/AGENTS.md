@@ -162,7 +162,9 @@ the waitlist and reference codes
   the event's account mode `off` a submit records no owner; in `mandatory`
   mode someone not logged in cannot submit (`account_required`). The owner
   is written only for a new registration, never for a repeat. A submit
-  queues no mail of its own for the account.
+  queues no mail of its own for the account. Every registration mail also
+  goes to the owner account's current address (owner ruling 2026-12-14,
+  R621); the account block says so in both states (R629).
 - `wp-login.php` refuses a cross-site POST of any action on `login_init`
   (`Account\SignUpPage::refuseCrossSite()`: `Sec-Fetch-Site` must be
   `same-origin` or `none`, else `Origin` or `Referer` must be the site's own
@@ -180,8 +182,9 @@ the waitlist and reference codes
   free and not illegal), the opaque nicename, `kalaka_unverified` and the
   login at once; the marker
   (`kalaka_form`, a registration form whose published event has accounts)
-  alone decides the suppressed WordPress mails (a sign-up without a valid
-  marker, a direct `wp-login.php?action=register`, gets WordPress's own),
+  alone decides the suppressed WordPress mail to the site admin (the mail to
+  the new user is WordPress's own again, owner ruling 2026-12-14, R622; a
+  sign-up without a valid marker gets both, as before),
   the hidden marker field, the event's line on the login and
   registration pages, and the returns to the form: the login and
   registration links, `registration_redirect` and `login_redirect`, each
@@ -191,12 +194,9 @@ the waitlist and reference codes
   the popup marker the return page prints no text; it tells only a window opener of its own
   origin, and otherwise goes to the form's page. With the marker
   `popup=1` (`SignUp::POPUP`, exactly `1`; carried through every path
-  above, the password-reset login link included) it never goes anywhere:
+  above) it never goes anywhere:
   it is drawn in WordPress's login frame, tries to close the window, and
-  after 300 ms shows a line and a close button if the window is still open. The registration mail's
-  set-password link carries the marker; the login after the password is set
-  lands on the account's registration as any other login does, the form's page
-  being only its fallback (`SignUp::RESET_LOGIN`, owner 2026-11-30).
+  after 300 ms shows a line and a close button if the window is still open.
 - `kalaka_unverified` is cleared only on `password_reset` and
   `after_password_reset`; it limits only what Kaláka does with the account.
   A reset link lasts 7 days only for such an account.

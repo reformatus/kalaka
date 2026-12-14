@@ -40,6 +40,9 @@ final class AccountMarkup
     // The block's error in `mandatory` mode.
     public const ERROR = 'Előbb készíts fiókot, vagy jelentkezz be.';
 
+    // Approved by the owner 2026-12-14, in both states.
+    public const MAILS = 'A jelentkezéssel kapcsolatos leveleket a fiókod e-mail-címére is megkapod.';
+
     /** The block for the current visitor; `$page` is the form's page, where the logout returns. */
     public static function html(AccountStep $step, string $page): string
     {
@@ -58,18 +61,19 @@ final class AccountMarkup
     {
         // Approved 2026-11-17 as the footer; in the block since the owner's ruling 2026-11-18.
         return sprintf(
-            '<div class="kalaka-account" data-kalaka-account="in"><p>%s <a href="%s">%s</a></p></div>',
+            '<div class="kalaka-account" data-kalaka-account="in"><p>%s <a href="%s">%s</a></p><p>%s</p></div>',
             esc_html('Bejelentkezve: ' . self::name(wp_get_current_user()) . '. Nem te vagy?'),
             esc_url(wp_logout_url($page)),
-            esc_html('Kijelentkezés')
+            esc_html('Kijelentkezés'),
+            esc_html(self::MAILS)
         );
     }
 
     private static function loggedOut(AccountStep $step): string
     {
         $lines = $step === AccountStep::Required
-            ? [self::REQUIRED . ' ' . self::GIVES]
-            : [self::GIVES, self::WITHOUT, self::AGE];
+            ? [self::REQUIRED . ' ' . self::GIVES, self::MAILS]
+            : [self::GIVES, self::MAILS, self::WITHOUT, self::AGE];
         $html = '<div class="kalaka-account" data-kalaka-account="out">';
         foreach ($lines as $line) {
             $html .= '<p>' . esc_html($line) . '</p>';

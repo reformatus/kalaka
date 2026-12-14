@@ -7,7 +7,6 @@ namespace Kalaka\Tests\Integration\Mail;
 use Kalaka\Events\Api\Events;
 use Kalaka\Foundation\Api\Error\RuleViolation;
 use Kalaka\Foundation\Api\Error\SystemFailure;
-use Kalaka\Foundation\ObjectCache;
 use Kalaka\Mail\Api\ActionMail;
 use Kalaka\Mail\Catalogue\ActionMailEntry;
 use Kalaka\Mail\Catalogue\MailBody;
@@ -29,10 +28,8 @@ final class MailRefusalCodesTest extends MailBodyTestCase
 
     public function testEachRefusalOfTheUpdateAndTheLayoutHasItsOwnCode(): void
     {
-        global $wpdb;
         $event = $this->published();
         $body = $this->document($event, $this->paragraph('Szia'));
-        $second = $this->document($event, $this->paragraph('Más'), 'Másik');
 
         self::assertSame('kalaka_mail_no_body', $this->codeOf(
             fn () => $this->updateMail(['event_id' => $event, 'mail' => 'waitlisted', 'enabled' => true])
@@ -52,21 +49,6 @@ final class MailRefusalCodesTest extends MailBodyTestCase
         ));
         self::assertSame('kalaka_mail_layout_other_placeholder', $this->codeOf(
             fn () => $this->setLayout($event, '{{content}}{{egyeb}}')
-        ));
-
-        $wpdb->update($wpdb->prefix . 'kalaka_events', ['account_mode' => 'mandatory'], ['id' => $event]);
-        ObjectCache::clear();
-        self::assertSame('kalaka_mail_needs_password_link', $this->codeOf(
-            fn () => $this->switchOn($event, 'registered', $second)
-        ));
-        $withLink = $this->document(
-            $event,
-            $this->paragraph('Jelszó: <span data-kalaka-value="account.password_link">link</span>'),
-            'Linkes'
-        );
-        $this->switchOn($event, 'registered', $withLink);
-        self::assertSame('kalaka_mail_registered_stays_on', $this->codeOf(
-            fn () => $this->updateMail(['event_id' => $event, 'mail' => 'registered', 'enabled' => false])
         ));
     }
 

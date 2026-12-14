@@ -88,7 +88,7 @@ abstract class MailTestCase extends EventsTestCase
     {
         remove_all_filters('pre_wp_mail');
         add_filter('pre_wp_mail', function (mixed $result, array $atts): bool {
-            $this->mailed[] = (string) $atts['to'];
+            $this->mailed[] = implode(',', (array) $atts['to']);
 
             return true;
         }, 10, 2);
@@ -99,10 +99,10 @@ abstract class MailTestCase extends EventsTestCase
     {
         remove_all_filters('pre_wp_mail');
         add_filter('pre_wp_mail', function (mixed $result, array $atts): bool {
-            $this->mailed[] = (string) $atts['to'];
+            $this->mailed[] = implode(',', (array) $atts['to']);
             do_action('wp_mail_failed', new \WP_Error(
                 'wp_mail_failed',
-                'SMTP Error: The following recipients failed: ' . $atts['to']
+                'SMTP Error: The following recipients failed: ' . implode(',', (array) $atts['to'])
             ));
 
             return false;

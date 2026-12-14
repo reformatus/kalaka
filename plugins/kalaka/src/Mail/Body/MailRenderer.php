@@ -110,7 +110,6 @@ final class MailRenderer
         $context = $this->values->context(
             $registration,
             $now,
-            MailValues::readsPasswordLink($body->content),
             MailValues::pageLinks($body->content),
             $lineId,
             str_contains($body->content, MailValues::PAYMENT_DUE),

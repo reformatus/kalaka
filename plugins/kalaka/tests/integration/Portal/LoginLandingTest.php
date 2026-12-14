@@ -115,36 +115,6 @@ final class LoginLandingTest extends PortalTestCase
         self::assertSame($admin, apply_filters('login_redirect', $admin, '', get_userdata($user)));
     }
 
-    /**
-     * Owner's 2026-11-30 login-landing ruling: the reset screens' "Log in" link keeps the form's page as its
-     * `redirect_to`, but that is a fallback only, so the login lands on the account's registration.
-     */
-    public function testALoginFromTheResetScreensLandsOnTheRegistration(): void
-    {
-        $user = $this->user();
-        $registration = $this->owned($user, '12A3', RegistrationStatus::Registered, '2026-11-30 08:00:00');
-        $page = $this->statusPage();
-        $form = home_url('/jelentkezes/');
-
-        $_REQUEST = ['redirect_to' => $form, SignUp::RESET_LOGIN => '1'];
-
-        self::assertSame(
-            (new SecretLinks())->url($registration, $page),
-            apply_filters('login_redirect', $form, $form, get_userdata($user))
-        );
-    }
-
-    /** Without such a registration the reset login's own fallback, the form's page, stays. */
-    public function testALoginFromTheResetScreensWithoutARegistrationKeepsTheFormPage(): void
-    {
-        $user = $this->user();
-        $form = home_url('/jelentkezes/');
-
-        $_REQUEST = ['redirect_to' => $form, SignUp::RESET_LOGIN => '1'];
-
-        self::assertSame($form, apply_filters('login_redirect', $form, $form, get_userdata($user)));
-    }
-
     public function testStaffKeepWordPressesLanding(): void
     {
         $full = $this->fullAccessUser();

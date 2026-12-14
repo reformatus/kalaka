@@ -235,24 +235,21 @@ final class MailRoutesTest extends MailAdminTestCase
         self::assertSame('kalaka_point_template_unpublished', $waitlisted['refusals']['switch_on']['code']);
     }
 
-    public function testTheAccountRulesComeAsTheirTypedRefusals(): void
+    /** Owner ruling 2026-12-14 (R624): the "registered" mail of an event with accounts can be switched off. */
+    public function testTheRegisteredMailOfAnEventWithAccountsCanBeSwitchedOff(): void
     {
         global $wpdb;
         $event = $this->published();
         $wpdb->update($wpdb->prefix . 'kalaka_events', ['account_mode' => 'mandatory'], ['id' => $event]);
         ObjectCache::clear();
-        $withLink = $this->document(
-            $event,
-            $this->paragraph('Jelszó: <span data-kalaka-value="account.password_link">link</span>')
-        );
-        $this->switchOn($event, 'registered', $withLink);
+        $this->switchOn($event, 'registered', $this->document($event, $this->paragraph('Köszönjük!')));
         $this->as($this->admin->userId);
 
         $registered = $this->rest('GET', '/events/' . $event . '/mail')->get_data()['mails'][0];
 
-        self::assertFalse($registered['can']['switch_off']);
-        self::assertSame('kalaka_mail_registered_stays_on', $registered['refusals']['switch_off']['code']);
-        self::assertSame(['enable' => false, 'switch_off' => false], $registered['can']);
+        self::assertTrue($registered['can']['switch_off']);
+        self::assertSame(['switch_on' => null, 'switch_off' => null], $registered['refusals']);
+        self::assertSame(['enable' => false, 'switch_off' => true], $registered['can']);
     }
 
     public function testTheSenderStateCarriesThePauseTheErrorTheBudgetAndEachEventsCounts(): void

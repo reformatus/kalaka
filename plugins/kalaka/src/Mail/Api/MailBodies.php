@@ -126,12 +126,7 @@ final class MailBodies
             Instant::fromStoredOrNull($post->post_modified_gmt),
             $this->posts->usesFrame($post->ID),
             admin_url('post.php?post=' . $post->ID . '&action=edit'),
-            new MailBody(
-                $post->ID,
-                $eventId,
-                $post->post_status === 'publish',
-                MailValues::readsPasswordLink($post->post_content)
-            )
+            new MailBody($post->ID, $eventId, $post->post_status === 'publish')
         );
     }
 }

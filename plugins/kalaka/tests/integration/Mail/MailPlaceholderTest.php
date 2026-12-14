@@ -102,11 +102,8 @@ final class MailPlaceholderTest extends MailBodyTestCase
         self::assertStringEndsWith('Ismeretlen jelölő: {{foo}}. A mentéshez javítani vagy törölni kell.', $message);
     }
 
-    public function testTheTypedKeysAreFoundForThePasswordLinkAndThePageLinks(): void
+    public function testTheTypedPageLinksAreFound(): void
     {
-        self::assertTrue(MailValues::readsPasswordLink('<p>{{account.password_link}}</p>'));
-        self::assertTrue(MailValues::readsPasswordLink('<a href="{{ account.password_link }}">x</a>'));
-        self::assertFalse(MailValues::readsPasswordLink('<p>{{registration.link}}</p>'));
         self::assertSame([12, 7], MailValues::pageLinks('<a href="{{page_12.link}}">x</a> {{page_7.link}}'));
     }
 

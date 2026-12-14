@@ -143,7 +143,7 @@ final class PaymentReminderTest extends MailAdminTestCase
         }
     }
 
-    public function testTheAccountRuleStaysOnRegisteredNotOnTheReminder(): void
+    public function testTheReminderPointSwitchesOnInAnEventWithAccounts(): void
     {
         $event = $this->world(on: false);
         global $wpdb;
@@ -151,9 +151,42 @@ final class PaymentReminderTest extends MailAdminTestCase
         ObjectCache::clear();
         $body = $this->reminderBody($event);
 
-        // The reminder's template carries no set-password link, yet the point switches on: S15 is registered's.
         $this->switchOn($event, 'payment_reminder', $body);
         self::assertTrue($this->settings($event)[5]['enabled']);
+    }
+
+    /** Owner ruling 2026-12-14 (R621): a reminder mail goes to the contact and the owner's addresses too. */
+    public function testAReminderGoesToBothAddressesInOneCall(): void
+    {
+        $event = $this->world();
+        $key = $this->person($event, '12A3');
+        $owner = self::factory()->user->create(['user_email' => 'tulajdonos@example.test', 'role' => 'subscriber']);
+        global $wpdb;
+        $wpdb->update(
+            $wpdb->prefix . 'kalaka_registrations',
+            ['owner_user_id' => $owner],
+            ['event_id' => $event, 'code' => $key->code]
+        );
+        ObjectCache::clear();
+
+        $this->atTime('2026-12-01 07:05:00');
+        $this->step();
+        self::assertCount(1, $this->reminders());
+
+        $sent = [];
+        add_filter('pre_wp_mail', static function (mixed $result, array $atts) use (&$sent): bool {
+            $sent[] = $atts;
+
+            return true;
+        }, 10, 2);
+        try {
+            (new \Kalaka\Mail\Sender(fn () => $this->runner, new \Kalaka\Mail\Body\KindComposer()))->send();
+        } finally {
+            remove_all_filters('pre_wp_mail');
+        }
+
+        self::assertCount(1, $sent);
+        self::assertSame(['teszt@example.test', 'tulajdonos@example.test'], $sent[0]['to']);
     }
 
     // --- AC2/AC3: the step sends each row once --------------------------------------------------------
