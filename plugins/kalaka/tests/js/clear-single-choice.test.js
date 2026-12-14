@@ -174,6 +174,28 @@ describe('clearing an optional single choice (#407)', () => {
 		expect(checked('fee')).toHaveLength(0);
 	});
 
+	test('the click of a Space press that cleared is suppressed, a later one is not', async () => {
+		await load(feePage());
+		const basic = radio('fee', 'basic');
+		basic.click();
+		await settle();
+
+		jest.useFakeTimers();
+		key(basic, ' ');
+		key(basic, ' ', 'keyup');
+		basic.click();
+		expect(basic.checked).toBe(false);
+
+		key(basic, ' ');
+		basic.click();
+		key(basic, ' ');
+		key(basic, ' ', 'keyup');
+		jest.runOnlyPendingTimers();
+		// Assistive technology: a click with no pointer or key press of its own.
+		basic.click();
+		expect(basic.checked).toBe(true);
+	});
+
 	test('an arrow-key move never clears the radio it lands on', async () => {
 		await load(feePage());
 		radio('fee', 'basic').click();

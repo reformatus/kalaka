@@ -97,8 +97,12 @@ export function guardSingleChoiceClearing(form) {
 			!event.target.disabled &&
 			!isRequired(event.target)
 		) {
-			// Suppresses the `click` Firefox still sends; Chromium sends none for a checked radio.
+			// Suppresses a `click` a browser still sends for this press. That one comes before any timer, so a
+			// later click with no press of its own (assistive technology) is not swallowed.
 			suppress = event.target;
+			setTimeout(() => {
+				suppress = null;
+			});
 			event.preventDefault();
 			clear(event.target);
 		}
