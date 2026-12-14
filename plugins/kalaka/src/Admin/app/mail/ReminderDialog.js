@@ -181,70 +181,69 @@ export function ReminderSettingsModal( {
 	};
 
 	return (
-		<>
-			<Modal
-				title={ texts.reminderTitle }
-				onRequestClose={ close }
-				shouldCloseOnClickOutside={ false }
+		<Modal
+			title={ texts.reminderTitle }
+			onRequestClose={ close }
+			shouldCloseOnClickOutside={ false }
+		>
+			<fieldset className="kalaka-reminder-group">
+				<legend>{ texts.reminderGroup }</legend>
+				{ rows.map( ( row, index ) => (
+					<div className="kalaka-reminder-row" key={ index }>
+						<input
+							type="number"
+							min="0"
+							max="365"
+							step="1"
+							aria-label={ texts.reminderDaysField }
+							value={ row.days }
+							onChange={ ( event ) =>
+								setRow( index, { days: event.target.value } )
+							}
+						/>
+						<span>{ texts.reminderRowMid }</span>
+						<input
+							type="time"
+							aria-label={ texts.reminderTimeField }
+							value={ row.time }
+							onChange={ ( event ) =>
+								setRow( index, { time: event.target.value } )
+							}
+						/>
+						<span>{ texts.reminderRowEnd }</span>
+						<Button
+							icon={ trash }
+							aria-label={ texts.reminderRemove }
+							title={ texts.reminderRemove }
+							disabled={ rows.length === 1 }
+							onClick={ () =>
+								setRows( rows.filter( ( _row, i ) => i !== index ) )
+							}
+						/>
+					</div>
+				) ) }
+			</fieldset>
+			<Button
+				variant="secondary"
+				onClick={ () => setRows( [ ...rows, { days: '', time: '' } ] ) }
 			>
-				<fieldset className="kalaka-reminder-group">
-					<legend>{ texts.reminderGroup }</legend>
-					{ rows.map( ( row, index ) => (
-						<div className="kalaka-reminder-row" key={ index }>
-							<input
-								type="number"
-								min="0"
-								max="365"
-								step="1"
-								aria-label={ texts.reminderDaysField }
-								value={ row.days }
-								onChange={ ( event ) =>
-									setRow( index, { days: event.target.value } )
-								}
-							/>
-							<span>{ texts.reminderRowMid }</span>
-							<input
-								type="time"
-								aria-label={ texts.reminderTimeField }
-								value={ row.time }
-								onChange={ ( event ) =>
-									setRow( index, { time: event.target.value } )
-								}
-							/>
-							<span>{ texts.reminderRowEnd }</span>
-							<Button
-								icon={ trash }
-								aria-label={ texts.reminderRemove }
-								title={ texts.reminderRemove }
-								disabled={ rows.length === 1 }
-								onClick={ () =>
-									setRows( rows.filter( ( _row, i ) => i !== index ) )
-								}
-							/>
-						</div>
-					) ) }
-				</fieldset>
+				{ texts.reminderAdd }
+			</Button>
+			{ error && <p role="alert">{ error }</p> }
+			<div className="kalaka-modal-actions">
 				<Button
-					variant="secondary"
-					onClick={ () => setRows( [ ...rows, { days: '', time: '' } ] ) }
+					variant="primary"
+					onClick={ save }
+					disabled={ busy }
+					isBusy={ busy }
 				>
-					{ texts.reminderAdd }
+					{ texts.save }
 				</Button>
-				{ error && <p role="alert">{ error }</p> }
-				<div className="kalaka-modal-actions">
-					<Button
-						variant="primary"
-						onClick={ save }
-						disabled={ busy }
-						isBusy={ busy }
-					>
-						{ texts.save }
-					</Button>
-					<Button variant="tertiary" onClick={ close } disabled={ busy }>
-						{ texts.cancel }
-					</Button>
-				</div>
-			</Modal>
+				<Button variant="tertiary" onClick={ close } disabled={ busy }>
+					{ texts.cancel }
+				</Button>
+			</div>
+			{ /* Nested, not beside: a WordPress Modal asks every sibling Modal to close. */ }
 			{ immediate !== null && (
 				<ImmediateModal
 					texts={ texts }
@@ -254,6 +253,6 @@ export function ReminderSettingsModal( {
 					onConfirm={ () => doSave( normalizedReminderRows( rows ) ) }
 				/>
 			) }
-		</>
+		</Modal>
 	);
 }

@@ -59,8 +59,8 @@ final class MailAbilitiesTest extends MailAdminTestCase
             ],
             'set-reminder-moments' => [
                 new \Kalaka\Mail\Reminder\SetReminderMoments(),
-                'Emlékeztető időpontjainak mentése',
-                'A közeledő fizetési határidő emlékeztető időpontjainak mentése.',
+                'Fizetési emlékeztető időpontjainak mentése',
+                'Annak mentése, hogy egy esemény fizetési határideje előtt mikor menjenek ki az emlékeztetők.',
             ],
             'send-manual-mail' => [
                 new SendManualMail(),

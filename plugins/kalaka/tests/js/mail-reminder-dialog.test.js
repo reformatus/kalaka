@@ -202,6 +202,9 @@ test( 'saving while on asks first with the count; cancel changes nothing, confir
 	expect( document.body.textContent ).toContain(
 		'Mentés után 2 jelentkező néhány percen belül megkapja az emlékeztetőt.'
 	);
+	// A real WordPress Modal closes its siblings, so the window has to sit inside the settings dialog.
+	const [ dialog, window_ ] = document.querySelectorAll( '.mock-modal' );
+	expect( dialog.contains( window_ ) ).toBe( true );
 	expect( save ).not.toHaveBeenCalled();
 
 	await act( async () => buttonByText( TEXTS.immediateSave ).click() );

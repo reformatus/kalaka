@@ -295,8 +295,8 @@ SQL;
         );
         Abilities::register(
             new SetReminderMoments(),
-            'Emlékeztető időpontjainak mentése', // [UNAPPROVED T1560]
-            'A közeledő fizetési határidő emlékeztető időpontjainak mentése.' // [UNAPPROVED T1560]
+            'Fizetési emlékeztető időpontjainak mentése',
+            'Annak mentése, hogy egy esemény fizetési határideje előtt mikor menjenek ki az emlékeztetők.'
         );
         Abilities::register(
             new SendManualMail(),
