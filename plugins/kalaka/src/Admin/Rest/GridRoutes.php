@@ -14,6 +14,7 @@ use Kalaka\Admin\Grid\GridNarrowing;
 use Kalaka\Admin\Grid\ViewsData;
 use Kalaka\Admin\View\ViewList;
 use Kalaka\Events\Api\Events;
+use Kalaka\Forms\Api\Forms;
 use Kalaka\Foundation\Api\Actor\UserActor;
 use Kalaka\Foundation\Api\Entry\Boundary;
 use Kalaka\Foundation\Api\Error\InvalidInput;
@@ -131,11 +132,31 @@ final class GridRoutes
             self::narrowing($request, $view, $fields)
         );
 
+        $listed = array_column($page->columns, 'column');
+        $forms = new Forms();
+        $pathColumns = array_values(array_intersect(
+            array_map(static fn (string $key): string => 'field:' . $key, $forms->pathKeys($view->eventId)),
+            $listed
+        ));
+
         $rows = [];
+        $texts = [];
         foreach ($page->rows as $row) {
+            $values = $row->values;
+            foreach ($pathColumns as $column) {
+                $stored = $values[$column] ?? null;
+                if (!is_string($stored) || $stored === '') {
+                    continue;
+                }
+                $cacheKey = $column . "\0" . $stored;
+                if (!array_key_exists($cacheKey, $texts)) {
+                    $texts[$cacheKey] = self::pathText($forms, $view->eventId, substr($column, 6), $stored);
+                }
+                $values[$column] = $texts[$cacheKey];
+            }
             $rows[] = [
                 'key' => $row->key->code,
-                'values' => (object) $row->values,
+                'values' => (object) $values,
                 'awaits_answer' => $row->awaitsAnswer, // true, false or null (N/A) [UNAPPROVED N690]
             ];
         }
@@ -144,6 +165,22 @@ final class GridRoutes
         $response->header('X-WP-TotalPages', (string) max(1, (int) ceil($page->total / $perPage)));
 
         return $response;
+    }
+
+    /**
+     * The text a path field's stored answer shows, as the detail panel shows it: the field type's own
+     * value text, and the stored answer itself when that text is empty. Only the rows payload carries
+     * it; the stored values every other caller reads are unchanged.
+     */
+    private static function pathText(Forms $forms, int $eventId, string $key, string $stored): string
+    {
+        foreach ($forms->participantFieldValues($eventId, [$key => $stored]) as $pair) {
+            if ($pair['field']->key === $key) {
+                return $pair['value']->text !== '' ? $pair['value']->text : $stored;
+            }
+        }
+
+        return $stored;
     }
 
     /** @param \WP_REST_Request<array<string, mixed>> $request */
