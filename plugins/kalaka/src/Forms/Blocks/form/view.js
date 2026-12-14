@@ -24,8 +24,9 @@
  * button moves between the pages it went through. A terminal page has neither Tovább nor Küldés; it has
  * Vissza unless the server sent the person there by refusing a submit. A load opens on the page the draft
  * was left on (`draftPage`, #400) when it shows and is not terminal — else the nearest earlier page that
- * shows and is not terminal, else the first page — so logging in from a later page returns there; a move
- * to another page saves the draft at once with the new page (below).
+ * shows and is not terminal, else the first page — so logging in from a later page returns there
+ * ([UNAPPROVED N2142], on every load, not only after a login); a move to another page saves the draft at
+ * once with the new page (below).
  *
  * While a re-fetch, a page check or a send runs, the form is `aria-busy` (dimmed, its fields take no
  * pointer input, by `view.css`) and its buttons `aria-disabled`, though they still take clicks; after 2
@@ -693,7 +694,7 @@ function showButtons(form) {
 	sendButton(form).hidden = terminal || !last;
 }
 
-/** The page a load opens on (#400): the draft's page when it shows and is not terminal, else the nearest earlier page that shows and is not terminal, else the first page. */
+/** The page a load opens on (#400): the draft's page when it shows and is not terminal, else the nearest earlier page that shows and is not terminal, else the first page. [UNAPPROVED N2143] */
 function openingPage(form, started) {
 	const wanted = Number(started.draftPage);
 	if (!Number.isInteger(wanted) || wanted <= 0) {
@@ -1045,6 +1046,7 @@ function draftChanged(form) {
  * the page, on every move. Respecting `draftStopped`, `draftIssuing`, `sending` and `done` is the autosave's
  * own: while the cookie-giving save runs the save waits for it (`draftSettled()`), and after it stops, a
  * send starts or the form is done, nothing goes out and `savedPage` keeps the page still to save.
+ * [UNAPPROVED N2144]
  *
  * @param {HTMLFormElement} form
  */

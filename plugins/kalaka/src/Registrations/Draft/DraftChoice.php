@@ -23,6 +23,7 @@ final class DraftChoice
      * draft's page and the form version that page belongs to, whatever the choice (#400): that is the page the
      * login started on, whichever answers stay. A guest's own draft (`ResolveGuestHandoff`) keeps its page:
      * the incoming handoff was never opened in the browser, so its page (0) is not where the guest is.
+     * [UNAPPROVED N2145]
      */
     public static function apply(
         Draft $kept,

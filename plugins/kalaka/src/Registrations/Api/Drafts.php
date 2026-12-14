@@ -157,7 +157,7 @@ final class Drafts
     /**
      * The page the form should open on for a draft: the page it was left on, but only against the form's
      * current version (a saved page names pages of the version it was saved against); 0 when there is no
-     * draft, the form is gone, or the versions differ.
+     * draft, the form is gone, or the versions differ. [UNAPPROVED N2143]
      */
     private function openingPage(int $formId, ?Draft $draft): int
     {
