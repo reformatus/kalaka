@@ -110,7 +110,7 @@ final class CardPaymentRoute
         }
         $returnUrl = $request->get_param('return_url');
         $returnUrl = is_string($returnUrl) && $returnUrl !== '' ? $returnUrl : null;
-        $popup = (string) $request->get_param('popup') === '1';
+        $popup = $request->get_param('popup') === '1';
         $statusPage = $this->backTo($returnUrl);
         $redirect = new \WP_REST_Response(null, 303);
         $redirect->header('Location', $popup ? self::returnUrl($statusPage, true) : self::errorUrl($statusPage));

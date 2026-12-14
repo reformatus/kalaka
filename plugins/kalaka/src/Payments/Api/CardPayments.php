@@ -37,7 +37,7 @@ final class CardPayments
         private readonly MailRecipients $recipients = new MailRecipients(),
         private readonly PaymentsInFlight $inFlight = new PaymentsInFlight(),
         private readonly Events $events = new Events(),
-        private readonly int $lockWaitSeconds = 10,
+        private readonly int $lockWaitSeconds = self::LOCK_WAIT_SECONDS,
     ) {
         if ($lockWaitSeconds < 0) {
             throw new \InvalidArgumentException('The lock wait is not negative.');

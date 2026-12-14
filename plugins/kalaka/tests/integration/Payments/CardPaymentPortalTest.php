@@ -773,6 +773,30 @@ final class CardPaymentPortalTest extends PortalTestCase
         self::assertSame([], $this->provider->requests);
     }
 
+    public function testAStaleWpRestNonceFromAPopupGoesToTheReturnEndpoint(): void
+    {
+        $this->owing();
+        wp_set_current_user(0);
+        $GLOBALS['wp_rest_auth_cookie'] = true;
+        // phpcs:disable WordPress.Security.NonceVerification -- a test of WordPress's own cookie check
+        $_POST = ['_wpnonce' => 'kalaka_wrong'];
+        $_REQUEST = $_POST;
+        // phpcs:enable WordPress.Security.NonceVerification
+
+        $params = ['return_url' => home_url('/vissza/')];
+        $popup = $this->staleNoncePost('application/x-www-form-urlencoded', $params + ['popup' => '1']);
+        $array = $this->staleNoncePost('application/x-www-form-urlencoded', $params + ['popup' => ['1']]);
+
+        self::assertSame(
+            CardPaymentRoute::returnUrl(home_url('/vissza/'), true),
+            $popup->get_headers()['Location'] ?? null
+        );
+        self::assertSame(
+            home_url('/vissza/') . '#' . CardPaymentRoute::ERROR_ID,
+            $array->get_headers()['Location'] ?? null
+        );
+    }
+
     public function testAStaleWpRestNonceKeepsWordPresssRefusalForJsonAndOtherRoutes(): void
     {
         $this->owing();
