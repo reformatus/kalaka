@@ -119,10 +119,8 @@ final class PricePreviewTierTest extends FormsTestCase
         $html = $this->preview(['price_tier' => 'megosztott']);
 
         self::assertStringContainsString('kalaka-money', $html);
-        self::assertStringContainsString(
-            '<h3 class="kalaka-money-payer-heading">Jelentkező</h3>',
-            $html
-        );
+        // One payer's group carries no heading (owner, 2026-12-14).
+        self::assertStringNotContainsString('kalaka-money-payer-heading', $html);
         self::assertStringContainsString(
             '<dt>Megosztott ár</dt><dd>44' . "\u{00A0}" . '500' . "\u{00A0}" . 'Ft</dd>',
             $html
