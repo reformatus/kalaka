@@ -36,7 +36,7 @@ answer record, the send batch, and so on.
 |---|---|---|
 | **Action** | an act on one registration (below) | the act's use case, inside its own transaction; "confirmed" by the evaluation's mail step ([Foundation](foundation.md#evaluation)) |
 | **Scheduled** | a point on the event's calendar, for an audience (e.g. everyone `registered`) | the periodic run, one delivery per registration. Not built yet |
-| **Reminder** | time passing while a condition holds; for the payment reminder, a (days before the payment deadline, time of day) row of the event's point | the periodic run's reminder step, for each registration its latest passed row, keyed by that row's (days, time) pair |
+| **Reminder** | time passing while a condition holds; repeats | the periodic run, for each due repeat, keyed by the repeat number. The payment reminder, the one built, is due at a (days before the payment deadline, time of day) row of its point: the run's reminder step takes each registration's latest passed row, keyed by that pair |
 | **Manual** | staff send a chosen template to chosen registrations | the staff use case, one send batch; keyed by the batch |
 | **Self-sent** | the registrant asks for it through a participant block (e.g. resend my link), addressed to an email address | the portal use case, rate-limited. Not built yet |
 
@@ -103,8 +103,10 @@ safe.
   ([Events](events-and-forms.md#date-references)): a fixed date and time, a
   point on the event's timeline (e.g. 2 days before the start), or a date type
   that may differ per registration.
-- **Reminders are defined in code** by their module or plugin. The payment
-  reminder is defined in core: per event its point (in `kalaka_action_mails`,
+- **Reminders are defined in code** by their module or plugin (e.g. an
+  upcoming late fee). Admins configure the time base and the repeat interval;
+  repeating is supported from the start. The payment reminder is the exception
+  and is defined in core: per event its point (in `kalaka_action_mails`,
   under the key `payment_reminder`) is switched on or off and holds one
   template like the action mails, and admins configure its moments in core's
   own dialog — a list of (days before the payment deadline, time of day) rows,
