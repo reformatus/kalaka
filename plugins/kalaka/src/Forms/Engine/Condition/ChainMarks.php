@@ -60,7 +60,7 @@ final class ChainMarks
     /** Set by `prune()` on the branch of a withheld chain it keeps: that branch shows. */
     public const SHOWN_ATTRIBUTE = 'kalakaShown';
 
-    /** The attribute of the inert anchor a withheld chain leaves at its place (`anchorHtml()`). */
+    /** [UNAPPROVED N2141] The attribute of the inert anchor a withheld chain leaves at its place (`anchorHtml()`). */
     public const ANCHOR_ATTRIBUTE = 'data-kalaka-branch-anchor';
 
     /** The anchor's markup: an inert template (no layout effect) carrying its chain's number. */
