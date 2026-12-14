@@ -63,7 +63,7 @@ final class SenderManualTest extends MailBodyTestCase
         $this->realSender()->send();
 
         self::assertCount(1, $this->sent);
-        self::assertSame('teszt@example.test', $this->sent[0]['to']);
+        self::assertSame(['teszt@example.test'], $this->sent[0]['to']);
         self::assertSame('Tájékoztató', $this->sent[0]['subject']);
         self::assertStringContainsString('Szia!', (string) $this->sent[0]['message']);
         $row = $this->deliveries()[0];
@@ -71,6 +71,27 @@ final class SenderManualTest extends MailBodyTestCase
         $revision = wp_get_latest_revision_id_and_total_count($body);
         self::assertIsArray($revision);
         self::assertSame('b' . $revision['latest_id'], $row['mail_version']);
+    }
+
+    /** Owner ruling 2026-12-14 (R621): a manual mail goes to the contact and the owner's addresses too. */
+    public function testAManualMailGoesToBothAddressesInOneCall(): void
+    {
+        $event = $this->published();
+        $key = $this->registration($event);
+        $owner = self::factory()->user->create(['user_email' => 'tulajdonos@example.test', 'role' => 'subscriber']);
+        global $wpdb;
+        $wpdb->update(
+            $wpdb->prefix . 'kalaka_registrations',
+            ['owner_user_id' => $owner],
+            ['event_id' => $event, 'code' => $key->code]
+        );
+        $body = $this->document($event, $this->paragraph('Szia!'), 'Tájékoztató');
+        $this->batch($event, $body, ['12A3']);
+
+        $this->realSender()->send();
+
+        self::assertCount(1, $this->sent);
+        self::assertSame(['teszt@example.test', 'tulajdonos@example.test'], $this->sent[0]['to']);
     }
 
     public function testTheTemplatesFrameFlagDecidesWhetherTheEventLayoutWrapsAManualMail(): void

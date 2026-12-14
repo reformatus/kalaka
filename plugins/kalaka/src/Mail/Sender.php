@@ -118,11 +118,30 @@ final class Sender implements PeriodicStep
 
             $reason = 'invalid_address';
             try {
-                $to = $composer->recipient($delivery);
+                $addresses = $composer->recipient($delivery);
             } catch (RecipientUnavailable $e) {
-                [$to, $reason] = [null, $e->reason];
+                [$addresses, $reason] = [[], $e->reason];
             }
-            if ($to === null || !is_email($to)) {
+            // One delivery is one message to all its valid addresses (owner ruling 2026-12-14, R621):
+            // a missing or invalid address is left out, an address equal ignoring case is listed once,
+            // and the delivery fails only when no address is valid.
+            $to = [];
+            foreach ($addresses as $address) {
+                if (!is_email($address)) {
+                    continue;
+                }
+                $seen = false;
+                foreach ($to as $kept) {
+                    if (strcasecmp($kept, $address) === 0) {
+                        $seen = true;
+                        break;
+                    }
+                }
+                if (!$seen) {
+                    $to[] = $address;
+                }
+            }
+            if ($to === []) {
                 if ($this->fail($runner, $delivery, DeliveryError::ADDRESS, $reason)) {
                     $invalid++;
                 }
@@ -199,10 +218,11 @@ final class Sender implements PeriodicStep
      * Sends one claimed delivery, composed before the claim. The error is stored as reported, and the error
      * log gets the same failure under the same correlation ID.
      *
+     * @param list<string> $to the valid addresses, in one `wp_mail` call
      * @param ?\Throwable $thrown what composing it threw, an error of this attempt
      * @return array{?string, ?DeliveryError} the rendered body's version, and the error, if one was reported
      */
-    private function attempt(Delivery $delivery, string $to, ?MailMessage $message, ?\Throwable $thrown): array
+    private function attempt(Delivery $delivery, array $to, ?MailMessage $message, ?\Throwable $thrown): array
     {
         if ($message === null) {
             $e = $thrown ?? new \LogicException('No message and no failure.');

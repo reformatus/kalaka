@@ -22,8 +22,8 @@ what is dropped. The architecture pages say how things are built; this page says
    participant blocks is still to be agreed with the owner);
    protection against double submits; spam protection; an account created
    on WordPress's registration page, opened from the form (mandatory for
-   IVK) and activated through a set-password link in the registration's
-   mail (the account area itself may only say "Coming soon").
+   IVK) and activated through WordPress's own new-user mail
+   (the account area itself may only say "Coming soon").
 2. **Money core:** the ledger with payers, the materializer and the money
    settings apply; IVK's price tiers, which set only the base price (examples
    only: 32 000 Ft, 42 000 Ft, 48 000 Ft, and the 68 000 Ft "Teljes ár", a

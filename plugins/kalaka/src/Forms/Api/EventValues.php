@@ -66,8 +66,7 @@ final class EventValues
 
     /**
      * A yes/no fact's value: the choice `yes` or `no`, shown as „Igen” or „Nem” (the texts of the participant-field
-     * prompt's buttons, already approved UI text). Both account facts (`account.logged_in`, `account.unverified`)
-     * use it.
+     * prompt's buttons, already approved UI text). The account fact `account.logged_in` uses it.
      */
     public static function yesNo(bool $yes): Value
     {

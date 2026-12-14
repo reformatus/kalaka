@@ -84,7 +84,7 @@ final class SenderTest extends MailTestCase
         $this->queue($event, '00B0');
         $this->queue($event, '00K1');
         [$noAddress, $bad, $good] = $this->deliveryIds();
-        $this->composer->addresses = [$noAddress => null, $bad => 'nem-cím'];
+        $this->composer->addresses = [$noAddress => [], $bad => ['nem-cím']];
 
         $report = $this->sender()->send();
 

@@ -9,7 +9,6 @@ use Kalaka\Events\Api\EventState;
 use Kalaka\Events\Cli\EventCommand;
 use Kalaka\Events\UnpublishEvent;
 use Kalaka\Forms\BrokenForms;
-use Kalaka\Mail\Body\AccountLinkRule;
 use Kalaka\Tests\Integration\Forms\FormsTestCase;
 
 /** `wp kalaka event create|update|show|list|publish|unpublish|archive` (go-live G1, G2, G8). */
@@ -94,7 +93,6 @@ final class EventCommandTest extends FormsTestCase
     {
         $this->command()->create(['Teszt tábor'], ['porcelain' => true]);
         $id = (int) \WP_CLI::$calls[0][1];
-        $this->readyAccountMail($id);
 
         return $id;
     }
@@ -301,16 +299,19 @@ final class EventCommandTest extends FormsTestCase
         self::assertSame($before, $this->row($id));
     }
 
-    public function testAModeWithAccountsNeedsTheRegisteredMailAndSaysWhy(): void
+    /** Owner ruling 2026-12-14 (R625): a mode with accounts needs no "registered" mail. */
+    public function testAModeWithAccountsNeedsNoRegisteredMail(): void
     {
         $this->command()->create(['Teszt tábor'], ['porcelain' => true]);
         $id = (int) \WP_CLI::$calls[0][1];
         $path = $this->file(['account_mode' => 'mandatory']);
 
-        $error = $this->fails(fn () => $this->command()->update([(string) $id], ['file' => $path]));
+        $this->command()->update([(string) $id], ['file' => $path]);
 
-        self::assertSame(self::REFUSED . ' ' . AccountLinkRule::NEEDS_LINK, $error);
-        self::assertSame(1, $this->versionOf($id));
+        $event = $this->events->find($id);
+        self::assertNotNull($event);
+        self::assertSame(AccountMode::Mandatory, $event->accountMode);
+        self::assertSame(2, $this->versionOf($id));
     }
 
     public function testAVersionThatIsNotAnIntegerIsRefusedAndNothingIsWritten(): void

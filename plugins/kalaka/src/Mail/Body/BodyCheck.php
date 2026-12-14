@@ -25,9 +25,6 @@ use Kalaka\Mail\BodyUnusable;
  *
  * A body without an event yet is not checked: its keys are not known; it is checked when it gets one and is
  * saved again, and before every claim (`MailRenderer`).
- *
- * S15: the template of an event's "Jelentkezés rögzítve" mail must read `account.password_link` while the
- * event has accounts (`AccountLinkRule`); its refusal is that rule's own text.
  */
 final class BodyCheck
 {
@@ -117,8 +114,8 @@ final class BodyCheck
     }
 
     /**
-     * The refusal of a live body's save, or null: the value check, then the account-link rule. The editor's
-     * filters and the command line share it; `$assignedTo` is the mail a body is about to be assigned to.
+     * The refusal of a live body's save, or null: the value check. The editor's filters and the command
+     * line share it; `$assignedTo` is the mail a body is about to be assigned to.
      */
     public static function refusal(
         int $id,
@@ -131,7 +128,7 @@ final class BodyCheck
 
     /**
      * The one judgement behind `refusal()`: the value problem (`<code> <subject>`, for the log) and the
-     * refusal's text; both null when the body passes, only the text when the account-link rule refuses it.
+     * refusal's text; both null when the body passes.
      *
      * @return array{?string, ?string}
      */
@@ -150,17 +147,7 @@ final class BodyCheck
         }
         $problem = self::problem($content, $eventId, $reminder);
 
-        return [
-            $problem,
-            $problem === null
-                ? (new AccountLinkRule())->problem(
-                    $id,
-                    $content,
-                    $eventId,
-                    $assignedTo instanceof ActionMail ? $assignedTo : ActionMail::tryFrom((string) $assignedTo)
-                )
-                : self::message($problem),
-        ];
+        return [$problem, $problem === null ? null : self::message($problem)];
     }
 
     /** The refusal's text for a problem. */
@@ -251,7 +238,7 @@ final class BodyCheck
         if ($user > 0) {
             set_transient(self::NOTICE . $user, $message, HOUR_IN_SECONDS);
         }
-        SaveVeto::report('saving mail body ' . $id, $message, $problem ?? 'account_link ' . $id);
+        SaveVeto::report('saving mail body ' . $id, $message, $problem ?? 'mail_body ' . $id);
 
         return $data;
     }

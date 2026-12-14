@@ -102,28 +102,26 @@ final class MailPointTemplateTest extends MailAdminTestCase
         );
     }
 
-    public function testTheRegisteredPointOfAnEventWithAccountsStaysOnWhenItsTemplateIsSwapped(): void
+    /** Owner ruling 2026-12-14 (R624): no point stays on, swapping any template switches its point off. */
+    public function testTheRegisteredPointOfAnEventWithAccountsIsSwitchedOffWhenItsTemplateIsSwapped(): void
     {
         global $wpdb;
         $event = $this->published();
         $wpdb->update($wpdb->prefix . 'kalaka_events', ['account_mode' => 'mandatory'], ['id' => $event]);
         ObjectCache::clear();
-        $link = '<span data-kalaka-value="account.password_link">link</span>';
-        $first = $this->document($event, $this->paragraph($link), 'Egy');
-        $second = $this->document($event, $this->paragraph($link), 'Kettő');
+        $first = $this->document($event, $this->paragraph('Egy'), 'Egy');
+        $second = $this->document($event, $this->paragraph('Kettő'), 'Kettő');
         $draft = $this->draft($event);
         $this->switchOn($event, 'registered', $first);
 
         $this->updateMail(['event_id' => $event, 'mail' => 'registered', 'body_id' => $second]);
         self::assertSame(
-            [true, $second],
+            [false, $second],
             [$this->point($event, 'registered')['enabled'], $this->point($event, 'registered')['body_id']]
         );
-        // A draft cannot be the template of a point that cannot go off.
-        self::assertSame('kalaka_point_template_unpublished', $this->codeOf(
-            fn () => $this->updateMail(['event_id' => $event, 'mail' => 'registered', 'body_id' => $draft])
-        ));
-        self::assertSame($second, $this->point($event, 'registered')['body_id']);
+        // A draft may be assigned to the point that is off.
+        $this->updateMail(['event_id' => $event, 'mail' => 'registered', 'body_id' => $draft]);
+        self::assertSame($draft, $this->point($event, 'registered')['body_id']);
     }
 
     public function testTheNewTemplateIsAnEmptyDraftAssignedToThePointWhichIsOff(): void
@@ -172,25 +170,22 @@ final class MailPointTemplateTest extends MailAdminTestCase
         self::assertSame($count, (int) wp_count_posts('kalaka_mail')->draft);
     }
 
-    public function testAnImpossibleNewTemplateLeavesNoPostBehind(): void
+    /** Owner ruling 2026-12-14 (R624): a new template for the "registered" point switches it off, as any swap. */
+    public function testANewTemplateForTheRegisteredPointOfAnEventWithAccountsSwitchesItOff(): void
     {
         global $wpdb;
         $event = $this->published();
         $wpdb->update($wpdb->prefix . 'kalaka_events', ['account_mode' => 'mandatory'], ['id' => $event]);
         ObjectCache::clear();
-        $first = $this->document($event, $this->paragraph('<span data-kalaka-value="account.password_link">l</span>'));
+        $first = $this->document($event, $this->paragraph('Régi'));
         $this->switchOn($event, 'registered', $first);
-        $count = (int) wp_count_posts('kalaka_mail')->draft;
 
-        try {
-            (new MailTemplates())->createFor($event, 'registered', $this->admin);
-            self::fail('Expected a refusal.');
-        } catch (RuleViolation $refused) {
-            self::assertSame('kalaka_point_template_unpublished', $refused->errorCode());
-        }
+        $made = (new MailTemplates())->createFor($event, 'registered', $this->admin);
 
-        self::assertSame($count, (int) wp_count_posts('kalaka_mail')->draft);
-        self::assertSame($first, $this->point($event, 'registered')['body_id']);
+        self::assertSame(
+            [false, $made['id']],
+            [$this->point($event, 'registered')['enabled'], $this->point($event, 'registered')['body_id']]
+        );
     }
 
     public function testThePointsReadSaysWhatEachHoldsWhyItCannotBeSwitchedOnAndWhichPointsWork(): void

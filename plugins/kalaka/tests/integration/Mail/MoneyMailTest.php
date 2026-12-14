@@ -390,7 +390,7 @@ final class MoneyMailTest extends MailBodyTestCase
         (new Sender(fn () => $this->runner, new ActionMailComposer()))->send();
 
         self::assertCount(1, $sent);
-        self::assertSame('teszt@example.test', $sent[0]['to']);
+        self::assertSame(['teszt@example.test'], $sent[0]['to']);
         self::assertSame('Befizetés', $sent[0]['subject']);
         $text = self::text((string) $sent[0]['message']);
         self::assertStringContainsString('Befizetés 12 000 Ft Készpénz 2026. november 29.', $text);

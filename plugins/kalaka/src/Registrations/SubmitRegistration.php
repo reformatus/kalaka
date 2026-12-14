@@ -57,8 +57,7 @@ use Kalaka\Registrations\Submission\SubmissionRepository;
  * Accounts (S15): a guest's submit to a `mandatory` event is one of the form's refusals, checked here under
  * the lock with the others (`account_required`). The owner account was decided before the transaction
  * (`Account\AccountOutcome`, through the constructor). Only a new registration takes it: its row gets the
- * owner. A repeat writes nothing. An unverified account's set-password link travels in the status mail itself
- * (`account.password_link`).
+ * owner. A repeat writes nothing.
  */
 final class SubmitRegistration implements PublicUseCase
 {

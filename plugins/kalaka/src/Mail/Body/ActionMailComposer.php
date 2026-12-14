@@ -11,9 +11,10 @@ use Kalaka\Mail\MailComposer;
 use Kalaka\Mail\MailMessage;
 
 /**
- * The composer bound into the sender: the recipient is the registration's contact email, the mail is
- * rendered by `MailRenderer` (mail.md, "Sending": rendered at send time from current data). A secret link
- * in the mail is only ever in the message; the sender stores the version, never the content.
+ * The composer bound into the sender: the recipients are the registration's contact email and its owner
+ * account's current address, the mail is rendered by `MailRenderer` (mail.md, "Sending": rendered at send
+ * time from current data). A secret link in the mail is only ever in the message; the sender stores the
+ * version, never the content.
  */
 final class ActionMailComposer implements MailComposer
 {
@@ -23,12 +24,14 @@ final class ActionMailComposer implements MailComposer
     ) {
     }
 
-    public function recipient(Delivery $delivery): ?string
+    /** @return list<string> */
+    public function recipient(Delivery $delivery): array
     {
-        return $this->values->recipient($delivery->registration);
+        return $this->values->recipients($delivery->registration);
     }
 
-    public function compose(Delivery $delivery, string $to, \DateTimeImmutable $now): MailMessage
+    /** @param list<string> $to */
+    public function compose(Delivery $delivery, array $to, \DateTimeImmutable $now): MailMessage
     {
         // A "payment recorded" mail is caused by a ledger line: its key is the line's ID.
         $line = $delivery->causeType === ActionMails::LINE_CAUSE && ctype_digit($delivery->causeKey)

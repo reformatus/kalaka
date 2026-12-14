@@ -25,7 +25,8 @@ use Kalaka\Forms\Api\SignUp;
  * - **The flag** (`$flag`), set on every POST to `action=register` without `loginSocial` (social sign-ups are
  *   their plugin's): it sets the hidden login name (`LoginName`), an opaque nicename, the
  *   `kalaka_unverified` mark, logs the new user in at once (`register_new_user`, then WordPress redirects
- *   to `redirect_to`), and suppresses WordPress's own new-user mails, to the user and to the admin.
+ *   to `redirect_to`), and suppresses WordPress's own new-user mail to the site admin only; the mail to
+ *   the new user is WordPress's own, with its set-password link (owner ruling 2026-12-14, R622).
  * - **The marker** (`SignUp::MARKER`, a published registration form whose published event has accounts): it
  *   keeps itself across every POST of the login, registration and reset screens as a hidden field, names the
  *   event on the login and registration pages (OP5), and makes WordPress's links and redirects return to the
@@ -33,17 +34,15 @@ use Kalaka\Forms\Api\SignUp;
  *   (`login_redirect`) through the return page (`returnPage()`, `SignUp::returnUrl()`), which tells the
  *   form's window opener and closes itself (in the window the form block opened, marked `popup=1`, which
  *   every one of these keeps, it never goes to the form's page: if the window stays open it offers a close
- *   button), and the "Log in" link after a password is set through the
- *   registration mail's link, which carries the form's page as that login's fallback only (OP1,
- *   `SignUp::RESET_LOGIN`): the login lands on the account's registration as any other one does
- *   (`Portal\Api\LoginLanding`, owner's 2026-11-30 login-landing ruling). The way back is
- *   always the form's page resolved on the server (`SignUp::page()`), never an address from the request.
+ *   button). The way back is always the form's page resolved on the server (`SignUp::page()`), never an
+ *   address from the request.
  *
  * `kalaka_unverified` stays until the password is set through a reset link (WordPress's or WooCommerce's
  * reset, both fire `password_reset` and `after_password_reset`). It limits only what Kaláka does with the
  * account (`isUnverified()`); for such an account the reset link lasts 7 days. On every registration page
- * the username field (filled in by the server) and WordPress's "confirmation will be emailed" line are
- * hidden. Author archives of users without published posts are 404s, so no display name leaks by ID.
+ * the username field (filled in by the server) is hidden; WordPress's "confirmation will be emailed" line
+ * shows (owner ruling 2026-12-14, R623). Author archives of users without published posts are 404s, so no
+ * display name leaks by ID.
  *
  * Needs the site settings "Anyone can register" (`users_can_register`) on and the default role
  * `subscriber` (`SettingsWarning`). Multisite is not supported (its registration is `wp-signup.php`).
@@ -130,7 +129,6 @@ final class SignUpPage
         add_action('login_enqueue_scripts', [$this, 'styles']);
         add_filter('pre_user_nicename', [$this, 'nicename']);
         add_action('user_register', [$this, 'markUnverified'], 10);
-        add_filter('wp_send_new_user_notification_to_user', [$this, 'sendWordPressMail']);
         add_filter('wp_send_new_user_notification_to_admin', [$this, 'sendWordPressMail']);
         add_action('register_new_user', [$this, 'logIn'], 20);
         add_filter('login_url', [$this, 'loginUrl'], 10, 2);
@@ -139,7 +137,6 @@ final class SignUpPage
         add_filter('login_redirect', [$this, 'loginRedirect'], 10, 3);
         add_filter('login_message', [$this, 'message']);
         add_action('login_form', [$this, 'markerField']);
-        add_action('login_form', [$this, 'resetLoginField']);
         add_action('login_form_' . SignUp::RETURN_ACTION, [$this, 'returnPage']);
         add_action('resetpass_form', [$this, 'markerField']);
         add_action('password_reset', [self::class, 'firstPassword'], 1);
@@ -361,21 +358,6 @@ final class SignUpPage
     }
 
     /**
-     * `login_form`: the reset screens' "Log in" link's marker kept as a hidden field (`SignUp::RESET_LOGIN`),
-     * since the login form posts to an address without the query string. Core's login form carries no nonce;
-     * this adds no input of its own.
-     *
-     * @internal
-     */
-    public function resetLoginField(): void
-    {
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- compared to '1'
-        if (SignUp::isResetLogin($_REQUEST[SignUp::RESET_LOGIN] ?? null)) {
-            printf('<input type="hidden" name="%s" value="1">', esc_attr(SignUp::RESET_LOGIN));
-        }
-    }
-
-    /**
      * `login_message`: with a valid marker, the login page and the registration page name the event and link
      * to each other, keeping the marker (OP5, owner 2026-11-17). No other screen gets a line.
      *
@@ -411,10 +393,11 @@ final class SignUpPage
     }
 
     /**
-     * `login_enqueue_scripts`: on the registration page, the username field and the
-     * "confirmation will be emailed" line hidden, and the focus on the e-mail (S15-8, S15-9, owner 2026-11-16).
-     * When WordPress shows an error (`#login_error`), the e-mail field is marked invalid and described by it
-     * before it takes the focus, so a screen reader reads the error with the field (S15 UX review 9).
+     * `login_enqueue_scripts`: on the registration page, the username field hidden, and the focus on the
+     * e-mail (S15-8, S15-9, owner 2026-11-16); WordPress's "confirmation will be emailed" line shows
+     * (owner ruling 2026-12-14, R623). When WordPress shows an error (`#login_error`), the e-mail field is
+     * marked invalid and described by it before it takes the focus, so a screen reader reads the error
+     * with the field (S15 UX review 9).
      *
      * @internal
      */
@@ -428,7 +411,7 @@ final class SignUpPage
         wp_add_inline_style(
             'kalaka-sign-up',
             '#registerform p:has(> #user_login), #registerform label[for="user_login"],'
-                . ' #registerform #user_login, #reg_passmail { display: none !important; }'
+                . ' #registerform #user_login { display: none !important; }'
         );
         wp_register_script('kalaka-sign-up', false, [], KALAKA_VERSION, true);
         wp_enqueue_script('kalaka-sign-up');
@@ -459,9 +442,10 @@ final class SignUpPage
     }
 
     /**
-     * `wp_send_new_user_notification_to_user` and `…_to_admin`: none for a native sign-up that carries a valid
-     * form marker (`marked()`). The set-password link travels in the registration's own mail; admins get none
-     * (S15-7, owner 2026-11-16). A sign-up without the marker (a direct `wp-login.php?action=register`) gets
+     * `wp_send_new_user_notification_to_admin`: none for a native sign-up that carries a valid form marker
+     * (`marked()`); admins get none (S15-7, owner 2026-11-16). The mail to the new user is never filtered:
+     * WordPress's own new-user mail, with its set-password link, goes to the new account (owner ruling
+     * 2026-12-14, R622). A sign-up without the marker (a direct `wp-login.php?action=register`) gets
      * WordPress's own mails, as on any site (the owner's ruling 2026-11-18, #191 review C2-1, option (b)).
      *
      * @internal
@@ -488,11 +472,10 @@ final class SignUpPage
 
     /**
      * `login_url`: with a valid marker, WordPress's "Log in" links (the "already registered" one among them)
-     * keep the marker and return to the form through the return page. On the reset screens (OP1) the link only
-     * carries the form's page as the return, without the marker, so the login page shows no event line to someone
-     * who has already sent the form; marked `SignUp::RESET_LOGIN`, that page is only the fallback, and
-     * `LoginLanding` lands the account on its registration (owner's 2026-11-30 login-landing ruling). A caller's
-     * own redirect is kept.
+     * keep the marker and return to the form through the return page. A caller's own redirect is kept.
+     * Once a password is set there is no form to return to, so outside the popup the reset screens' link stays
+     * WordPress's own and the login lands as any other (owner ruling 2026-12-14, R627). Only a set-password
+     * link mailed before that ruling still reaches those screens with a marker.
      *
      * @internal
      */
@@ -505,13 +488,12 @@ final class SignUpPage
         $action = self::input('request', 'action') ?? 'login';
         $reset = in_array($action, ['rp', 'resetpass'], true);
         $popup = $this->popup();
+        if ($reset && !$popup) {
+            return $url;
+        }
         $return = is_string($redirect) && $redirect !== '' ? null : self::page($marked[0]);
         if ($return !== null) {
-            $back = $reset && !$popup ? $return : SignUp::returnUrl($marked[0], $return, $popup);
-            $url = add_query_arg('redirect_to', rawurlencode($back), $url);
-            if ($reset && !$popup) {
-                $url = add_query_arg(SignUp::RESET_LOGIN, '1', $url);
-            }
+            $url = add_query_arg('redirect_to', rawurlencode(SignUp::returnUrl($marked[0], $return, $popup)), $url);
         }
         if ($popup) {
             $url = add_query_arg(SignUp::POPUP, '1', $url);

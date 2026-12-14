@@ -163,7 +163,8 @@ final class AccountModesTest extends AccountsTestCase
         self::assertStringContainsString('<form', $html);
         self::assertStringContainsString(
             '<div class="kalaka-account" data-kalaka-account="out"><p>' . AccountMarkup::REQUIRED . ' '
-            . AccountMarkup::GIVES . '</p><p><button type="button" data-kalaka-account-login'
+            . AccountMarkup::GIVES . '</p><p>' . AccountMarkup::MAILS
+            . '</p><p><button type="button" data-kalaka-account-login'
             . ' data-wp-on--click="actions.logIn">' . AccountMarkup::BUTTON . '</button></p>',
             $html
         );
@@ -177,7 +178,8 @@ final class AccountModesTest extends AccountsTestCase
         $html = do_shortcode('[kalaka_form id="' . $this->openForm('optional') . '"]');
 
         self::assertStringContainsString(
-            '<p>' . AccountMarkup::GIVES . '</p><p>' . AccountMarkup::WITHOUT . '</p><p>'
+            '<p>' . AccountMarkup::GIVES . '</p><p>' . AccountMarkup::MAILS . '</p><p>'
+            . AccountMarkup::WITHOUT . '</p><p>'
             . AccountMarkup::AGE . '</p>',
             $html
         );
@@ -215,7 +217,8 @@ final class AccountModesTest extends AccountsTestCase
 
         self::assertStringContainsString(
             '<div class="kalaka-account" data-kalaka-account="in"><p>Bejelentkezve: teszt.csilla@example.org.'
-            . ' Nem te vagy? <a href="' . esc_url(wp_logout_url(home_url('/'))) . '">Kijelentkezés</a></p></div>',
+            . ' Nem te vagy? <a href="' . esc_url(wp_logout_url(home_url('/'))) . '">Kijelentkezés</a></p><p>'
+            . AccountMarkup::MAILS . '</p></div>',
             $html
         );
         self::assertStringNotContainsString(AccountMarkup::BUTTON, $html);

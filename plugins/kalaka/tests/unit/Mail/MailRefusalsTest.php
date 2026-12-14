@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace Kalaka\Tests\Unit\Mail;
 
 use Kalaka\Foundation\Api\Error\RuleViolation;
-use Kalaka\Mail\Body\AccountLinkRule;
-use Kalaka\Mail\Body\PasswordLinkRequired;
-use Kalaka\Mail\Body\RegisteredMailStaysOn;
 use Kalaka\Mail\Catalogue\BodyTaken;
 use Kalaka\Mail\Catalogue\LayoutOtherPlaceholder;
 use Kalaka\Mail\Catalogue\LayoutPlaceholderCount;
@@ -24,8 +21,6 @@ final class MailRefusalsTest extends TestCase
         $refusals = [
             [new MailNeedsBody(), 'kalaka_mail_no_body', UpdateActionMail::NO_BODY],
             [new BodyTaken(), 'kalaka_mail_body_taken', UpdateActionMail::BODY_TAKEN],
-            [new PasswordLinkRequired(), 'kalaka_mail_needs_password_link', AccountLinkRule::NEEDS_LINK],
-            [new RegisteredMailStaysOn(), 'kalaka_mail_registered_stays_on', AccountLinkRule::NO_SWITCH_OFF],
             [new LayoutPlaceholderCount(), 'kalaka_mail_layout_placeholder', SetEventMailLayout::NO_PLACEHOLDER],
             [
                 new LayoutOtherPlaceholder(),
@@ -41,7 +36,7 @@ final class MailRefusalsTest extends TestCase
             self::assertSame('A művelet nem hajtható végre. ' . $text, $refusal->publicMessage());
             $codes[] = $code;
         }
-        self::assertCount(6, array_unique($codes));
+        self::assertCount(4, array_unique($codes));
         self::assertNotSame((new RuleViolation())->errorCode(), $codes[0]);
     }
 }

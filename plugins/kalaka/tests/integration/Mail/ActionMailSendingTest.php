@@ -138,7 +138,7 @@ final class ActionMailSendingTest extends MailBodyTestCase
         $this->realSender()->send();
 
         self::assertCount(1, $this->sent);
-        self::assertSame('teszt@example.test', $this->sent[0]['to']);
+        self::assertSame(['teszt@example.test'], $this->sent[0]['to']);
         self::assertSame('Új link', $this->sent[0]['subject']);
         self::assertStringContainsString(self::SECRET, (string) $this->sent[0]['message']);
         self::assertSame(['Content-Type: text/html; charset=UTF-8'], $this->sent[0]['headers']);
@@ -148,6 +148,115 @@ final class ActionMailSendingTest extends MailBodyTestCase
         self::assertIsArray($revision);
         self::assertSame('b' . $revision['latest_id'], $row['mail_version']);
         $this->assertSecretNowhereStored();
+    }
+
+    /** Sets the registration's owner account behind the repositories. */
+    private function own(RegistrationKey $key, int $user): void
+    {
+        global $wpdb;
+        $wpdb->update(
+            $wpdb->prefix . 'kalaka_registrations',
+            ['owner_user_id' => $user],
+            ['event_id' => $key->eventId, 'code' => $key->code]
+        );
+    }
+
+    private function owner(string $email): int
+    {
+        return self::factory()->user->create(['user_email' => $email, 'role' => 'subscriber']);
+    }
+
+    /** Queues the "registered" mail for the registration and sends it with the real composer. */
+    private function sendRegistered(int $event, RegistrationKey $key): void
+    {
+        $this->switchOn($event, 'registered', $this->document($event, $this->paragraph('Szia')));
+        $this->act($key, ActionMail::Registered);
+        $this->realSender()->send();
+    }
+
+    /** Owner ruling 2026-12-14 (R621): one `wp_mail` call to the contact and the owner's addresses. */
+    public function testBothAddressesAreInOneWpMailCall(): void
+    {
+        $event = $this->published();
+        $key = $this->registration($event);
+        $this->own($key, $this->owner('tulajdonos@example.test'));
+
+        $this->sendRegistered($event, $key);
+
+        self::assertCount(1, $this->sent);
+        self::assertSame(['teszt@example.test', 'tulajdonos@example.test'], $this->sent[0]['to']);
+        self::assertSame('sent', $this->deliveries()[0]['status']);
+    }
+
+    public function testAddressesEqualIgnoringCaseAppearOnce(): void
+    {
+        $event = $this->published();
+        $key = $this->registration($event);
+        $this->own($key, $this->owner('TESZT@example.test'));
+
+        $this->sendRegistered($event, $key);
+
+        self::assertSame(['teszt@example.test'], $this->sent[0]['to']);
+    }
+
+    public function testAnInvalidContactAddressIsLeftOutAndTheOwnersGoesOut(): void
+    {
+        $event = $this->published();
+        $key = $this->registration(
+            $event,
+            values: ['name' => 'Teszt Elek', 'email' => 'nem-cím', 'camps' => '["ff"]']
+        );
+        $this->own($key, $this->owner('tulajdonos@example.test'));
+
+        $this->sendRegistered($event, $key);
+
+        self::assertSame(['tulajdonos@example.test'], $this->sent[0]['to']);
+        self::assertSame('sent', $this->deliveries()[0]['status']);
+    }
+
+    public function testAnInvalidOwnerAddressIsLeftOutAndTheContactsGoesOut(): void
+    {
+        $event = $this->published();
+        $key = $this->registration($event);
+        $owner = $this->owner('tulajdonos@example.test');
+        global $wpdb;
+        $wpdb->update($wpdb->users, ['user_email' => 'nem-cím'], ['ID' => $owner]);
+        clean_user_cache($owner);
+        $this->own($key, $owner);
+
+        $this->sendRegistered($event, $key);
+
+        self::assertSame(['teszt@example.test'], $this->sent[0]['to']);
+    }
+
+    public function testNoValidAddressFailsTheDeliveryAsInvalidAddress(): void
+    {
+        $event = $this->published();
+        $key = $this->registration(
+            $event,
+            values: ['name' => 'Teszt Elek', 'email' => 'nem-cím', 'camps' => '["ff"]']
+        );
+
+        $this->sendRegistered($event, $key);
+
+        self::assertSame([], $this->sent);
+        $row = $this->deliveries()[0];
+        self::assertSame('failed', $row['status']);
+        self::assertSame('0', $row['attempts']);
+        self::assertStringStartsWith('address invalid_address (correlation ', (string) $row['error']);
+    }
+
+    public function testADeletedOwnerAccountAddsNothing(): void
+    {
+        $event = $this->published();
+        $key = $this->registration($event);
+        $owner = $this->owner('tulajdonos@example.test');
+        $this->own($key, $owner);
+        wp_delete_user($owner);
+
+        $this->sendRegistered($event, $key);
+
+        self::assertSame(['teszt@example.test'], $this->sent[0]['to']);
     }
 
     public function testARegistrationWithoutAContactEmailFailsWithoutAnAttempt(): void
