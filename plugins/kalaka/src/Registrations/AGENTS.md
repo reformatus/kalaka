@@ -197,6 +197,8 @@ the waitlist and reference codes
   above) it never goes anywhere:
   it is drawn in WordPress's login frame, tries to close the window, and
   after 300 ms shows a line and a close button if the window is still open.
+  Without it, the "Log in" link after a password reset stays WordPress's
+  own, so that login lands as any other does (R627).
 - `kalaka_unverified` is cleared only on `password_reset` and
   `after_password_reset`; it limits only what Kaláka does with the account.
   A reset link lasts 7 days only for such an account.

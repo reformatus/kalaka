@@ -514,16 +514,17 @@ final class SignUpPageTest extends AccountsTestCase
         self::assertStringNotContainsString('kalaka_link', $landing);
     }
 
-    public function testAfterTheResetTheLoginLinkReturnsToTheFormWithoutTheEventLine(): void
+    /** Owner ruling 2026-12-14 (R627): after a password is set, the login lands as any other login does. */
+    public function testAfterTheResetTheLoginLinkStaysWordPressesOwnWithoutTheEventLine(): void
     {
         $form = $this->openForm('mandatory');
-        $back = $this->placed($form);
+        $this->placed($form);
         $page = new SignUpPage();
 
         foreach (['rp', 'resetpass'] as $action) {
             $_REQUEST = ['action' => $action, SignUp::MARKER => (string) $form];
             $url = wp_login_url();
-            self::assertStringContainsString('redirect_to=' . rawurlencode($back), $url, $action);
+            self::assertStringNotContainsString('redirect_to', $url, $action);
             self::assertStringNotContainsString(SignUp::MARKER, $url, $action);
             self::assertStringContainsString(
                 'name="' . SignUp::MARKER . '" value="' . $form . '"',

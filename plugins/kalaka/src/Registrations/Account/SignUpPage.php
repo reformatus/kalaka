@@ -472,9 +472,10 @@ final class SignUpPage
 
     /**
      * `login_url`: with a valid marker, WordPress's "Log in" links (the "already registered" one among them)
-     * keep the marker and return to the form through the return page. On the reset screens the link keeps
-     * the form's return page but not the marker, so the login page shows no event line to someone who has
-     * already sent the form. A caller's own redirect is kept.
+     * keep the marker and return to the form through the return page. A caller's own redirect is kept.
+     * Once a password is set there is no form to return to, so outside the popup the reset screens' link stays
+     * WordPress's own and the login lands as any other (owner ruling 2026-12-14, R627). Only a set-password
+     * link mailed before that ruling still reaches those screens with a marker.
      *
      * @internal
      */
@@ -487,10 +488,12 @@ final class SignUpPage
         $action = self::input('request', 'action') ?? 'login';
         $reset = in_array($action, ['rp', 'resetpass'], true);
         $popup = $this->popup();
+        if ($reset && !$popup) {
+            return $url;
+        }
         $return = is_string($redirect) && $redirect !== '' ? null : self::page($marked[0]);
         if ($return !== null) {
-            $back = $reset && !$popup ? $return : SignUp::returnUrl($marked[0], $return, $popup);
-            $url = add_query_arg('redirect_to', rawurlencode($back), $url);
+            $url = add_query_arg('redirect_to', rawurlencode(SignUp::returnUrl($marked[0], $return, $popup)), $url);
         }
         if ($popup) {
             $url = add_query_arg(SignUp::POPUP, '1', $url);
