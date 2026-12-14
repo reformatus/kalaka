@@ -63,6 +63,13 @@ use Kalaka\Registrations\Api\SecretLinks;
  * The amount still needed, `registration.amount_needed`: a number with its money text (D3), the missing deposit on
  * an event with a deposit and otherwise the participant's balance rounded up, and none where the page offers
  * nothing. Made through `Portal\Api\MailMoney` too, and only for a body that mentions it.
+ *
+ * Whether the registration is paid in full, `registration.paid_in_full`: a choice of `yes` or `no`, with no
+ * display text, like `from_waitlist`, for a condition in the "payment recorded" mail. It is the status page's
+ * own last money row across every payer's table (`Portal\Api\MailMoney::paidInFull()`), never the emptiness
+ * of `registration.amount_needed` (which is also none once the registration is confirmed, so a deposit alone
+ * on an event where the deposit confirms would read as paid in full). Made through `MailMoney` too, and only
+ * for a body that mentions the key. [UNAPPROVED N2080]
  */
 final class MailValues
 {
@@ -80,6 +87,13 @@ final class MailValues
      * event with a deposit, otherwise the participant's balance; none where the page offers nothing.
      */
     public const AMOUNT_NEEDED = 'registration.amount_needed';
+
+    /**
+     * [UNAPPROVED N2080] Whether nothing is left to pay on the registration (every payer's money table):
+     * a choice of `yes` or `no`, with no display text, like `from_waitlist`; none where the status page
+     * shows no money table.
+     */
+    public const PAID_IN_FULL = 'registration.paid_in_full';
     public const ACCOUNT_UNVERIFIED = 'account.unverified';
     public const ACCOUNT_PASSWORD_LINK = 'account.password_link';
 
@@ -174,6 +188,7 @@ final class MailValues
             self::LINK => ValueType::Text,
             self::PAYMENT_DUE => ValueType::Date,
             self::AMOUNT_NEEDED => ValueType::Number,
+            self::PAID_IN_FULL => ValueType::Choice,
             self::FROM_WAITLIST => ValueType::Choice,
             self::AWAITS_ANSWER => ValueType::Choice,
             self::ACCOUNT_UNVERIFIED => ValueType::Choice,
@@ -239,6 +254,8 @@ final class MailValues
      *        deadline read (one `StatusRead`), else the key is none and no read runs
      * @param bool $amountNeeded whether the body mentions `registration.amount_needed`: only then is the status
      *        page's read made, else the key is none and no read runs
+     * @param bool $paidInFull whether the body mentions `registration.paid_in_full`: only then is the status
+     *        page's read made, else the key is none and no read runs [UNAPPROVED N2080]
      * @throws SystemFailure no such registration (`no_registration`) or event (`no_event`), a slot form that
      *         is not usable now, or a field of a type no longer contributed
      */
@@ -250,6 +267,7 @@ final class MailValues
         ?int $lineId = null,
         bool $paymentDue = false,
         bool $amountNeeded = false,
+        bool $paidInFull = false,
     ): ValueContext {
         $record = $this->read($key);
         $link = $this->links->url($key, home_url('/'));
@@ -307,6 +325,9 @@ final class MailValues
             self::AMOUNT_NEEDED => $amountNeeded
                 ? $this->amountNeeded($key)
                 : Value::none(ValueType::Number),
+            self::PAID_IN_FULL => $paidInFull
+                ? $this->paidInFull($key)
+                : Value::none(ValueType::Choice),
             self::FROM_WAITLIST => Value::choice([$fromWaitlist ? 'yes' : 'no'], ''),
             self::AWAITS_ANSWER => $facts->get(RegistrationFacts::AWAITS_ANSWER),
             self::ACCOUNT_UNVERIFIED => $unverified === null
@@ -341,6 +362,21 @@ final class MailValues
         return $amount === null
             ? Value::none(ValueType::Number)
             : Value::number($amount->amount(), MoneyText::of($amount));
+    }
+
+    /**
+     * The `registration.paid_in_full` value: `yes` when every payer's money table has nothing due, `no`
+     * while any payer still owes, and none where the status page shows no money table
+     * (`Portal\Api\MailMoney::paidInFull()`). Read only for a body that mentions the key.
+     * [UNAPPROVED N2080 to N2083]
+     */
+    private function paidInFull(RegistrationKey $key): Value
+    {
+        $paid = $this->money->paidInFull($key);
+
+        return $paid === null
+            ? Value::none(ValueType::Choice)
+            : Value::choice([$paid ? 'yes' : 'no'], '');
     }
 
     /**

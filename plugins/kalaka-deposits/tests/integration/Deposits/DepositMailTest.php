@@ -136,6 +136,37 @@ final class DepositMailTest extends MailBodyTestCase
         self::assertSame('', $this->mailValue($key));
     }
 
+    /**
+     * [UNAPPROVED N2080 to N2083] `registration.paid_in_full` is not `amount_needed` emptiness: after the
+     * deposit alone the registration is confirmed and `amount_needed` is none, yet it still owes the rest,
+     * so it reads `no`; only the full payment reads `yes`.
+     */
+    public function testTheDepositAloneDoesNotReadAsPaidInFull(): void
+    {
+        $this->deposit('10000');
+        $key = $this->key();
+        $this->charge($key, '20000');
+        $this->payment($key, '10000');
+        $this->confirmed($key);
+        $values = new MailValues();
+
+        self::assertTrue($values->context($key, self::now(), amountNeeded: true)
+            ->get(MailValues::AMOUNT_NEEDED)->isEmpty());
+        self::assertSame(
+            ['no'],
+            $values->context($key, self::now(), paidInFull: true)->get(MailValues::PAID_IN_FULL)->data
+        );
+
+        $this->payment($key, '10000');
+
+        self::assertSame(
+            ['yes'],
+            $values->context($key, self::now(), paidInFull: true)->get(MailValues::PAID_IN_FULL)->data
+        );
+        // A body that never mentions the key reads none for it and runs no status read.
+        self::assertTrue($values->context($key, self::now())->get(MailValues::PAID_IN_FULL)->isEmpty());
+    }
+
     public function testABodyWithoutTheKeyRunsNoStatusRead(): void
     {
         $this->deposit('10000');

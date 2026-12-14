@@ -110,7 +110,8 @@ final class MailRenderer
             MailValues::pageLinks($body->content),
             $lineId,
             str_contains($body->content, MailValues::PAYMENT_DUE),
-            str_contains($body->content, MailValues::AMOUNT_NEEDED)
+            str_contains($body->content, MailValues::AMOUNT_NEEDED),
+            str_contains($body->content, MailValues::PAID_IN_FULL)
         );
         MailInProgress::push($registration);
         try {
