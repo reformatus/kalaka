@@ -374,7 +374,14 @@ final class DiviThemeAdapterTest extends WP_UnitTestCase
         );
         self::assertStringContainsString(Module::BUTTON_ICON, $this->divi4Css('[kalaka_form id="8"]'));
         self::assertStringContainsString(Module::BUTTON_ICON, $this->divi4Css('<!-- wp:kalaka/status /-->'));
-        // The focus ring Divi's `:focus { outline: 0 }` takes away, and the card button without the submit's margin.
+        // The focus ring Divi's `:focus { outline: 0 }` takes away, and the card and withdraw buttons without
+        // the submit's margin, at one left edge (Q9).
+        self::assertSame(
+            '.et_pb_contact_form[data-wp-interactive="kalaka/form"] .et_pb_button:focus-visible,'
+                . '.kalaka-pay-card .et_pb_button:focus-visible{outline:2px solid #333;outline-offset:2px}'
+                . '.kalaka-pay-card .et_pb_button,.kalaka-withdraw .et_pb_button{margin-left:0}',
+            Module::BUTTONS
+        );
         self::assertStringContainsString(Module::BUTTONS, $this->divi4Css('[kalaka_form id="8"]'));
         self::assertStringContainsString(Module::BUTTONS, $this->divi4Css('<!-- wp:kalaka/status /-->'));
     }
