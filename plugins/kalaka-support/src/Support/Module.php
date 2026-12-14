@@ -41,7 +41,8 @@ SQL;
      * money.md, "Sponsor and church support": an event's support offers, one row per offer, keyed by (event ID,
      * offer key); `position` is the order that caps them. The row is the offer's seat pool, locked `FOR UPDATE`
      * at the quota level. `node_id` is the granting directory node. The amounts are read as they are now: there
-     * is no tariff snapshot. [UNAPPROVED N93]
+     * is no tariff snapshot. `automatic` marks an offer granted by the congregation answer alone; a row saved
+     * before the column reads `0`.
      */
     private const OFFERS = <<<'SQL'
 CREATE TABLE {prefix}kalaka_support_offers (
@@ -53,6 +54,7 @@ CREATE TABLE {prefix}kalaka_support_offers (
   amount decimal(26,8) NOT NULL,
   currency char(3) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
   needs_request tinyint(1) unsigned NOT NULL,
+  automatic tinyint(1) unsigned NOT NULL DEFAULT 0,
   seat_limit int(10) unsigned DEFAULT NULL,
   version int(10) unsigned NOT NULL,
   PRIMARY KEY  (event_id,offer_key)
@@ -78,7 +80,18 @@ SQL;
 
     public function schema(): Schema
     {
-        return new Schema(2, [self::NODES, self::OFFERS]);
+        return new Schema(3, [self::NODES, self::OFFERS], [
+            3 => self::automaticColumn(...),
+        ]);
+    }
+
+    /**
+     * Schema step 3: `kalaka_support_offers.automatic` (an offer granted by the congregation answer alone).
+     * dbDelta adds the column with its `0` default before the steps run, so no stored row changes; the step
+     * only marks the version transition and is safe to run again.
+     */
+    private static function automaticColumn(): void
+    {
     }
 
     public function contribute(Contributions $to): void
