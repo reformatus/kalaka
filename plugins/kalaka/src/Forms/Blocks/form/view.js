@@ -3,7 +3,11 @@
  * condition. When the answer of a trigger (a field a condition reads) changes, it re-fetches what the form
  * shows for the current answers and applies it: the controls of the fields that do not show are disabled,
  * the branch of each chain that shows is shown and the others hidden, and the re-rendered choice fields
- * replace their old markup. It reads the answers and sends them with the form's version and the page's
+ * replace their old markup. A withheld chain's held branch arrives in the answer's `branches`
+ * (events-and-forms.md, "Conditions"): it is put in at the chain's inert anchor
+ * (`[data-kalaka-branch-anchor]`) only when that chain+branch is not in the page yet, and stays there,
+ * hidden and disabled by the toggling, so what was typed in it survives hide/show and if/else swaps.
+ * It reads the answers and sends them with the form's version and the page's
  * submit token, which the server renders into a hidden field and which makes a repeated send answer like
  * the first one.
  *
@@ -448,15 +452,109 @@ function swap(form, key, html) {
 }
 
 /**
- * Applies what the server answered: the re-rendered fields, then the fields that show, then the branch of
- * each chain that shows, then the pages that show. A chain, branch or page the server withheld from the
- * page is not there to show; nothing else depends on it.
+ * Puts each received withheld branch in at its chain's anchor, in the order received (outer chains,
+ * whose numbers come first, before the chains inside them, so an inner branch's anchor is there when
+ * its turn comes), unless that chain+branch is already in the form: a branch once received stays, and
+ * is only hidden or disabled by the toggling, never replaced, so typed answers survive. The anchor
+ * itself (an inert template) stays, for the chain's other branches to land after it later.
  *
  * @param {HTMLFormElement} form
- * @param {{availability: Object, parts: Object}} answer
+ * @param {Object} branches chain number → the held branch's markup ([UNAPPROVED N2140] `branches`)
+ * @return {Element[]} the branch roots put in, in order
  */
-function apply(form, { availability, parts }) {
+function insertBranches(form, branches) {
+	const roots = [];
+	if (branches === null || typeof branches !== 'object') {
+		return roots;
+	}
+	for (const html of Object.values(branches)) {
+		if (typeof html !== 'string') {
+			continue;
+		}
+		const template = document.createElement('template');
+		template.innerHTML = html;
+		const root = template.content.firstElementChild;
+		if (root === null) {
+			continue;
+		}
+		const chain = root.getAttribute('data-kalaka-chain');
+		const branch = root.getAttribute('data-kalaka-branch');
+		if (chain === null || branch === null) {
+			continue;
+		}
+		if (
+			form.querySelector(
+				`[data-kalaka-chain="${chain}"][data-kalaka-branch="${branch}"]`
+			) !== null
+		) {
+			continue;
+		}
+		const anchor = form.querySelector(
+			`[data-kalaka-branch-anchor="${chain}"]`
+		);
+		if (anchor === null) {
+			continue;
+		}
+		anchor.after(root);
+		roots.push(root);
+	}
+
+	return roots;
+}
+
+/**
+ * Does for the fields of a branch just put in what a page load does for its own: measures the number
+ * affixes, remembers the ticks the server rendered in (a draft restore), wires any interactivity
+ * directive inside it (the account block's login button: inserted markup is not hydrated, so its
+ * `data-wp-on--click` never binds), and gives each field wrapper the `kalaka:field-swapped` event a
+ * field type with a script of its own wires itself by (the ranking). A field this same answer also
+ * re-rendered through `parts` was already swapped (and swapped-evented) by `swap()`; it is only
+ * remembered here, never wired twice.
+ *
+ * @param {HTMLFormElement} form
+ * @param {Element[]} roots the branch roots `insertBranches()` put in
+ * @param {Set<string>} swappedKeys the field keys `parts` swapped in this answer
+ */
+function initInserted(form, roots, swappedKeys) {
+	if (roots.length === 0) {
+		return;
+	}
+	measureNumberAffixes();
 	const started = forms.get(form);
+	for (const root of roots) {
+		for (const button of root.querySelectorAll(
+			'[data-kalaka-account-login]'
+		)) {
+			button.addEventListener('click', () => beginLogin(form));
+		}
+		for (const wrapper of root.querySelectorAll('[data-kalaka-field]')) {
+			const key = wrapper.getAttribute('data-kalaka-field');
+			remember(form, key);
+			if (key === null || swappedKeys.has(key)) {
+				continue;
+			}
+			wrapper.dispatchEvent(
+				new window.CustomEvent(SWAPPED, {
+					bubbles: true,
+					detail: { chosen: [...(started?.ticks.get(key) ?? [])] },
+				})
+			);
+		}
+	}
+}
+
+/**
+ * Applies what the server answered: the withheld branches put in, the re-rendered fields, then the
+ * fields that show, then the branch of each chain that shows, then the pages that show. A chain,
+ * branch or page the server withheld from the page is not there to show; nothing else depends on it.
+ *
+ * @param {HTMLFormElement} form
+ * @param {{availability: Object, parts: Object, branches: Object}} answer
+ */
+function apply(form, { availability, parts, branches }) {
+	const started = forms.get(form);
+	const inserted = insertBranches(form, branches);
+	const swappedKeys = new Set();
 	for (const [key, html] of Object.entries(parts ?? {})) {
 		if (typeof html !== 'string') {
 			continue;
@@ -465,6 +563,7 @@ function apply(form, { availability, parts }) {
 			swapPreview(form, html);
 		} else {
 			swap(form, key, html);
+			swappedKeys.add(key);
 		}
 	}
 	for (const [key, show] of Object.entries(availability.fields ?? {})) {
@@ -493,6 +592,7 @@ function apply(form, { availability, parts }) {
 			clearFieldMessage(wrapper);
 		}
 	}
+	initInserted(form, inserted, swappedKeys);
 }
 
 function hasPages(started) {
@@ -709,6 +809,23 @@ function openLogin(form) {
 	started.popup = opened ?? null;
 
 	return opened !== null && opened !== undefined;
+}
+
+/**
+ * A fresh login from the account block's button: a pending retry of an earlier, abandoned window is
+ * dropped, and the login window opens in the click (the plain address, same tab, where it cannot).
+ */
+function beginLogin(form) {
+	const started = forms.get(form);
+	if (started) {
+		started.retry = null;
+	}
+	if (!openLogin(form)) {
+		const url = started?.account?.url;
+		if (typeof url === 'string' && url !== '') {
+			window.location.assign(url);
+		}
+	}
 }
 
 /**
@@ -1377,6 +1494,16 @@ function showAccountMessage(form, message, first) {
 	return before ? button : first;
 }
 
+/**
+ * Whether a refusal names a field the page does not hold: its branch was withheld from the page and
+ * has not landed yet, so its message has nowhere to go until a re-fetch puts it in.
+ */
+function missingField(form, messages) {
+	return Object.keys(messages ?? {}).some(
+		(key) => key !== ACCOUNT_KEY && wrapperOf(form, key) === null
+	);
+}
+
 /** The number of the page a field sits on; null outside pages. */
 function pageOf(element) {
 	const page = element?.closest('[data-kalaka-page]');
@@ -1428,14 +1555,27 @@ async function checkPage(form) {
 		refused.control.focus();
 		return null;
 	}
-	const availability = await refetch(form, current);
+	let availability = await refetch(form, current);
 	if (availability === null || started.page !== current) {
 		return null;
 	}
-	const errors =
+	let errors =
 		availability.errors !== null && typeof availability.errors === 'object'
 			? availability.errors
 			: {};
+	// A page check naming a field the page does not hold (its withheld branch has not landed yet):
+	// re-fetch once, so the branch appears with its message instead of leaving the person stuck.
+	if (missingField(form, errors)) {
+		const again = await refetch(form, current);
+		if (again !== null && started.page === current) {
+			availability = again;
+			errors =
+				availability.errors !== null &&
+				typeof availability.errors === 'object'
+					? availability.errors
+					: {};
+		}
+	}
 	if (Object.keys(errors).length > 0) {
 		const field = showFieldMessages(form, errors);
 		if (field !== null) {
@@ -1725,8 +1865,14 @@ async function send(form) {
 	) {
 		return;
 	}
-	alertOf(form).textContent = result.message;
 	const fields = result.fields ?? {};
+	// A refused send naming a field the page does not hold (its withheld branch holds on the server
+	// but never landed here): re-fetch, so the branch appears with its message instead of stranding
+	// the person on an invisible error.
+	if (missingField(form, fields)) {
+		await refetch(form);
+	}
+	alertOf(form).textContent = result.message;
 	if (hasPages(started)) {
 		// Jump to the earliest page with an error, following a field that shows; a no-options field that
 		// stands in for its own message counts only when no field shows (`showFieldMessages`).
@@ -1807,19 +1953,9 @@ store('kalaka/form', {
 		},
 		// Synchronous: the window opens in the click, so the browser does not block it.
 		logIn: withSyncEvent(() => {
-			const form = getElement().ref.closest('form');
 			// A fresh login from the block's button: a pending retry of an earlier, abandoned window is dropped
 			// (the ended session's own link keeps it).
-			const started = forms.get(form);
-			if (started) {
-				started.retry = null;
-			}
-			if (!openLogin(form)) {
-				const url = started?.account?.url;
-				if (typeof url === 'string' && url !== '') {
-					window.location.assign(url);
-				}
-			}
+			beginLogin(getElement().ref.closest('form'));
 		}),
 		// S74: the person's choice on a link's answers, for the popup UX builds. Bound to an element inside the
 		// form, it sends that element's `value`. Called from a script (a modal outside the form), it takes the
