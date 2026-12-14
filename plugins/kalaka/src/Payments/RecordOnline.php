@@ -26,9 +26,10 @@ use Kalaka\Registrations\Api\Registrations;
 
 /**
  * The shared body of recording a paid request and a refund, run as the system (money.md, "Payments"). It locks
- * every registration of the report first, in key order (foundation.md, "Lock order"), then writes one line per
- * item, keyed by the provider's request or refund and the item, so a repeated report writes nothing and queues
- * no second mail. Never gated: the registration's status, the event's state and the amount against the balance
+ * every registration of the report first, in key order (foundation.md, "Lock order"), then writes each item's
+ * lines (a paid item's coupon part is a line of its own), keyed by the provider's request or refund and the
+ * item, so a repeated report writes nothing and queues no second mail. Never gated: the registration's status,
+ * the event's state and the amount against the balance
  * are not looked at; a surplus is an overpayment. An item whose registration is gone is reported and skipped.
  */
 abstract class RecordOnline implements AdminUseCase
@@ -81,6 +82,9 @@ abstract class RecordOnline implements AdminUseCase
                     'amount' => $item->amount->amount(),
                     'currency' => $item->amount->currency()->value,
                     'item_ref' => $item->itemRef,
+                    ...($item->couponAmount === null
+                        ? []
+                        : ['coupon_amount' => $item->couponAmount->amount()]),
                 ],
                 $items
             ),
@@ -106,6 +110,7 @@ abstract class RecordOnline implements AdminUseCase
                             'code' => ['type' => 'string', 'pattern' => '^[0-9]{2}[AKBEGJTZFLRSXI][0-9]{1,13}\\z'],
                             'payer' => ['type' => 'string', 'pattern' => '^[a-z][a-z0-9_]{0,49}\\z'],
                             'amount' => ['type' => 'string', 'pattern' => '^[0-9]{1,18}(\\.[0-9]{1,8})?\\z'],
+                            'coupon_amount' => ['type' => 'string', 'pattern' => '^[0-9]{1,18}(\\.[0-9]{1,8})?\\z'],
                             'currency' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 3],
                             'item_ref' => ['type' => 'string', 'pattern' => OnlineRefs::REF_SCHEMA],
                         ],
@@ -162,7 +167,8 @@ abstract class RecordOnline implements AdminUseCase
                 new RegistrationKey((int) $row['event_id'], (string) $row['code']),
                 (string) $row['payer'],
                 Money::of((string) $row['amount'], $currency),
-                (string) $row['item_ref']
+                (string) $row['item_ref'],
+                isset($row['coupon_amount']) ? Money::of((string) $row['coupon_amount'], $currency) : null
             );
         }
 
@@ -236,43 +242,67 @@ abstract class RecordOnline implements AdminUseCase
             );
             throw $error;
         }
-        $amount = $this->kind() === LineKind::Payment ? $item->amount->negated() : $item->amount;
-        $line = new NewLine(
-            $key,
-            $this->kind(),
-            $item->payer,
-            $amount,
-            new Subject((string) $input['provider'] . '_order', $key->eventId, (string) $input['request']),
-            'online:' . (string) $input['provider'] . ':' . $this->keyPart($input) . ':' . $item->itemRef,
-            null,
-            $this->at($input),
-        );
-        if ($this->ledger->keyHoldsDifferentLine($line)) {
+        if ($item->couponAmount !== null && $this->kind() !== LineKind::Payment) {
             $error = new SystemFailure(
                 null,
-                new \LogicException('A report repeats a stored line with other content: ' . $line->idempotencyKey)
+                new \LogicException('A coupon part counts as paid only on a paid report.')
             );
             throw $error;
         }
-        $recorded = $this->ledger->record($line, $context);
-        if ($recorded->inserted) {
-            $context->change(
-                Subject::registration($key),
-                $this->kind()->value,
-                null,
-                [
-                    'line' => $recorded->line->id,
-                    'payer' => $item->payer,
-                    'amount' => $item->amount->amount(),
-                    'currency' => $item->amount->currency()->value,
-                    'provider' => (string) $input['provider'],
-                    'request' => (string) $input['request'],
-                    'allocated' => $this->allocated($input),
-                ]
-            );
+        $writtenLine = false;
+        // A coupon part is a second `coupon` line of the same run, on the payment line's key plus a suffix;
+        // with no card money for the item there is no payment line at all.
+        $parts = [];
+        if ($item->amount->isPositive()) {
+            $parts[] = [$this->kind(), $item->amount, ''];
         }
-        $this->mails->lineRecorded($context, $recorded);
+        if ($item->couponAmount !== null) {
+            $parts[] = [LineKind::Coupon, $item->couponAmount, ':coupon'];
+        }
+        foreach ($parts as [$kind, $positive, $suffix]) {
+            $line = new NewLine(
+                $key,
+                $kind,
+                $item->payer,
+                $kind === LineKind::Refund ? $positive : $positive->negated(),
+                new Subject((string) $input['provider'] . '_order', $key->eventId, (string) $input['request']),
+                'online:' . (string) $input['provider'] . ':' . $this->keyPart($input) . ':'
+                    . $item->itemRef . $suffix,
+                null,
+                $this->at($input),
+            );
+            if ($this->ledger->keyHoldsDifferentLine($line)) {
+                $error = new SystemFailure(
+                    null,
+                    new \LogicException('A report repeats a stored line with other content: ' . $line->idempotencyKey)
+                );
+                throw $error;
+            }
+            $recorded = $this->ledger->record($line, $context);
+            if ($recorded->inserted) {
+                $writtenLine = true;
+                $context->change(
+                    Subject::registration($key),
+                    $kind->value,
+                    null,
+                    [
+                        'line' => $recorded->line->id,
+                        'payer' => $item->payer,
+                        'amount' => $positive->amount(),
+                        'currency' => $positive->currency()->value,
+                        'provider' => (string) $input['provider'],
+                        'request' => (string) $input['request'],
+                        'allocated' => $this->allocated($input),
+                    ]
+                );
+            }
+            // One "payment recorded" mail per item: the coupon line announces itself only when the
+            // item has no card line.
+            if ($kind !== LineKind::Coupon || !$item->amount->isPositive()) {
+                $this->mails->lineRecorded($context, $recorded);
+            }
+        }
 
-        return $recorded->inserted;
+        return $writtenLine;
     }
 }

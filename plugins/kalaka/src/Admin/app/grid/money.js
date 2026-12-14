@@ -57,7 +57,7 @@ export const formatBalance = ( value, currency ) => formatBalanceMinor( toMinor(
 /*
  * SEAM (Backend #209, #213, design note §9): everything the panel has to know about the server's money lines sits in
  * this block, so Backend's rework changes one place. The read gives each line `type` (`fee`, `manual_charge`,
- * `manual_discount`, `component`, `payment`, `refund`, `manual_payment`, `manual_refund`), `side` (`owed` or
+ * `manual_discount`, `component`, `payment`, `refund`, `manual_payment`, `manual_refund`, `coupon`), `side` (`owed` or
  * `paid`), `kind_label` and `title` (set on manual rows only), always. `can.record_money`, `can.record_charge` and
  * `can.record_discount` are the money flags.
  */

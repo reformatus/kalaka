@@ -25,6 +25,7 @@ final class LineKindSideTest extends TestCase
             'refund' => Side::Paid,
             'manual_payment' => Side::Paid,
             'manual_refund' => Side::Paid,
+            'coupon' => Side::Paid,
         ], $sides);
     }
 }

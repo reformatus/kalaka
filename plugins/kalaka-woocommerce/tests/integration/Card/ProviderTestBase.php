@@ -121,7 +121,7 @@ abstract class ProviderTestBase extends WooTestCase
         global $wpdb;
         $rows = $wpdb->get_results(
             $wpdb->prepare(
-                "SELECT * FROM %i WHERE event_id = %d AND kind IN ('payment', 'refund') ORDER BY id",
+                "SELECT * FROM %i WHERE event_id = %d AND kind IN ('payment', 'coupon', 'refund') ORDER BY id",
                 $wpdb->prefix . 'kalaka_ledger_lines',
                 $this->event
             ),
@@ -1462,5 +1462,241 @@ abstract class ProviderTestBase extends WooTestCase
             array_map(static fn (array $l): array => [$l['code'], $l['amount']], $this->refundLines())
         );
         self::assertStringContainsString('"allocated":true', $this->refundAudit());
+    }
+
+    /** A coupon with a generated code (`fixed_cart`, one use when `$once`): codes are money, never fixtures. */
+    private function makeCoupon(string $amount, bool $once = false): string
+    {
+        $code = 'KALAKA' . strtoupper(bin2hex(random_bytes(8)));
+        $coupon = new \WC_Coupon($code);
+        $coupon->set_discount_type('fixed_cart');
+        $coupon->set_amount($amount);
+        $coupon->set_individual_use(true);
+        if ($once) {
+            $coupon->set_usage_limit(1);
+        }
+        $coupon->save();
+
+        return $code;
+    }
+
+    /** Applies a coupon to the order the way any WooCommerce surface besides Kaláka does. */
+    private function applyCoupon(\WC_Order $order, string $code): \WC_Order
+    {
+        $result = $order->apply_coupon($code);
+        self::assertNotInstanceOf(\WP_Error::class, $result);
+
+        return $this->freshOrder($order);
+    }
+
+    private function enablePaymentMail(): void
+    {
+        global $wpdb;
+        $wpdb->replace($wpdb->prefix . 'kalaka_action_mails', [
+            'event_id' => $this->event,
+            'mail' => 'payment_recorded',
+            'version' => 1,
+            'enabled' => 1,
+            'body_id' => null,
+        ]);
+    }
+
+    private function paymentMailCount(): int
+    {
+        global $wpdb;
+
+        return (int) $wpdb->get_var(
+            "SELECT COUNT(*) FROM {$wpdb->prefix}kalaka_deliveries WHERE mail = 'payment_recorded'"
+        );
+    }
+
+    /**
+     * @param list<array<string, ?string>> $lines
+     * @return array<string, string>
+     */
+    private function couponAmountsByCode(array $lines): array
+    {
+        $byCode = [];
+        foreach ($lines as $line) {
+            $byCode[(string) $line['code']] = (string) $line['amount'];
+        }
+
+        return $byCode;
+    }
+
+    public function testCouponPartCountsAsPaidWithOneMailAndAReplay(): void
+    {
+        $anna = $this->owing('00A0');
+        $this->enablePaymentMail();
+        $this->payUrlFor($this->requestFor([$anna]), 'https://example.org/vissza/');
+        $order = $this->applyCoupon($this->onlyOrder(), $this->makeCoupon('3000'));
+        self::assertSame('7000', wc_format_decimal($order->get_total()));
+
+        $this->payOrder($order);
+
+        $lines = $this->moneyLines();
+        self::assertSame(['payment', 'coupon'], array_column($lines, 'kind'));
+        self::assertSame(['-7000.00000000', '-3000.00000000'], array_column($lines, 'amount'));
+        self::assertStringEndsWith(':coupon', (string) $lines[1]['idempotency_key']);
+        self::assertSame($lines[0]['paid_at'], $lines[1]['paid_at']);
+        self::assertSame('', (string) $lines[1]['method']);
+        self::assertSame('0', $this->balance($anna));
+        self::assertSame('confirmed', $this->confirmationState($anna));
+        self::assertSame(1, $this->paymentMailCount(), 'One mail per item, not per line.');
+
+        // Idempotent replay: the recorded mark off, the paid hook again, still two lines and one mail.
+        $again = $this->freshOrder($order);
+        $again->delete_meta_data(OrderMeta::RECORDED);
+        $again->save_meta_data();
+        do_action('woocommerce_payment_complete', $order->get_id(), 'TX');
+        self::assertCount(2, $this->moneyLines());
+        self::assertSame(1, $this->paymentMailCount());
+    }
+
+    public function testCouponPartOfOneOrderPayingSeveralRegistrationsGoesToEachRegistration(): void
+    {
+        $anna = $this->owing('00A0');
+        $bela = $this->register('00A2');
+        $this->payUrlFor($this->requestFor([$anna, $bela]), 'https://example.org/');
+        $order = $this->applyCoupon($this->onlyOrder(), $this->makeCoupon('3000'));
+
+        $expected = [];
+        foreach ($order->get_items() as $item) {
+            if (!$item instanceof \WC_Order_Item_Product) {
+                continue;
+            }
+            $parts = explode(':', (string) $item->get_meta(OrderMeta::ITEM_REGISTRATION, true));
+            $expected[(string) end($parts)] = '-' . bcsub(
+                wc_format_decimal((string) $item->get_subtotal()),
+                wc_format_decimal((string) $item->get_total()),
+                0
+            ) . '.00000000';
+        }
+        self::assertCount(2, $expected);
+
+        $this->payOrder($order);
+
+        $couponLines = array_values(array_filter(
+            $this->moneyLines(),
+            static fn (array $l): bool => $l['kind'] === 'coupon'
+        ));
+        self::assertSame($expected, $this->couponAmountsByCode($couponLines));
+        self::assertSame('0', $this->balance($anna));
+        self::assertSame('0', $this->balance($bela));
+    }
+
+    public function testAManualPriceEditWithoutACouponIsNeverCounted(): void
+    {
+        $anna = $this->owing('00A0');
+        $this->payUrlFor($this->requestFor([$anna]), 'https://example.org/');
+        $order = $this->onlyOrder();
+        foreach ($order->get_items() as $item) {
+            $item->set_total('7000');
+            $item->save();
+        }
+        $order->calculate_totals(false);
+        $order->save();
+        self::assertSame('7000', wc_format_decimal($this->freshOrder($order)->get_total()));
+
+        $this->payOrder($this->freshOrder($order));
+
+        self::assertSame(['payment'], array_column($this->moneyLines(), 'kind'));
+        self::assertSame('3000', $this->balance($anna));
+    }
+
+    public function testACouponCoveringTheWholeAmountRecordsOnlyTheCouponWhenCompleted(): void
+    {
+        $anna = $this->owing('00A0');
+        $this->enablePaymentMail();
+        $this->payUrlFor($this->requestFor([$anna]), 'https://example.org/vissza/');
+        $order = $this->applyCoupon($this->onlyOrder(), $this->makeCoupon('10000'));
+        self::assertSame('0', wc_format_decimal($order->get_total()));
+
+        // Nothing left for a gateway: the order is completed as free, as WooCommerce completes it.
+        $order->payment_complete();
+
+        $fresh = $this->freshOrder($order);
+        self::assertNotNull($fresh->get_date_paid());
+        self::assertTrue($fresh->is_paid());
+        $lines = $this->moneyLines();
+        self::assertSame(['coupon'], array_column($lines, 'kind'));
+        self::assertSame(['-10000.00000000'], array_column($lines, 'amount'));
+        self::assertSame('0', $this->balance($anna));
+        self::assertSame(1, $this->paymentMailCount(), 'The coupon line announces itself when there is no card line.');
+    }
+
+    public function testARefundReturnsCardMoneyOnlyAndTheCouponLineStays(): void
+    {
+        $anna = $this->owing('00A0');
+        $this->payUrlFor($this->requestFor([$anna]), 'https://example.org/');
+        $order = $this->applyCoupon($this->onlyOrder(), $this->makeCoupon('3000'));
+        $this->payOrder($order);
+
+        wc_create_refund(['order_id' => $order->get_id(), 'amount' => 7000]);
+
+        self::assertSame(['payment', 'coupon', 'refund'], array_column($this->moneyLines(), 'kind'));
+        self::assertSame(
+            ['-7000.00000000', '-3000.00000000', '7000.00000000'],
+            array_column($this->moneyLines(), 'amount')
+        );
+        // The coupon part stays paid; the refunded card money is owed again.
+        self::assertSame('7000', $this->balance($anna));
+    }
+
+    public function testANewStartCancellingACouponOrderReleasesTheCoupon(): void
+    {
+        $anna = $this->owing('00A0');
+        $this->payUrlFor($this->requestFor([$anna]), 'https://example.org/egy/');
+        $first = $this->onlyOrder();
+        $code = $this->makeCoupon('3000', once: true);
+        $this->applyCoupon($first, $code);
+
+        // A new card start cancels the never-paid first order.
+        $this->payUrlFor($this->requestFor([$anna]), 'https://example.org/ketto/');
+        $orders = $this->orders();
+        self::assertSame(['cancelled', 'pending'], $this->statuses());
+
+        $second = $this->applyCoupon($this->freshOrder($orders[1]), $code);
+        self::assertSame([wc_format_coupon_code($code)], $second->get_coupon_codes());
+    }
+
+    public function testACouponPaymentTakenWhileBlockedRecordsNothingAndRecordsTheCouponOnRetry(): void
+    {
+        $this->contributeSupport();
+        $this->setPrice('10000');
+        $anna = $this->register('00A0');
+        // 8000: the 10000 price less the support component's 2000.
+        $this->payUrlFor($this->requestFor([$anna], ['00A0' => '8000']), 'https://example.org/');
+        $order = $this->applyCoupon($this->onlyOrder(), $this->makeCoupon('3000'));
+
+        $this->unregisterSupport();
+        $this->payOrder($order);
+        self::assertSame([], $this->moneyLines(), 'Payment and coupon line roll back together while blocked.');
+
+        $this->contributeSupport();
+        (new ReconcileStep())->run();
+
+        self::assertSame(['payment', 'coupon'], array_column($this->moneyLines(), 'kind'));
+        self::assertSame('0', $this->balance($anna));
+    }
+
+    public function testTheCardSurchargeStaysComputedFromTheAmountBeforeTheCoupon(): void
+    {
+        $anna = $this->owing('00A0');
+        $this->surcharge('3', null);
+        $this->payUrlFor($this->requestFor([$anna]), 'https://example.org/');
+        $order = $this->onlyOrder();
+        self::assertSame('10300', wc_format_decimal($order->get_total()));
+        $order = $this->applyCoupon($order, $this->makeCoupon('3000'));
+
+        $fees = $this->feeLines($order);
+        self::assertCount(1, $fees);
+        // The fee of the pre-coupon amount stands.
+        self::assertSame('300', $this->plain((string) $fees[0]->get_total()));
+        self::assertSame('7300', wc_format_decimal($order->get_total()));
+
+        $this->payOrder($order);
+        self::assertSame(['payment', 'coupon'], array_column($this->moneyLines(), 'kind'));
+        self::assertSame(['-7000.00000000', '-3000.00000000'], array_column($this->moneyLines(), 'amount'));
     }
 }

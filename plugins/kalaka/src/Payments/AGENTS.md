@@ -19,9 +19,12 @@ use cases that record what it reports
 
 ## Invariants
 
-- Recording is idempotent per provider item: one ledger line per item, keyed
+- Recording is idempotent per provider item: one `payment` or `refund` ledger line per item, keyed
   `online:<provider>:order:<request>:<item>` or `online:<provider>:refund:<refund>:<item>`; a repeated report writes
   nothing and queues no second mail, and a repeat with other content is a `SystemFailure`, never a second line.
+  A coupon part of a paid item is a second `coupon` line in the same run, keyed with a `:coupon` suffix on the
+  payment line's key, paid at the same time, with no method and no note; with no card money for the item there
+  is no payment line, and the coupon line alone announces the item's one "payment recorded" mail.
 - Recording is never gated: the registration's status, the event's state and the amount against the balance are not
   looked at; a surplus is an overpayment. Only a registration that no longer exists is skipped, and reported.
 - Online payment is the participant payer's only; no other payer is paid online.
