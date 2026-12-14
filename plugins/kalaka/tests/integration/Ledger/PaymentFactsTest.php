@@ -81,7 +81,7 @@ final class PaymentFactsTest extends LedgerTestCase
         );
         sort($expected);
 
-        self::assertSame(['manual_payment', 'manual_refund', 'payment', 'refund'], $expected);
+        self::assertSame(['coupon', 'manual_payment', 'manual_refund', 'payment', 'refund'], $expected);
         self::assertSame($expected, $kinds);
         self::assertNotContains(LineKind::Charge->value, $kinds);
     }

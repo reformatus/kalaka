@@ -16,7 +16,7 @@ final readonly class NewLine
      * @param ?string $valueDate a calendar day, `Y-m-d`, stored as 00:00 of it in the site time zone;
      *                           on `manual_payment` and `manual_refund`, never on a correction (it counts
      *                           from its recording)
-     * @param ?\DateTimeImmutable $paidAt on `payment` and `refund`
+     * @param ?\DateTimeImmutable $paidAt on `payment`, `coupon` and `refund`
      * @param ?PaymentMethod $method on `manual_payment` and `manual_refund`
      * @param bool $correction on `manual_payment` and `manual_refund`: the owner's ruling 2026-11-19, a correction of
      *                         either direction, with no method and no value date; its `$note`, the reason, is optional

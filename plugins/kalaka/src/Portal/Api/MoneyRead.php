@@ -114,7 +114,10 @@ final class MoneyRead
             default => MovementType::Payment,
         };
         $direction = $entry->correction ? ($refund ? MovementDirection::Lowers : MovementDirection::Raises) : null;
-        $method = $entry->kind->carriesMethod() ? $entry->method?->label() : self::ONLINE;
+        // A coupon line shows its method word „Kupon” where an online line shows „Online”.
+        $method = $entry->kind->carriesMethod()
+            ? $entry->method?->label()
+            : ($entry->kind === LineKind::Coupon ? 'Kupon' : self::ONLINE);
 
         return new MovementRow($type, $direction, $method, $entry->note, $entry->valueDay(), $entry->amount->negated());
     }

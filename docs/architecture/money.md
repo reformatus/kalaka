@@ -118,6 +118,7 @@ an option somebody chose is refused rather than silently re-pricing them.
 |---|---|---|---|
 | `charge`, per fee component and item (the fixed price, each extra charge, each manual charge or discount, plugin components such as support, the share, aid, retention) | owed | ± | the materializer |
 | `payment` (online) | paid | − | Payments, from the provider's report |
+| `coupon` (the part of an online item a coupon paid) | paid | − | Payments, with the payment line of the same item |
 | `refund` (online) | paid | + | Payments, from the provider's report |
 | `manual_payment` (bank transfer, cash, card terminal; a correction) | paid | − | "record payment", or "record charge" marked as completed |
 | `manual_refund` (money returned by any recorded method; a correction) | paid | + | "record refund", or "record discount" marked as completed |
@@ -476,9 +477,12 @@ flowchart LR
 - **The bank-transfer block** shows under the same first three conditions while
   any payer's balance is above zero, the participant's or another's such as the
   congregation's, with one amount for each payer that owes.
-- **Recording is idempotent and never gated:** each provider item writes one
-  line exactly once, whatever the status, the event's state or the balance (a
-  surplus is an overpayment). Each recorded payment or refund of the participant
+- **Recording is idempotent and never gated:** each provider item writes its
+  payment line exactly once, and a coupon part of the item a second `coupon`
+  line with it in the same run, whatever the status, the event's state or the
+  balance (a surplus is an overpayment). One "payment recorded" mail goes per
+  item, not per line: the coupon line announces itself only when the item has
+  no payment line. Each recorded payment or refund of the participant
   sends the "payment recorded" mail ([Mail](mail.md#five-kinds-of-mail)).
   While the event's money is blocked, recording fails and the provider's
   reconcile step retries it.
@@ -490,7 +494,12 @@ flowchart LR
   ones; billing details from five participant fields it declares per event
   (a country is a valid ISO code or left out); no customer IP or user agent on
   the order; and an optional per-event **card surcharge**, a WooCommerce fee
-  line that is never ledger money.
+  line that is never ledger money, computed from the amount before any coupon.
+  An item's coupon part (its subtotal minus its total, when the order holds
+  coupon items) always counts as paid, however the coupon got onto the order;
+  a manual price edit without a coupon is never counted. A coupon that brings
+  the total to zero completes the order without the gateway, and the coupon
+  part is still recorded. [UNAPPROVED N2013]
 - Wallet top-ups are their own requests and never mix with registration
   payments ([Deferred](deferred.md)).
 
@@ -527,7 +536,8 @@ sequenceDiagram
 **A refund made in WooCommerce** arrives through its refund event and is
 recorded once per refund and item; one that names no item is split over the
 order's items in order, and a refunded surcharge gives nothing to a
-registration.
+registration. A refund returns card money only, capped at what each item was
+charged; a `coupon` line stays as recorded.
 
 **An admin-started WooCommerce refund** (not built yet):
 

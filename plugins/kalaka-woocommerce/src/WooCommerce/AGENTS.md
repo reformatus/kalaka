@@ -100,9 +100,15 @@ WooCommerce is the WooCommerce integration: one extension plugin,
   line (`Kártyás fizetés díja`) of `amount × percent / 100 + fixed` rounded up to the payable unit, and its total is
   the item plus the fee. It is never ledger money: a payment records the Kaláka items only, and a refund never gives
   a fee line to an item. A malformed stored value is read as no surcharge and reported.
+- An item's coupon part always counts as paid when the order holds coupon items, however the coupon
+  got onto the order; a manual price edit without a coupon item is never counted.
+  [UNAPPROVED N2013] The card surcharge fee line stays computed at order creation from the amount
+  before any coupon. A coupon that brings the total to zero completes the order without the gateway,
+  and the coupon part is still recorded.
 - A paid order is recorded by one function, `PaymentReporter::recordPaidIfPaid()`, from
   `woocommerce_payment_complete` and the move to processing or completed: it acts only on one of its own orders
-  that has a paid date, whatever its status is now (a refunded order was paid), writes one line per item for what the item actually charged, and then
+  that has a paid date, whatever its status is now (a refunded order was paid), writes one payment line per item for what the item actually charged and, when the
+  order holds coupon items, a second `coupon` line per item for its subtotal minus its total, and then
   sets `_kalaka_recorded`. A later move to pending, failed, cancelled or trash writes nothing and is reported to
   the error log; only refund objects reverse money. A payment or refund that could not be recorded (a blocked
   event's money fails the recording, its evaluation rolling it back) sets `_kalaka_record_failed` on the order

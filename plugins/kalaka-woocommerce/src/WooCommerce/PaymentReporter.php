@@ -45,9 +45,24 @@ final class PaymentReporter
             }
             $paidAt = new \DateTimeImmutable('@' . $paidDate->getTimestamp());
             $items = [];
+            // An item's coupon part (requested − charged) always counts as paid when the order holds
+            // coupon items, however the coupon got onto the order; a manual price edit without a coupon
+            // item is never counted. [UNAPPROVED N2013]
+            $hasCouponItems = $mine->order->get_items('coupon') !== [];
             foreach ($mine->items() as $item) {
-                if ($item->charged->isPositive()) {
-                    $items[] = new OnlineItem($item->registration, $item->payer, $item->charged, (string) $item->id);
+                $coupon = null;
+                if ($hasCouponItems) {
+                    $part = $item->requested->minus($item->charged);
+                    $coupon = $part->isPositive() ? $part : null;
+                }
+                if ($item->charged->isPositive() || $coupon !== null) {
+                    $items[] = new OnlineItem(
+                        $item->registration,
+                        $item->payer,
+                        $item->charged,
+                        (string) $item->id,
+                        $coupon
+                    );
                 }
             }
             // The total as decimal text, never a float: any non-zero digit in a non-negative total is money.

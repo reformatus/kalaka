@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kalaka\Portal\Api;
 
 use Kalaka\Ledger\Api\Ledger;
+use Kalaka\Ledger\Api\LineKind;
 use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Mail\Api\PaymentRecordedLines;
 use Kalaka\Portal\MailMarkup;
@@ -137,7 +138,11 @@ final class MailMoney
             }
             $row = MoneyRead::movement($entry);
 
-            return new MailMovement($row, $entry->kind->carriesMethod() ? $entry->method?->value : 'online');
+            $methodId = $entry->kind->carriesMethod()
+                ? $entry->method?->value
+                : ($entry->kind === LineKind::Coupon ? 'coupon' : 'online');
+
+            return new MailMovement($row, $methodId);
         }
 
         return null;

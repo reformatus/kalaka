@@ -34,7 +34,7 @@ corrections
   registration insert's is).
 - Balances and totals are computed from the lines and never stored.
 - Every line kind declares one side, owed or paid (`LineKind::side()`).
-  Payment facts are the lines of the paid side: kinds `payment`, `refund`,
+  Payment facts are the lines of the paid side: kinds `payment`, `coupon`, `refund`,
   `manual_payment` and `manual_refund`; `charge` lines are owed, not payment
   facts. Rules never read charge lines for an amount: the Ledger `Api` gives
   them payment facts, read from payment lines only; the one exception is the
@@ -51,7 +51,7 @@ corrections
   registered ones, to notice a component that is not registered now, never to
   compute an amount.
 - A payment-fact line carries exactly one time, a UTC instant: `paid_at` on
-  `payment` and `refund`; `value_date` on `manual_payment` and
+  `payment`, `coupon` and `refund`; `value_date` on `manual_payment` and
   `manual_refund`, entered as a day and stored as 00:00 of it in the site
   time zone at recording; a correction (a manual row flagged `correction`,
   the owner's ruling 2026-11-19, with no method) has no entered date and
