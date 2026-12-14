@@ -25,6 +25,7 @@ title: Modules and extensions
   | `kalaka-woocommerce` | card payments on core's payments port ([Money](money.md#payments)) |
   | `kalaka-price-ladder` | price tiers and their quotas ([Money](money.md#core-money-scope)) |
   | `kalaka-deposits` | the per-event deposit: the confirmation threshold, the deposit payment request and the retention rule that read it |
+  | `kalaka-late-fee` | the late fee: the event's setting, the `late_fee` decision and time rule, and the extra charge it adds ([Money](money.md#late-fee)) |
   | `kalaka-aid` | adjudicated aid ([Money](money.md#core-money-scope)) |
   | `kalaka-support` | the organization directory, the congregation picker and the support offers ([Money](money.md#sponsor-and-church-support)) |
   | `kalaka-share` | the congregation share ([Money](money.md#congregation-share)) |
@@ -275,13 +276,13 @@ never our prefix.
 ```mermaid
 flowchart LR
   EP["Extension plugin<br/>Requires Plugins: kalaka"] -->|"registers its Module"| REG["Core registry"]
-  REG --> IN["Inside the transaction<br/>fee component · retention rule ·<br/>request source"]
-  REG --> OUT["Outside the transaction<br/>field type · payment provider ·<br/>slot requirement · seat claim source ·<br/>theme adapter · periodic step ·<br/>site warning · seeder"]
+  REG --> IN["Inside the transaction<br/>fee component · retention rule ·<br/>request source · decision ·<br/>extra charge caller"]
+  REG --> OUT["Outside the transaction<br/>field type · payment provider ·<br/>slot requirement · seat claim source ·<br/>theme adapter · periodic step · time rule ·<br/>site warning · seeder"]
   REG --> DECL["Declarations<br/>payer kind · block host"]
   REG -.-> FS
   subgraph FS["Foreseen, not built"]
     direction TB
-    FI["Inside: decision · date type · condition ·<br/>ledger line source · action-mail act ·<br/>assignment proposer"]
+    FI["Inside: date type · condition ·<br/>ledger line source · action-mail act ·<br/>assignment proposer"]
     FO["Outside: portal / admin section · view ·<br/>view column · filterable fact"]
   end
   style FS stroke-dasharray: 5 5
@@ -305,6 +306,14 @@ flowchart LR
     together must reach ([Money](money.md#confirmation));
   - **retention rule** (inside): what a payer keeps owing on leaving
     ([Money](money.md#withdrawal-removal-and-substitution));
+  - **decision** (inside): an extension's transition rule for its kind, run
+    before money, core writing the records ([Foundation](foundation.md#facts-decisions-and-computed-values));
+  - **time rule** (outside): the registrations whose due fell in the periodic
+    run's window, then evaluated in their own transactions
+    ([Foundation](foundation.md#deferred-work));
+  - **extra charge caller** (inside): the keys of the event's extra charges a
+    registration owes for an extension's own reason, composed as that caller's
+    fee component ([Money](money.md#late-fee));
   - **request source** (inside): a module's requests that need an answer (an
     offer that needs approval, an aid request), read from its field values;
     the writer of its own answer field when the one "answer a request" act
@@ -327,9 +336,8 @@ flowchart LR
     plain per-event read of whether it applies;
   - **block host** (a declaration): which Kaláka blocks another editor may
     insert, and its own blocks no other editor offers.
-- **Foreseen points, not built yet:** decision (an extension's transition
-  rule, first the late fee; core writes the records), date type (one
-  immutable input of the registration's facts
+- **Foreseen points, not built yet:** date type (one immutable input of the
+  registration's facts
   and the event's points, a date or nothing out, no database access; today
   payment due is core's own), condition, ledger line source (only the
   wallet's), action-mail act (a check-in that causes an action mail, keyed by

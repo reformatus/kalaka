@@ -107,6 +107,15 @@ final class MoneySettings
         $now = $this->runner()->clock()->now();
         $current = $this->components->list();
         $next = $this->components->list($proposed);
+        // A component whose preview differs from its stored version hands it over, so the preview shows what the
+        // apply's re-evaluation would do even when the file names none of its settings.
+        $next = array_map(
+            static fn (FeeComponent $component): FeeComponent
+                => $component instanceof PreviewableFeeComponent
+                    ? $component->forPreview($eventId, $next)
+                    : $component,
+            $next
+        );
 
         $keys = $this->keysOf($eventId, $proposed);
         $confirmed = $this->confirmations->confirmedOf($eventId, $keys);
@@ -204,7 +213,9 @@ final class MoneySettings
         }
 
         // A component's save can close published forms: declaring the ladder's `price_tier` a required field
-        // leaves every form of the event without it closed on serve (`required_field_missing`). The list the
+        // leaves every form of the event without it closed on serve (`required_field_missing`), and pointing the
+        // late fee at a charge key a form holds closes that form (`pointed_charge_field`); turning it off reopens
+        // it here too. The list the
         // broken-form warning shows is stored, so it is recomputed here, after the saves committed (Events,
         // "update": the same refresh after a mode change). A fixed price closes nothing, so there is no read
         // to pass in front of the save: the ladder never refuses, it closes and names the forms.
@@ -245,7 +256,9 @@ final class MoneySettings
     public function retry(RegistrationKey $key, Actor $actor): ApplyItem
     {
         try {
-            (new Evaluations($this->runner))->evaluate($key, $actor);
+            // The apply's own re-evaluation: a decision whose deadline moved may judge again (money.md,
+            // "Money settings apply").
+            (new Evaluations($this->runner))->evaluate($key, $actor, settingsApplied: true);
         } catch (\Throwable $failure) {
             return new ApplyItem($key, $failure);
         }

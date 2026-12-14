@@ -31,6 +31,12 @@ final class Module extends AbstractModule
 
     private ?Contributions $contributions = null;
 
+    /** The evaluation's registry, kept so the extensions' rules join it once they have contributed. */
+    private ?DecisionRules $decisionRules = null;
+
+    /** The periodic run's registry, kept so the extensions' rules join it once they have contributed. */
+    private ?TimeRules $timeRules = null;
+
     /**
      * foundation.md, "Audit". JSON columns are `longtext`: MariaDB reports `json` as `longtext`,
      * so dbDelta's dry run would see a pending change on every boot.
@@ -161,6 +167,16 @@ SQL;
         $this->modules = $modules;
         $this->contributions = $contributions;
 
+        // The extension points whose registries the boot built before anyone had contributed: the decision
+        // rules (core's confirmation is in already) and the periodic run's time rules. Each was checked by
+        // `Contributions` when its module contributed it, so a malformed one has already failed that module.
+        foreach ($contributions->decisionRules() as $rule) {
+            $this->decisionRules?->add($rule, core: false);
+        }
+        foreach ($contributions->timeRules() as $rule) {
+            $this->timeRules?->add($rule);
+        }
+
         // Registered here, not in boot(): the seed's drop is the recovery when this module's own
         // upgrade failed, and then boot() never runs. The runner is resolved only when needed.
         if (defined('WP_CLI') && WP_CLI) {
@@ -185,14 +201,17 @@ SQL;
         $rules = new DecisionRules();
         $rules->add(new ConfirmationRule($money->composition()), core: true);
         DecisionRules::publish($rules);
+        $this->decisionRules = $rules;
         $evaluation = new Evaluation($rules, money: $money);
         $runner = new Runner($clock, evaluation: $evaluation, binlog: $binlog);
         Runner::publish($runner);
 
+        $timeRules = new TimeRules();
+        $this->timeRules = $timeRules;
         $periodicRun = new PeriodicRun(
             $clock,
             new PeriodicEvaluation($runner),
-            new TimeRules(),
+            $timeRules,
             new Events(),
             new EvaluationFailureQuery(),
             $binlog,

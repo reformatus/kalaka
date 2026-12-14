@@ -9,6 +9,7 @@ deptrac:
     - plugins/kalaka-aid/src
     - plugins/kalaka-share/src
     - plugins/kalaka-deposits/src
+    - plugins/kalaka-late-fee/src
   layers:
     - name: Repositories
       collectors:

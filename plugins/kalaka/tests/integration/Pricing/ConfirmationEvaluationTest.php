@@ -17,19 +17,19 @@ use Kalaka\Registrations\ReferenceCode;
 use Kalaka\Tests\Integration\Foundation\Evaluation\TestRule;
 
 /**
- * Confirmation inside the evaluation: money first, then the decision rules (core before extensions), then the
- * mail step, in the same pass; it reads the target through the read-only fee composition (no charge line, no
+ * Confirmation inside the evaluation: the extensions' judgements first, then money, then core's decision rules,
+ * then the mail step, in the same pass; it reads the target through the read-only fee composition (no charge line, no
  * write), declares its approved labels, and costs the same number of statements whatever the event holds.
  */
 final class ConfirmationEvaluationTest extends ConfirmationTestCase
 {
-    public function testThePassRunsMoneyThenConfirmationThenMail(): void
+    public function testThePassRunsTheExtensionsJudgementMoneyThenConfirmationThenMail(): void
     {
         $seen = [];
         $probe = new TestRule('probe', ['seen' => 'Teszt']);
         $probe->onDecide = function (DecisionInput $input) use (&$seen): void {
-            // An extension rule is asked after core's confirmation: the charge lines (money) and the
-            // confirmation record are already written, the mail is not queued yet.
+            // An extension rule is asked before money (D9): no charge line of this pass exists yet, the
+            // confirmation record is the one before this pass, and no mail is queued.
             $seen = [
                 'charges' => count($this->charges($input->registration)),
                 'confirmation' => $this->confirmations($input->registration),
@@ -44,13 +44,18 @@ final class ConfirmationEvaluationTest extends ConfirmationTestCase
 
         $this->payOn($anna, '10000', '2026-11-20');
 
-        self::assertSame(1, $seen['charges'], 'The money phase ran first.');
-        self::assertSame(['confirmed 2026-11-19 23:00:00 ledger_line'], $seen['confirmation']);
+        self::assertSame(
+            1,
+            $seen['charges'],
+            'Only the price line of the earlier pass exists; this pass\'s money has not run.'
+        );
+        self::assertSame([], $seen['confirmation'], 'Confirmation of this pass is not decided yet.');
         self::assertSame(0, $seen['deliveries'], 'The mail step comes after every decision.');
+        self::assertSame('confirmed', $this->confirmationState($anna));
         self::assertCount(1, $this->deliveryRows());
     }
 
-    public function testAnExtensionRuleSeesConfirmationAsDecidedEarlierInThePass(): void
+    public function testAnExtensionRuleSeesTheConfirmationDecisionOfAnEarlierPass(): void
     {
         $place = new TestRule('support_place');
         $this->useRules(static fn (DecisionRules $rules): null => $rules->add($place, false));
@@ -59,10 +64,15 @@ final class ConfirmationEvaluationTest extends ConfirmationTestCase
         $place->inputs = [];
 
         $this->payOn($anna, '10000', '2026-11-20');
-
         self::assertSame('confirmed', $this->confirmationState($anna));
-        self::assertCount(1, $place->inputs);
-        self::assertSame('confirmed', $place->inputs[0]->decisions['confirmation']->state);
+        self::assertArrayNotHasKey(
+            'confirmation',
+            $place->inputs[0]->decisions,
+            'The judgement runs before this pass decides confirmation.'
+        );
+
+        $this->evaluate($anna);
+        self::assertSame('confirmed', $place->inputs[1]->decisions['confirmation']->state);
     }
 
     public function testACoreRuleReadsOnlyItsOwnKindAndTheCoreKindsBeforeIt(): void

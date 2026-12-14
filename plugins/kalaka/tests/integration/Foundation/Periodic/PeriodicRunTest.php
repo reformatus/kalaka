@@ -7,7 +7,7 @@ namespace Kalaka\Tests\Integration\Foundation\Periodic;
 use Kalaka\Foundation\Api\Error\RetryableFailure;
 use Kalaka\Foundation\Periodic\PeriodicRun;
 use Kalaka\Foundation\Periodic\PeriodicRunReport;
-use Kalaka\Foundation\Periodic\TimeRuleInput;
+use Kalaka\Foundation\Api\Periodic\TimeRuleInput;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Tests\Integration\Foundation\FakeBinlog;
 use Kalaka\Tests\Integration\Foundation\Evaluation\TestRule;

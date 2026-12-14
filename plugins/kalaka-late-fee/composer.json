@@ -1,0 +1,18 @@
+{
+    "name": "kalaka/late-fee",
+    "description": "Kaláka late fee: an ordinary extra charge added when a registration pays after its deadline",
+    "type": "wordpress-plugin",
+    "require": {
+        "php": ">=8.3"
+    },
+    "autoload": {
+        "psr-4": {
+            "Kalaka\\LateFee\\": "src/LateFee/"
+        }
+    },
+    "config": {
+        "platform": {
+            "php": "8.3.0"
+        }
+    }
+}

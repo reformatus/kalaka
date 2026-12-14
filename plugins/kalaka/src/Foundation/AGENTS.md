@@ -165,17 +165,22 @@ Foundation is the runner, audit, clock, Money, evaluation and module registry
   `DecisionTables::stateOf()` in SQL, the one read every view column, filter,
   sort and aggregate uses. The evaluation's rules read the records.
 - A decision rule returns its transitions (none, one, or more in order) and
-  never writes; core writes each one that changes the state. The evaluation
-  runs money, then the decision rules (core first, then extensions, each as
-  declared), then the mail step, which queues the confirmed mail for every
-  `confirmed` record the pass wrote
+  never writes; core writes each one that changes the state or the effective time it judged (N2004). The evaluation
+  runs the extensions' judgements before money, then money, then core's rules
+  (each as declared), then the mail step, which queues the confirmed mail for
+  every `confirmed` record the pass wrote
   (`Mail\Api\ActionMails::due()`, keyed by the record). A core rule reads its
   own kind and earlier core kinds; an extension rule its own and every core
-  kind, never another extension's.
+  kind, never another extension's. A money settings apply's re-evaluation
+  carries `DecisionInput::$settingsApplied`, the one time a rule may judge
+  again when the deadline it judged changed.
 - The decision rule contract (`DecisionRule`, `DecisionInput`, `Decision`,
   `Transition`) is `Api`; the registry `DecisionRules` is not. Foundation's
   boot adds core's rules (Pricing's confirmation, over the materializer's own
-  composition) and publishes the registry.
+  composition), publishes the registry and, once the extensions have
+  contributed, adds their `Contributions::decisionRule()`s as extension rules;
+  the periodic run gets the contributed `timeRule()`s the same way. The time
+  rule contract (`TimeRule`, `TimeRuleInput`) is `Api` too.
 - The runner evaluates each touched registration once, at the outermost use
   case, after `execute` and before the audit entry; a rule failure rolls back
   the whole use case.

@@ -199,6 +199,15 @@ values and conditions, prefill and form links
   (`SlotRules::requiredFieldProblem()`, `required_field_missing`). Like the account block it is event-dependent, so
   it is checked when a form is served (`FormEngine::definition()` with `$serving`) and when it is saved live
   (`DefinitionCheck`), never on an earlier version.
+- No form of an event holds a field whose key an extra-charge caller points at
+  for that event (`FormHost::pointedChargeKeys()`: the late fee's charge, set by
+  the system, not answered), anywhere in it — a conditional page, a branch, a
+  hidden field included (`SlotRules::pointedFieldProblem()`,
+  `pointed_charge_field`). Like the account block it is event-dependent, so it is
+  checked when a form is served and when it is saved live, never on an earlier
+  version; a draft save stays allowed. A money settings apply that points a
+  caller at such a key closes the form and its `refreshBrokenList()` names it;
+  turning the caller off reopens it.
 - An additional form writes only to the active registration
   (`Portal\Api\ActiveRegistration`) of its own event, while that registration
   is `registered` and the form is within its open period

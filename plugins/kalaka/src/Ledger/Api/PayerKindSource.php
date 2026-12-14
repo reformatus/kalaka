@@ -10,8 +10,9 @@ namespace Kalaka\Ledger\Api;
  * surface"; money.md, "Ledger"). A kind is declared: it has an ID and a Hungarian label, and the source says per event
  * whether it applies there, from a plain read of the module's own setting (for a settings preview or apply, of the
  * proposed one, `PayerKindInput`). That read runs inside the record use cases,
- * in the admin detail read and in the participant status read (`PayerKinds`), fires no hooks and writes nothing; a
- * throw rolls the use case back, and in the two reads is contained (the kind is treated as not applying and logged).
+ * in the admin detail read, in the participant status read (`PayerKinds`), and in the money settings preview and
+ * apply, fires no hooks and writes nothing; a throw rolls the use case back, and in the two reads is contained (the
+ * kind is treated as not applying and logged), while in the money settings preview and apply it is not contained.
  * The source runs no other code. [UNAPPROVED N149, N366]
  */
 interface PayerKindSource

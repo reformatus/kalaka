@@ -115,6 +115,11 @@ final class PrefillingHost implements FormHost
         return $this->inner->slotRequiredKeys($form);
     }
 
+    public function pointedChargeKeys(Form $form): array
+    {
+        return $this->inner->pointedChargeKeys($form);
+    }
+
     public function moneyRelevantKeys(Form $form): array
     {
         return $this->inner->moneyRelevantKeys($form);

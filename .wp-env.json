@@ -11,7 +11,8 @@
 		"./plugins/kalaka-price-ladder",
 		"./plugins/kalaka-aid",
 		"./plugins/kalaka-share",
-		"./plugins/kalaka-deposits"
+		"./plugins/kalaka-deposits",
+		"./plugins/kalaka-late-fee"
 	],
 	"mappings": {
 		"wp-content/kalaka-dev-vendor": "./vendor"

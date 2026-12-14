@@ -11,6 +11,10 @@ use Kalaka\Foundation\Api\Actor\SystemActor;
 use Kalaka\Foundation\Api\Error\SystemFailure;
 use Kalaka\Foundation\Api\Money\Currency;
 use Kalaka\Foundation\Api\UseCase\Context;
+use Kalaka\Ledger\Api\LineKind;
+use Kalaka\Foundation\Api\Module\Contributions;
+use Kalaka\Pricing\Api\BlockedMoney;
+use Kalaka\Pricing\Api\Materializer;
 use Kalaka\Foundation\Evaluation\EvaluationFailureRepository;
 use Kalaka\Foundation\Evaluation\EvaluationFailureQuery;
 use Kalaka\Foundation\Periodic\PeriodicRun;
@@ -142,7 +146,7 @@ final class BlockedMoneyTest extends PricingTestCase
         $eventId = $this->event;
         $rules = new TimeRules();
         $rules->add(new SpyTimeRule(
-            static fn (\Kalaka\Foundation\Periodic\TimeRuleInput $input): array => [
+            static fn (\Kalaka\Foundation\Api\Periodic\TimeRuleInput $input): array => [
                 new RegistrationKey($input->event->id, $input->event->id === $eventId ? '00A0' : '00B0'),
             ]
         ));
@@ -188,6 +192,37 @@ final class BlockedMoneyTest extends PricingTestCase
         self::assertNull($failures->find($anna));
         self::assertSame($charges, $this->charges($anna));
         self::assertSame('0', $this->balance($anna));
+    }
+
+    public function testTheLateFeesLinesBlockWithThePluginOffAndNothingBlocksWithoutThem(): void
+    {
+        // AC14: the plugin off means `late_fee` is no registered component; its lines are the same `charge`
+        // lines any component writes, named by the caller's id. The line is seeded behind the repository so no
+        // evaluation runs while the component is missing.
+        global $wpdb;
+        $anna = $this->register('00A0');
+        Contributions::record(new Contributions());
+        self::assertSame([], (new BlockedMoney())->missingComponents($this->event));
+
+        $wpdb->insert($wpdb->prefix . 'kalaka_ledger_lines', [
+            'event_id' => $this->event,
+            'code' => '00A0',
+            'kind' => LineKind::Charge->value,
+            'payer' => 'participant',
+            'amount' => '5000',
+            'currency' => 'HUF',
+            'source_type' => Materializer::SOURCE,
+            'source_event_id' => null,
+            'source_key' => 'late_fee:keses',
+            'idempotency_key' => 'charge:late_fee:keses:participant:1',
+            'recorded_at' => '2026-11-30 08:00:00.000000',
+        ]);
+
+        self::assertSame(['late_fee'], (new BlockedMoney())->missingComponents($this->event));
+        self::assertSame(
+            ['late_fee:keses participant 5000 charge:late_fee:keses:participant:1'],
+            $this->charges($anna)
+        );
     }
 
     public function testMoneySwitchedOffBeforeTheComponentGoesBlocksNothing(): void

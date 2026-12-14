@@ -12,7 +12,8 @@ use Kalaka\Foundation\Api\Money\Money;
  * and `max` is the same (no overpaying); `min` is the effective minimum, never above `full`. `advance` is the
  * advance the registrant may pay instead of the whole, null when there is none: the deposit extension fills it
  * with money.md's deposit payment request, max(0, threshold - payments so far), rounded up to the payable unit
- * and capped at the remaining balance, shown only while it is above zero.
+ * and capped at the remaining balance, shown only while it is below `full` and at least the card minimum
+ * (`min`).
  */
 final readonly class CardAmountsView
 {

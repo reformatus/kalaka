@@ -20,6 +20,29 @@ final class SlotRules
     /** The problem code of a required participant field the registration form lacks (`SlotRequirement`). */
     public const REQUIRED_FIELD_MISSING = 'required_field_missing';
 
+    /** The problem code of a field whose key an extra-charge caller points at (the late fee's charge). */
+    public const POINTED_CHARGE_FIELD = 'pointed_charge_field';
+
+    /**
+     * A field of the form, anywhere in it (a conditional page, a branch, hidden), whose key is one an
+     * extra-charge caller points at for the event (`FormHost::pointedChargeKeys()`, the late fee's charge): a
+     * form must not hold such a field, because the charge is set by the system, not answered. Event-dependent,
+     * so it is not part of `check()`: it applies to the form as served and as saved live, like the account block.
+     *
+     * @param list<string> $keys
+     * @return array{string, string}|null the problem code and the first such key
+     */
+    public function pointedFieldProblem(FormDefinition $definition, array $keys): ?array
+    {
+        foreach ($keys as $key) {
+            if ($definition->field($key) !== null) {
+                return [self::POINTED_CHARGE_FIELD, $key];
+            }
+        }
+
+        return null;
+    }
+
     /**
      * An extension's requirement (`Api\SlotRequirement`): each key must be a required field of the form, outside
      * any condition branch and any conditional page. Event-dependent, so it is not part of `check()`, which
