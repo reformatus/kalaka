@@ -89,8 +89,8 @@ and presets, or not at all.
   its own. Logging in or signing up returns to the form in place, keeping what
   was typed, except that a page holding a guest draft reloads once, so the
   claim of the answers typed before the login can be asked; logging in after
-  setting the password from the registration mail lands as any other login does
-  ([Access](#access)), with the form's page only as its fallback. Any WordPress
+  setting the password lands as any other login does
+  ([Access](#access)). Any WordPress
   user counts. Mandatory: no send without an account. Optional: sending logged
   out lands a guest registration. Off: no accounts. Additional forms never ask
   anyone to sign up.
@@ -98,9 +98,11 @@ and presets, or not at all.
   (Hungary's age of digital consent), and younger people continue without one.
   Nobody's age is checked.
 - **Kaláka never asks for or handles a password.** Signing up creates the
-  account and logs it in. It is verified when its password is set through
-  WordPress's own link in the registration's mail ([Mail](mail.md#configuration));
-  until then it is unverified, which limits only what Kaláka does with it.
+  account and logs it in. It is verified when its password is set through the
+  link in WordPress's own new-user mail, sent to the new account again; the
+  site admin's copy stays suppressed, and WordPress's "confirmation will be
+  emailed" line shows on the sign-up page ([Mail](mail.md#configuration)).
+  Until then it is unverified, which limits only what Kaláka does with it.
 - **The registration does not wait for verification:** it lands, takes its
   place and gets its code at submit.
 - **A logged-in person's registration attaches to their account,** unless the

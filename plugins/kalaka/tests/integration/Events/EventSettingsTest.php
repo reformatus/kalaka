@@ -36,10 +36,7 @@ final class EventSettingsTest extends FormsTestCase
 
     protected function filled(string $name = 'Tábor'): int
     {
-        $id = parent::filled($name);
-        $this->readyAccountMail($id);
-
-        return $id;
+        return parent::filled($name);
     }
 
     public function testTheSettingsAreWrittenAndReadBackThroughTheApi(): void

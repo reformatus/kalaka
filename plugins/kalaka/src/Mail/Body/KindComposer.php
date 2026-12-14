@@ -11,8 +11,8 @@ use Kalaka\Mail\MailMessage;
 
 /**
  * The composer bound into the sender: it composes a manual delivery from its send batch
- * (`ManualMailComposer`) and every other delivery as an action mail (`ActionMailComposer`). The recipient is
- * the same for both, the registration's contact email.
+ * (`ManualMailComposer`) and every other delivery as an action mail (`ActionMailComposer`). The recipients
+ * are the same for both: the registration's contact email and its owner account's current address.
  */
 final class KindComposer implements MailComposer
 {
@@ -22,12 +22,14 @@ final class KindComposer implements MailComposer
     ) {
     }
 
-    public function recipient(Delivery $delivery): ?string
+    /** @return list<string> */
+    public function recipient(Delivery $delivery): array
     {
         return $this->action->recipient($delivery);
     }
 
-    public function compose(Delivery $delivery, string $to, \DateTimeImmutable $now): MailMessage
+    /** @param list<string> $to */
+    public function compose(Delivery $delivery, array $to, \DateTimeImmutable $now): MailMessage
     {
         return $delivery->kind === MailKind::Manual
             ? $this->manual->compose($delivery, $now)

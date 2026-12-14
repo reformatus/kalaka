@@ -11,7 +11,7 @@ use Kalaka\Mail\MailMessage;
 /** A composer of the test's choosing: every delivery goes to one address unless the test maps it elsewhere. */
 final class FakeComposer implements MailComposer
 {
-    /** @var array<int, ?string> addresses by delivery id */
+    /** @var array<int, list<string>> addresses by delivery id */
     public array $addresses = [];
 
     /** @var list<int> the deliveries composed, in order */
@@ -23,7 +23,8 @@ final class FakeComposer implements MailComposer
     /** @var ?\Throwable thrown by compose() */
     public ?\Throwable $failure = null;
 
-    public function recipient(Delivery $delivery): ?string
+    /** @return list<string> */
+    public function recipient(Delivery $delivery): array
     {
         if ($this->onRecipient !== null) {
             ($this->onRecipient)($delivery);
@@ -31,10 +32,11 @@ final class FakeComposer implements MailComposer
 
         return array_key_exists($delivery->id, $this->addresses)
             ? $this->addresses[$delivery->id]
-            : 'teszt@example.test';
+            : ['teszt@example.test'];
     }
 
-    public function compose(Delivery $delivery, string $to, \DateTimeImmutable $now): MailMessage
+    /** @param list<string> $to */
+    public function compose(Delivery $delivery, array $to, \DateTimeImmutable $now): MailMessage
     {
         $this->composed[] = $delivery->id;
         if ($this->failure !== null) {

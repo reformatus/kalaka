@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Kalaka\Mail\Body;
 
-use Kalaka\Events\Api\AccountMode;
 use Kalaka\Events\Api\Events;
 use Kalaka\Forms\Api\DateText;
 use Kalaka\Forms\Api\EventValues;
@@ -19,7 +18,6 @@ use Kalaka\Foundation\Api\Money\MoneyText;
 use Kalaka\Mail\RecipientUnavailable;
 use Kalaka\Portal\Api\MailMoney;
 use Kalaka\Portal\Api\MovementType;
-use Kalaka\Registrations\Api\Accounts;
 use Kalaka\Registrations\Api\RegistrationFacts;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\RegisteredBy;
@@ -34,17 +32,10 @@ use Kalaka\Registrations\Api\SecretLinks;
  * reads as none. The recipient comes from the marked fields of
  * the slot form (the form of the first submission). It reads WordPress posts, so it runs outside any use case.
  *
- * The owner account's keys (S15, owner ruling 2026-11-16; true, false and null apart, owner ruling 2026-11-18):
- * `account.unverified`, a choice: `yes` while the registration's owner is an account Kaláka created whose
- * password was never set, `no` for an owner who is verified (a social sign-up among them), none for a guest's
- * registration or for an event whose account mode is `off` (no account step, no account facts), or a recipient
- * other than the account's own address. The texts of yes and no are „Igen” and „Nem” (`EventValues::yesNo()`). And
- * `account.password_link`, that account's set-password link, made when the mail is rendered
- * (`Registrations\Api\Accounts::passwordLink()`; the newest link wins), and only for a body that reads it; it is
- * none wherever `account.unverified` is not `yes`, so a link to set someone's password never goes to another
- * address. The link carries the slot form's marker, so the login after the password is set lands on the
- * account's registration as any other login does, the form being only its fallback (OP1, owner 2026-11-17 and
- * the 2026-11-30 login-landing ruling).
+ * The owner account has no mail keys: Kaláka never makes a set-password link (owner ruling 2026-12-14, R620);
+ * WordPress's own new-user mail carries its link. The owner account's current address is a recipient of
+ * every registration mail beside the contact address (`recipients()`); `recipient.email` stays the
+ * contact address.
  *
  * The page link (the 2026-11-10 decision, "link to page X"): the key `page_<ID>.link` is the registrant's own
  * secret link on the published page with that ID, so following it makes the registration active there (signing
@@ -97,8 +88,6 @@ final class MailValues
 
     /** The day count of the reminder row going out (D5): a number with its text; declared for the payment reminder only. */
     public const REMINDER_DAYS = 'reminder.days_before';
-    public const ACCOUNT_UNVERIFIED = 'account.unverified';
-    public const ACCOUNT_PASSWORD_LINK = 'account.password_link';
 
     /** [UNAPPROVED T75] the page-link key's shape: `page_<ID>.link`, the ID of a published page. */
     private const PAGE_LINK = '/\Apage_([1-9][0-9]{0,18})\.link\z/D';
@@ -135,19 +124,8 @@ final class MailValues
         private readonly SecretLinks $links = new SecretLinks(),
         private readonly Forms $forms = new Forms(),
         private readonly Events $events = new Events(),
-        private readonly Accounts $accounts = new Accounts(),
         private readonly MailMoney $money = new MailMoney(),
     ) {
-    }
-
-    /**
-     * Whether a body places the set-password link: an inline value or a `kalaka/value` binding naming
-     * `account.password_link`, as the engine's value walk finds them (a condition naming it is not a value).
-     * The save check of the "Jelentkezés rögzítve" mail asks it (S15).
-     */
-    public static function readsPasswordLink(string $content): bool
-    {
-        return in_array(self::ACCOUNT_PASSWORD_LINK, (new Values())->placedKeys($content), true);
     }
 
     /**
@@ -195,8 +173,6 @@ final class MailValues
             ...($reminder ? [self::REMINDER_DAYS => ValueType::Number] : []),
             self::FROM_WAITLIST => ValueType::Choice,
             self::AWAITS_ANSWER => ValueType::Choice,
-            self::ACCOUNT_UNVERIFIED => ValueType::Choice,
-            self::ACCOUNT_PASSWORD_LINK => ValueType::Text,
             self::PAYMENT_AMOUNT => ValueType::Number,
             self::PAYMENT_DIRECTION => ValueType::Choice,
             self::PAYMENT_METHOD => ValueType::Choice,
@@ -250,8 +226,33 @@ final class MailValues
     }
 
     /**
+     * Every address a registration mail goes to, in one `wp_mail` call (owner ruling 2026-12-14, R621):
+     * the contact email first, then the current `user_email` of the registration's owner account, when it
+     * has one and the account still exists. The sender leaves a missing or invalid address out and fails
+     * the delivery only when none is valid; an address equal to one already listed, ignoring case, is
+     * listed once. `recipient()` above stays the contact address alone.
+     *
+     * @return list<string>
+     * @throws RecipientUnavailable as `recipient()`: the contact address cannot be determined
+     */
+    public function recipients(RegistrationKey $key): array
+    {
+        $addresses = [];
+        $contact = $this->recipient($key);
+        if ($contact !== null) {
+            $addresses[] = $contact;
+        }
+        $owner = $this->registrations->find($key)?->ownerUserId;
+        $user = $owner === null ? null : get_userdata($owner);
+        if ($user instanceof \WP_User && $user->user_email !== '') {
+            $addresses[] = $user->user_email;
+        }
+
+        return $addresses;
+    }
+
+    /**
      * @param \DateTimeImmutable $now the moment `time.now` reads: the sender's, passed down
-     * @param bool $passwordLink whether the body reads `account.password_link`: only then is a link made
      * @param list<int> $pages the pages whose link the body places (`pageLinks()`): only those links are made
      * @param ?int $lineId the ledger line that caused a "payment recorded" mail: the `payment.*` keys read it
      * @param bool $paymentDue whether the body mentions `registration.payment_due`: only then is the status page's
@@ -266,7 +267,6 @@ final class MailValues
     public function context(
         RegistrationKey $key,
         \DateTimeImmutable $now,
-        bool $passwordLink = false,
         array $pages = [],
         ?int $lineId = null,
         bool $paymentDue = false,
@@ -294,21 +294,8 @@ final class MailValues
         $definition = $this->definition($record);
         $email = $this->marked($definition, true);
         $name = $this->marked($definition, false);
-        $recipient = $email === null ? '' : ($record['values'][$email] ?? '');
         $read = $this->registrations->find($key);
-        $owner = $read?->ownerUserId;
         $fromWaitlist = $read?->registeredBy === RegisteredBy::Admission;
-        // True, false and null stay apart (owner ruling 2026-11-18): none unless the event has an account step (mode
-        // not `off`: no account step, no account facts), the registration has an owner and the recipient is the
-        // owner's own address, then yes (unverified) or no (verified).
-        $unverified = $event->accountMode !== AccountMode::Off
-            && $owner !== null
-            && $this->ownAddress($owner, $recipient)
-                ? $this->accounts->isUnverified($owner)
-                : null;
-        $setPassword = $unverified === true && $passwordLink
-            ? $this->accounts->passwordLink($owner, $record['form_id'])
-            : null;
 
         $pageLinks = [];
         foreach ($pages as $page) {
@@ -335,10 +322,6 @@ final class MailValues
                 : Value::none(ValueType::Choice),
             self::FROM_WAITLIST => Value::choice([$fromWaitlist ? 'yes' : 'no'], ''),
             self::AWAITS_ANSWER => $facts->get(RegistrationFacts::AWAITS_ANSWER),
-            self::ACCOUNT_UNVERIFIED => $unverified === null
-                ? Value::none(ValueType::Choice)
-                : EventValues::yesNo($unverified),
-            self::ACCOUNT_PASSWORD_LINK => self::text($setPassword ?? ''),
             self::REMINDER_DAYS => $reminderDays === null
                 ? Value::none(ValueType::Number)
                 : Value::number((string) $reminderDays, (string) $reminderDays),
@@ -471,14 +454,6 @@ final class MailValues
         }
 
         return null;
-    }
-
-    /** Whether the recipient's address is the account's own, as WordPress compares e-mails. */
-    private function ownAddress(int $userId, string $recipient): bool
-    {
-        $user = get_userdata($userId);
-
-        return $user instanceof \WP_User && $recipient !== '' && strcasecmp($user->user_email, $recipient) === 0;
     }
 
     /** Whether the ID is a published page (`page` post type) that visitors can view. */

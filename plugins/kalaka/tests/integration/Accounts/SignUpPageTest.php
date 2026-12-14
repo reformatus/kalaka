@@ -82,16 +82,18 @@ final class SignUpPageTest extends AccountsTestCase
     }
 
     /**
-     * Only a sign-up that carries a valid form marker is Kaláka's for the mails (the owner's ruling 2026-11-18,
-     * #191 review C2-1, option (b)): a marked one gets none of WordPress's own new-user mails, a direct
-     * `wp-login.php?action=register` one gets them as on any site.
+     * Only a sign-up that carries a valid form marker is Kaláka's for the admin mail (the owner's ruling
+     * 2026-11-18, #191 review C2-1, option (b)): a marked one gets WordPress's own new-user mail to the new
+     * user (owner ruling 2026-12-14, R622) and none to the site admin, a direct `wp-login.php?action=register`
+     * one gets both as on any site.
      */
-    public function testWordPressesOwnMailsAreSuppressedOnlyForAMarkedSignUp(): void
+    public function testWordPressesAdminMailIsSuppressedForAMarkedSignUpButTheUsersGoesOut(): void
     {
         $form = $this->openForm('optional');
 
         self::assertIsInt($this->signUp('teszt.anna@example.org', [SignUp::MARKER => (string) $form]));
-        self::assertSame([], $this->mails);
+        self::assertCount(1, $this->mails);
+        self::assertContains('teszt.anna@example.org', array_column($this->mails, 'to'));
 
         SignUpPage::reset();
         $this->mails = [];
@@ -240,7 +242,9 @@ final class SignUpPageTest extends AccountsTestCase
             }
             $css = implode('', (array) wp_styles()->get_data('kalaka-sign-up', 'after'));
             $js = implode('', (array) wp_scripts()->get_data('kalaka-sign-up', 'after'));
-            self::assertStringContainsString('#reg_passmail', $css);
+            self::assertStringContainsString('#user_login', $css);
+            // Owner ruling 2026-12-14 (R623): WordPress's "confirmation will be emailed" line shows again.
+            self::assertStringNotContainsString('#reg_passmail', $css);
             self::assertSame(SignUpPage::FOCUS_SCRIPT, $js);
         }
         // No `login_footer` callback of Kaláka's at all: the skip block is gone.
@@ -510,43 +514,24 @@ final class SignUpPageTest extends AccountsTestCase
         self::assertStringNotContainsString('kalaka_link', $landing);
     }
 
-    public function testAfterTheResetTheLoginLinkReturnsToTheFormWithoutTheEventLine(): void
+    /** Owner ruling 2026-12-14 (R627): after a password is set, the login lands as any other login does. */
+    public function testAfterTheResetTheLoginLinkStaysWordPressesOwnWithoutTheEventLine(): void
     {
         $form = $this->openForm('mandatory');
-        $back = $this->placed($form);
+        $this->placed($form);
         $page = new SignUpPage();
 
         foreach (['rp', 'resetpass'] as $action) {
             $_REQUEST = ['action' => $action, SignUp::MARKER => (string) $form];
             $url = wp_login_url();
-            self::assertStringContainsString('redirect_to=' . rawurlencode($back), $url, $action);
+            self::assertStringNotContainsString('redirect_to', $url, $action);
             self::assertStringNotContainsString(SignUp::MARKER, $url, $action);
-            // Owner's 2026-11-30 ruling: that form's page is a fallback only, not a return of its own.
-            self::assertStringContainsString(SignUp::RESET_LOGIN . '=1', $url, $action);
             self::assertStringContainsString(
                 'name="' . SignUp::MARKER . '" value="' . $form . '"',
                 $this->captured($page->markerField(...))
             );
             self::assertSame('', $page->message(''));
         }
-    }
-
-    /** The reset screens' login marker is kept across the login form's POST as a hidden field, and only `1`. */
-    public function testTheResetLoginMarkerIsPostedBackByTheLoginForm(): void
-    {
-        $page = new SignUpPage();
-        $field = '<input type="hidden" name="' . SignUp::RESET_LOGIN . '" value="1">';
-
-        $_REQUEST = ['action' => 'login', SignUp::RESET_LOGIN => '1'];
-        self::assertSame($field, $this->captured($page->resetLoginField(...)));
-
-        foreach (['0', 'yes', '', ' 1', '11', ['1']] as $value) {
-            $_REQUEST = ['action' => 'login', SignUp::RESET_LOGIN => $value];
-            self::assertSame('', $this->captured($page->resetLoginField(...)));
-        }
-
-        $_REQUEST = ['action' => 'login'];
-        self::assertSame('', $this->captured($page->resetLoginField(...)));
     }
 
     public function testThePasswordResetClearsTheMarkWordPressAndWooCommerceAlike(): void

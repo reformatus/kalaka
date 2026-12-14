@@ -161,6 +161,27 @@ final class DraftPageTest extends FormsTestCase
         return $post;
     }
 
+    /** A page placing the form the Divi 5 way: the shortcode in a module's attribute JSON, its quotes `\u0022`. */
+    private function diviPage(): \WP_Post
+    {
+        $content = '<!-- wp:divi/text {"content":{"innerContent":{"desktop":{"value":"'
+            . '\u003cp\u003e[kalaka_form id=\u0022' . $this->form . '\u0022]\u003c/p\u003e"}}}} -->'
+            . 'x<!-- /wp:divi/text -->';
+        $id = self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_content' => 'x',
+        ]);
+        // The exact stored shape: writing it through a post insert would unslash the `\uXXXX` sequences away.
+        global $wpdb;
+        $wpdb->update($wpdb->posts, ['post_content' => $content], ['ID' => $id]);
+        clean_post_cache($id);
+        $post = get_post($id);
+        self::assertInstanceOf(\WP_Post::class, $post);
+
+        return $post;
+    }
+
     /**
      * The page load the 303 of a handoff leads to (N1106): the handoff that waits in its cookie is settled
      * against the draft the draft cookie names.
@@ -475,6 +496,16 @@ final class DraftPageTest extends FormsTestCase
         $context = $this->context($this->render());
         self::assertArrayHasKey('draftUrl', $context);
         self::assertArrayNotHasKey('draftStart', $context);
+    }
+
+    /** A page placing the form only inside a Divi 5 module's attributes still hands a link's answers over. */
+    public function testAHandoffOnADivi5PagePlacesTheForm(): void
+    {
+        $page = $this->diviPage();
+
+        self::assertTrue((new DraftHandoff())->handle($page, ['note' => 'a kvízből'], new GuestActor()));
+        (new DraftHandoff())->handle($page, null, new GuestActor());
+        self::assertSame(['note' => 'a kvízből'], $this->storedAnswers());
     }
 
     /**

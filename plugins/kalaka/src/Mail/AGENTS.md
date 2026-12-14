@@ -152,22 +152,20 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   `Forms\Api\Values::render()` with the mail's context and no evaluator of
   its own; the rendered body then replaces the layout's `{{content}}`, and
   nothing else in the layout is replaced.
-- The set-password link (S15) has no mail of its own: it is the value
-  `account.password_link` of a body, from
-  `Registrations\Api\Accounts::passwordLink()`, made only when the body
-  being rendered reads it, and only while `account.unverified` is `yes`: the
-  registration's owner is unverified and the recipient is that account's own
-  address. It is `no` for a verified owner and none for any other case,
-  including an event whose account mode is `off` (no account step, no account
-  facts); the three are never conflated. Each one replaces the account's last link.
-- While an event's account mode is not `off`, its "registered" mail must
-  read `account.password_link` and cannot be switched off
-  (`Body\AccountLinkRule`): at the body's save (`Body\BodyCheck`), in
-  `UpdateActionMail`, and, for a change of the event's account mode to one with
-  accounts, in `AccountLinkRule::modeProblem()` (read through `Api\AccountMail`).
-- `MailComposer::recipient()` returns `null` for a registration without a
-  contact email (failed as `invalid_address`) and throws only
-  `RecipientUnavailable` when the address cannot be determined (no
+- No mail key makes a set-password link (owner ruling 2026-12-14, R620):
+  `account.password_link` and `account.unverified` are gone, and Kaláka never
+  creates a password reset key. A template stored before the change still
+  loads and saves; rendering it fails as for any unknown key (R626).
+- Every registration mail goes in one `wp_mail` call to the contact address
+  and the owner account's current `user_email`, when the registration has an
+  owner account that still exists (owner ruling 2026-12-14, R621):
+  `MailValues::recipients()` (contact first). Addresses equal ignoring case
+  appear once; a missing or `is_email`-invalid address is left out, and the
+  delivery fails as `invalid_address` only when none is valid. The mail's
+  content is unchanged: `recipient.email` stays the contact address.
+  `Api\MailRecipients::of()` stays the contact address alone.
+- `MailComposer::recipient()` returns those addresses and throws only
+  `RecipientUnavailable` when they cannot be determined (no
   registration: `no_registration`; slot form unpublished, or the version the
   registration was submitted with broken: `no_recipient_form`); the sender
   fails the delivery with that reason, with no attempt and no count toward
@@ -208,10 +206,10 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   (`ActionMailSettings`, `ActionMailSetting`, `EventMailSettings`,
   `ActionMailRepository::ofEvent()`) admits it, last in the list, with the same
   switch, template and levélkeret controls; `UpdateActionMail`'s input accepts
-  its key and its account rule stays on "registered".
+  its key.
 - No Mail use case reads WordPress data in its transaction. `UpdateActionMail`
   gets the body's facts (`Catalogue\MailBody`: its event, whether it is
-  published, whether it reads `account.password_link`) read before the
+  published) read before the
   run by `UpdateActionMail::prepared()`, which the ability's `$prepare` and
   the entry `Api\ActionMailSettings::update()` both call;
   run without them it refuses a body assignment or a switch-on. It does not
@@ -222,7 +220,7 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   off (`can`, `refusals`, and `enable_unavailable`, the read's word for
   `switch_on`'s refusal), so no copy of the rule exists. The refusals with a
   meaning of their own are typed (`MailNeedsBody`, `BodyTaken`,
-  `PasswordLinkRequired`, `RegisteredMailStaysOn`, `PointTemplateUnpublished`,
+  `PointTemplateUnpublished`,
   `LayoutPlaceholderCount`, `LayoutOtherPlaceholder`, each with its own code and
   the approved text).
 - The secret link reaches a mail only as the value `registration.link` or a
@@ -235,8 +233,9 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   on a delivery, logged or audited; render failures name a problem code and a
   key, never a value.
 - Before each claim the sender reads the pause fresh (`Pause\MailStateQuery`,
-  past every cache) and checks the address with `is_email()`; a missing or
-  invalid address marks the delivery failed with no attempt.
+  past every cache) and checks each address with `is_email()`; a missing or
+  invalid address is left out, and only no valid address at all marks the
+  delivery failed with no attempt.
 - A delivery is claimed (`ClaimDelivery`) before `wp_mail` and recorded
   (`RecordDelivery`) after it, each in its own committed use case run as the
   system. On an error it goes back to pending with its error and the run stops;

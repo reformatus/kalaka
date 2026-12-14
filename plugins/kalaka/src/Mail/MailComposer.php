@@ -13,18 +13,22 @@ namespace Kalaka\Mail;
 interface MailComposer
 {
     /**
-     * The address to send the delivery to, from current data; null when the registration has none. The
-     * sender checks it with `is_email()` before the claim.
+     * The addresses to send the delivery to, from current data: the registration's contact email and its
+     * owner account's current address (owner ruling 2026-12-14, R621). The sender leaves a missing or
+     * invalid (`is_email()`) address out, lists an address equal ignoring case once, and fails the
+     * delivery only when no address is valid.
      *
-     * @throws RecipientUnavailable when the address cannot be determined (the delivery fails with its reason)
+     * @return list<string>
+     * @throws RecipientUnavailable when the addresses cannot be determined (the delivery fails with its reason)
      */
-    public function recipient(Delivery $delivery): ?string;
+    public function recipient(Delivery $delivery): array;
 
     /**
      * `$now` is the sender's moment for this run: the one clock the body's `time.now` reads.
      *
+     * @param list<string> $to the valid addresses `recipient()` gave, after the sender's filtering
      * @throws BodyUnusable when the body cannot render for its own reason (the delivery fails with it)
      * @throws \Throwable when the mail cannot be rendered otherwise: an error, recorded after the claim
      */
-    public function compose(Delivery $delivery, string $to, \DateTimeImmutable $now): MailMessage;
+    public function compose(Delivery $delivery, array $to, \DateTimeImmutable $now): MailMessage;
 }

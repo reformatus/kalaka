@@ -6,7 +6,6 @@ namespace Kalaka\Tests\Integration\Mail;
 
 use Kalaka\Admin\Api\AdminAccess;
 use Kalaka\Mail\Api\ActionMailSettings;
-use Kalaka\Mail\Body\AccountLinkRule;
 use Kalaka\Mail\Cli\ActionMailCommand;
 use Kalaka\Mail\Body\MailPosts;
 use Kalaka\Foundation\Api\Error\NotFound;
@@ -100,11 +99,6 @@ final class ActionMailCommandTest extends MailBodyTestCase
         ObjectCache::clear();
 
         return $event;
-    }
-
-    private function withLink(): string
-    {
-        return $this->paragraph('Jelszó: <span data-kalaka-value="account.password_link">link</span>');
     }
 
     public function testListPrintsEveryMailAndShowPrintsOneWithItsBody(): void
@@ -309,37 +303,21 @@ final class ActionMailCommandTest extends MailBodyTestCase
         self::assertNull($this->state($event, 'registered')['body_id']);
     }
 
-    public function testInAnEventWithAccountsTheRegisteredBodyNeedsTheLinkAndTheMailStaysOn(): void
+    /** Owner ruling 2026-12-14 (R624): the "registered" mail of an event with accounts needs no link and can go off. */
+    public function testInAnEventWithAccountsTheRegisteredBodyNeedsNoLinkAndTheMailCanGoOff(): void
     {
         $event = $this->accountsEvent();
 
-        $text = $this->fails(fn () => $this->command()->body(
-            [(string) $event, 'registered'],
-            ['file' => $this->file($this->paragraph('Köszönjük')), 'title' => 'Tárgy']
-        ));
-        self::assertSame(AccountLinkRule::NEEDS_LINK, $text);
-        self::assertSame(0, $this->postCount());
-
-        \WP_CLI::reset();
         $this->command()->body(
             [(string) $event, 'registered'],
-            ['file' => $this->file($this->withLink()), 'title' => 'Tárgy']
+            ['file' => $this->file($this->paragraph('Köszönjük')), 'title' => 'Tárgy']
         );
         $this->command()->on([(string) $event, 'registered'], []);
         self::assertTrue($this->state($event, 'registered')['enabled']);
 
         \WP_CLI::reset();
-        $text = $this->fails(fn () => $this->command()->off([(string) $event, 'registered'], []));
-        self::assertStringEndsWith(AccountLinkRule::NO_SWITCH_OFF, $text);
-        self::assertTrue($this->state($event, 'registered')['enabled']);
-
-        \WP_CLI::reset();
-        $text = $this->fails(fn () => $this->command()->body(
-            [(string) $event, 'registered'],
-            ['file' => $this->file($this->paragraph('Köszönjük'))]
-        ));
-        self::assertSame(AccountLinkRule::NEEDS_LINK, $text);
-        self::assertSame($this->withLink(), get_post($this->state($event, 'registered')['body_id'])->post_content);
+        $this->command()->off([(string) $event, 'registered'], []);
+        self::assertFalse($this->state($event, 'registered')['enabled']);
     }
 
     public function testSwitchingOnWithoutABodyFailsWithTheUseCasesError(): void

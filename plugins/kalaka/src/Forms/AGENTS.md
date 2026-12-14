@@ -520,7 +520,10 @@ values and conditions, prefill and form links
   (`account_required`, the last of the form's refusals, so a form refused for another reason says that
   first), and the re-fetch gives the block's error for a page check while the block shows on that page. Every
   way back to the form built from a marker is the form's page found on the
-  server (`SignUp::page()`), never an address from the request. Logged in,
+  server (`SignUp::page()`), never an address from the request. In both
+  states the block says, as its own paragraph (approved by the owner
+  2026-12-14, R629), that the registration mails also go to the account's
+  address. Logged in,
   the contact email starts with the account's address, and the block names
   the account with a logout link back to the form.
 - `account.logged_in` (`SignUp::LOGGED_IN`) is a fact of a registration
