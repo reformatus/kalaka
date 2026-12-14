@@ -280,6 +280,30 @@ test( 'the enable window cancel reverts the switch and calls nothing', async () 
 	expect( runAbility ).not.toHaveBeenCalled();
 } );
 
+test( 'closing the enable window after a failed confirmation reverts the switch', async () => {
+	apiFetch.mockResolvedValue( { count: 1 } );
+	runAbility.mockRejectedValue( new Error( 'Nem sikerült.' ) );
+	document.body.insertAdjacentHTML( 'beforeend', TOGGLE );
+	const input = document.querySelector( '[data-kalaka-switch]' );
+	bindSwitch( input );
+
+	await act( async () => {
+		input.checked = true;
+		input.dispatchEvent( new Event( 'change' ) );
+	} );
+	await flush();
+	await act( async () => buttonByText( TEXTS.immediateEnable ).click() );
+	expect( document.body.textContent ).toContain( 'Nem sikerült.' );
+
+	const cancels = [ ...document.querySelectorAll( 'button' ) ].filter(
+		( b ) => b.textContent === TEXTS.cancel
+	);
+	await act( async () => cancels[ cancels.length - 1 ].click() );
+
+	expect( input.checked ).toBe( false );
+	expect( input.disabled ).toBe( false );
+} );
+
 test( 'switching on with nothing to queue shows no window and acts at once', async () => {
 	apiFetch.mockResolvedValue( { count: 0 } );
 	runAbility.mockResolvedValue( {} );

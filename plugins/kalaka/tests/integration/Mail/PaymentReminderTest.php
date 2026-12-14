@@ -423,6 +423,35 @@ final class PaymentReminderTest extends MailAdminTestCase
         );
     }
 
+    public function testOneEventsFailureDoesNotStopTheOthers(): void
+    {
+        $broken = $this->world(moments: [['days_before' => 3, 'time' => '08:00']]);
+        $this->person($broken, '12A3');
+        $healthy = $this->world();
+        $this->person($healthy, '12A3');
+        // A stored time no calendar can read: judging this event's moments throws.
+        global $wpdb;
+        $wpdb->update(
+            $wpdb->prefix . 'kalaka_reminders',
+            ['moments' => '[{"days_before":3,"time":"x"}]'],
+            ['event_id' => $broken]
+        );
+        ObjectCache::clear();
+        $this->atTime('2026-12-01 07:05:00');
+        $log = (string) tempnam(get_temp_dir(), 'kalaka-log');
+        $before = ini_set('error_log', $log);
+
+        try {
+            $this->step();
+        } finally {
+            ini_set('error_log', (string) $before);
+        }
+
+        self::assertSame([(string) $healthy], array_column($this->reminders(), 'event_id'));
+        self::assertStringContainsString('payment reminders for event ' . $broken, (string) file_get_contents($log));
+        unlink($log);
+    }
+
     // --- AC8: the template's keys ----------------------------------------------------------------------
 
     public function testTheReminderTemplateReadsTheRegistrationKeysAndItsOwn(): void

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Kalaka\Mail\Reminder;
 
+use Kalaka\Events\Api\Event;
 use Kalaka\Events\Api\Events;
 use Kalaka\Foundation\Api\Actor\SystemActor;
+use Kalaka\Foundation\Api\Entry\Boundary;
 use Kalaka\Foundation\Api\Periodic\PeriodicStep;
 use Kalaka\Foundation\Api\UseCase\Runner;
 use Kalaka\Mail\Api\ActionMailSettings;
@@ -40,25 +42,39 @@ final class ReminderStep implements PeriodicStep
         $runner = $this->runner ?? Runner::current();
         $now = $runner->clock()->now();
         foreach ($this->events->published() as $event) {
-            $setting = $this->settings->ofEvent($event->id)->mailByKey(PaymentReminder::KEY);
-            if (!$setting->enabled) {
-                continue;
-            }
-            $pending = $this->pending->of($event, $this->reminders->momentsOf($event->id)->moments, $now);
-            if ($pending === []) {
-                continue;
-            }
-            $runner->run(
-                new QueueReminders(),
-                [
-                    'event_id' => $event->id,
-                    'sends' => array_map(
-                        static fn (PendingReminder $send): array => $send->toInput(),
-                        $pending
-                    ),
-                ],
-                new SystemActor()
+            // A failing part never stops the others (foundation.md, "Deferred work"): the event's failure
+            // is logged, and the next run takes it up again.
+            Boundary::background(
+                'payment reminders for event ' . $event->id,
+                function () use ($runner, $event, $now): null {
+                    $this->queueOf($runner, $event, $now);
+
+                    return null;
+                }
             );
         }
+    }
+
+    private function queueOf(Runner $runner, Event $event, \DateTimeImmutable $now): void
+    {
+        $setting = $this->settings->ofEvent($event->id)->mailByKey(PaymentReminder::KEY);
+        if (!$setting->enabled) {
+            return;
+        }
+        $pending = $this->pending->of($event, $this->reminders->momentsOf($event->id)->moments, $now);
+        if ($pending === []) {
+            return;
+        }
+        $runner->run(
+            new QueueReminders(),
+            [
+                'event_id' => $event->id,
+                'sends' => array_map(
+                    static fn (PendingReminder $send): array => $send->toInput(),
+                    $pending
+                ),
+            ],
+            new SystemActor()
+        );
     }
 }

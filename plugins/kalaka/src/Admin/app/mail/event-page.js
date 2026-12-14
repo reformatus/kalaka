@@ -128,12 +128,13 @@ function bindReminderSwitchOn( input ) {
 							}
 						} }
 						onConfirm={ async () => {
-							confirmed = true;
 							await runAbility( 'kalaka/update-action-mail', {
 								event_id: config.event,
 								mail: REMINDER_KEY,
 								enabled: true,
 							} );
+							// Only now: closing after a failed call reverts the switch.
+							confirmed = true;
 							window.location.reload();
 						} }
 					/>
