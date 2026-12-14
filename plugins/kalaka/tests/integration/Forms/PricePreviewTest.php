@@ -41,6 +41,7 @@ use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\RegistrationStatus;
 use Kalaka\Tests\Integration\Foundation\AdminProbe;
 use Kalaka\Tests\Integration\Pricing\TierComponent;
+use Kalaka\Tests\Integration\Registrations\TestRequestSource;
 use WP_REST_Response;
 
 /**
@@ -404,6 +405,73 @@ final class PricePreviewTest extends FormsTestCase
     }
 
     /**
+     * A pending aid request: its own line in the participant's group, last before the total, named by the
+     * request's label with „elbírálás alatt” and no amount; the total is the same as without it, and a line an
+     * unanswered offer moves keeps its note.
+     */
+    public function testAPendingAidRequestAddsItsOwnLineLastBeforeTheUnchangedTotal(): void
+    {
+        $fee = $this->draftFee(['participant'], ['support:keret']);
+        $with = PricePreviewMarkup::html($fee, ['<Támogatási kérelem>']);
+        $without = PricePreviewMarkup::html($fee);
+
+        // The label is escaped, the wording is the new string, and no other line changes.
+        self::assertStringContainsString(
+            '<div class="kalaka-money-line kalaka-money-line--pending"><dt>&lt;Támogatási kérelem&gt;</dt>'
+            . '<dd>elbírálás alatt</dd></div>',
+            $with
+        );
+        self::assertStringNotContainsString('elbírálás alatt', $without);
+        self::assertSame(1, substr_count($with, 'elbírálástól függ'));
+
+        // The aid line is the participant group's last line, immediately before its total.
+        $group = $this->groupOf($with, 'participant');
+        self::assertStringContainsString(
+            '</div><div class="kalaka-money-total">',
+            substr($group, strpos($group, 'elbírálás alatt'))
+        );
+        self::assertSame(
+            $this->totalOf($without, 'participant'),
+            $this->totalOf($with, 'participant')
+        );
+        self::assertSame(
+            $this->totalOf($without, 'congregation'),
+            $this->totalOf($with, 'congregation')
+        );
+    }
+
+    /** One payer's group alone carries no heading; with two groups both are headed. */
+    public function testOneGroupsHeadingIsOmittedAndTwoGroupsAreBothHeaded(): void
+    {
+        $huf = static fn (string $amount): Money => Money::of($amount, Currency::HUF);
+        $one = PricePreviewMarkup::html($this->fee([
+            'fixed_price' => ['participant' => $huf('1000')],
+        ]));
+        self::assertStringNotContainsString('kalaka-money-payer-heading', $one);
+        self::assertStringNotContainsString('<h3', $one);
+
+        $two = PricePreviewMarkup::html($this->draftFee());
+        self::assertSame(2, substr_count($two, 'kalaka-money-payer-heading'));
+        self::assertStringContainsString('<h3 class="kalaka-money-payer-heading">Jelentkező</h3>', $two);
+        self::assertStringContainsString('<h3 class="kalaka-money-payer-heading">', $two);
+    }
+
+    /** One payer group's total text, as the markup shows it. */
+    private function totalOf(string $html, string $payer): string
+    {
+        self::assertSame(
+            1,
+            preg_match(
+                '#<div class="kalaka-money-total"><dt>[^<]*</dt><dd>(.*?)</dd></div>#s',
+                $this->groupOf($html, $payer),
+                $match
+            )
+        );
+
+        return $match[1];
+    }
+
+    /**
      * The ÉMP case: a 44 500 Ft base, the 20 000 Ft shareable „Éves Mentorprogram” extra and the congregation
      * taking 20 000 Ft. The event's charge is saved, so the extra's line carries its own label (read by
      * `LineNames`); the share plugin is not loaded in core's suite, so its line reads the unnamed „Díj” there.
@@ -504,7 +572,8 @@ final class PricePreviewTest extends FormsTestCase
         $html = PricePreviewMarkup::html($fee);
         $group = $this->groupOf($html, 'participant');
 
-        self::assertStringContainsString('<h3 class="kalaka-money-payer-heading">Jelentkező</h3>', $group);
+        // One group only: no heading above it (owner, 2026-12-14).
+        self::assertStringNotContainsString('kalaka-money-payer-heading', $group);
         self::assertSame([], $this->linesOf($group));
         self::assertStringContainsString(
             '<div class="kalaka-money-total"><dt>Fizetendő összeg:</dt>'
@@ -612,6 +681,80 @@ final class PricePreviewTest extends FormsTestCase
         );
         self::assertStringContainsString('Fizetendő összeg:', $html);
         self::assertStringContainsString('line names of fee component broken failed', $log);
+    }
+
+    /** The test request source (`aid_asked` filled, `aid_award` empty) among the boot's contributions. */
+    private function withAidSource(): void
+    {
+        $contributions = clone Contributions::current();
+        $contributions->requestSource(new TestRequestSource());
+        Contributions::record($contributions);
+    }
+
+    /**
+     * The price preview part of an availability re-fetch for the answers.
+     *
+     * @param array<string, mixed> $answers
+     */
+    private function previewFor(int $form, array $answers): string
+    {
+        $response = $this->post($form, 'availability', [
+            'version' => $this->readForm($form)->version,
+            'answers' => $answers,
+        ]);
+        self::assertSame(200, $response->get_status());
+        $data = $this->data($response);
+        self::assertArrayHasKey(PricePreview::BLOCK, $data['parts']);
+        $preview = $data['parts'][PricePreview::BLOCK];
+        self::assertIsString($preview);
+
+        return $preview;
+    }
+
+    /**
+     * Through the host: a filled aid request shows its pending line (named by the source's label), an emptied
+     * one does not, and with no request source at all there is no line; the total does not move.
+     */
+    public function testThePreviewShowsAPendingAidLineOnlyWhileTheRequestIsAskedThroughASource(): void
+    {
+        $form = $this->openForm($this->slotFields() . $this->field('text', 'aid_asked') . self::PREVIEW);
+        $base = ['name' => 'Teszt Elek', 'email' => 'teszt@example.org'];
+
+        // No source contributed: no line, whatever the answers hold.
+        $asked = $this->previewFor($form, $base + ['aid_asked' => '5000']);
+        self::assertStringNotContainsString('elbírálás alatt', $asked);
+
+        $this->withAidSource();
+        $filled = $this->previewFor($form, $base + ['aid_asked' => '5000']);
+        self::assertStringContainsString(
+            '<div class="kalaka-money-line kalaka-money-line--pending"><dt>Támogatási kérelem</dt>'
+            . '<dd>elbírálás alatt</dd></div>',
+            $filled
+        );
+
+        $emptied = $this->previewFor($form, $base);
+        self::assertStringNotContainsString('elbírálás alatt', $emptied);
+        self::assertSame($this->totalOf($emptied, 'participant'), $this->totalOf($filled, 'participant'));
+    }
+
+    /** An aid field in a branch that does not hold is dropped by the walk, so it asks for nothing. */
+    public function testThePreviewShowsNoAidLineWhileItsFieldSitsInABranchThatDoesNotHold(): void
+    {
+        $fields = $this->slotFields()
+            . $this->field('choice', 'mode', ['options' => [
+                ['value' => 'with', 'label' => 'Kéréssel'],
+                ['value' => 'plain', 'label' => 'Kérés nélkül'],
+            ]])
+            . $this->branch('if', $this->equals('mode', 'with'), $this->field('text', 'aid_asked'));
+        $form = $this->openForm($fields . self::PREVIEW);
+        $this->withAidSource();
+        $base = ['name' => 'Teszt Elek', 'email' => 'teszt@example.org', 'aid_asked' => '5000'];
+
+        $shown = $this->previewFor($form, $base + ['mode' => 'with']);
+        self::assertStringContainsString('elbírálás alatt', $shown);
+
+        $hidden = $this->previewFor($form, $base + ['mode' => 'plain']);
+        self::assertStringNotContainsString('elbírálás alatt', $hidden);
     }
 
     /**

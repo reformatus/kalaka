@@ -455,7 +455,9 @@ flowchart LR
   registration, and `draft` input to the components (the manual fees owe none,
   no held seat is read; a selected offer awaiting its request is composed as
   if granted, and the line it moves is noted in the preview, the totals not).
-  [UNAPPROVED R482] Nothing is materialized.
+  [UNAPPROVED R482] A pending aid request composes no line: its award is not a
+  form answer, and the preview notes it separately, with no amount and the
+  totals unchanged. Nothing is materialized.
 
 ## Payments
 

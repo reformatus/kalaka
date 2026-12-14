@@ -57,6 +57,7 @@ use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\Registrations;
 use Kalaka\Registrations\Api\RegistrationStatus;
 use Kalaka\Registrations\Api\RegistrationSubmit;
+use Kalaka\Registrations\Api\RequestKind;
 use Kalaka\Registrations\Api\Seats;
 use Kalaka\Registrations\Api\SubmitRequest;
 use Kalaka\Registrations\Api\SubmitToken;
@@ -839,7 +840,9 @@ final class EventFormHost implements FormHost
                 $this->draftPools($event, $facts)
             );
 
-            return $fee === null ? PricePreviewMarkup::cannotSay() : PricePreviewMarkup::html($fee);
+            return $fee === null
+                ? PricePreviewMarkup::cannotSay()
+                : PricePreviewMarkup::html($fee, $this->pendingAidLabels($event->id, $walk->stored));
         } catch (FeeComponentFailed $failed) {
             $previous = $failed->getPrevious();
             if (!$previous instanceof FeeRefusal) {
@@ -859,6 +862,30 @@ final class EventFormHost implements FormHost
 
             return PricePreviewMarkup::cannotSay();
         }
+    }
+
+    /**
+     * The labels of the draft's pending aid requests, through the public contribution point alone: a request
+     * source over the walk's stored answers (`field key → stored string`, shown fields only, so an answer in a
+     * branch that does not hold is not in it) for the placeholder registration, kept when it is an aid request
+     * nobody answered. Core names no aid module here.
+     *
+     * @param array<string, string> $stored the walk's stored answers
+     * @return list<string>
+     */
+    private function pendingAidLabels(int $eventId, array $stored): array
+    {
+        $key = new RegistrationKey($eventId, DraftFee::PLACEHOLDER_CODE);
+        $labels = [];
+        foreach (Contributions::current()->requestSources() as $source) {
+            foreach ($source->requestsOf($key, $stored) as $request) {
+                if ($request->kind === RequestKind::Aid && !$source->isAnswered($request, $stored)) {
+                    $labels[] = $request->label;
+                }
+            }
+        }
+
+        return $labels;
     }
 
     /**
