@@ -251,7 +251,7 @@ built yet.
   are headed with their payer kind's label (owner, 2026-12-14). A pending aid
   request adds one line to the participant's group, last before its total, named
   by the request's label and with no amount (the words „elbírálás alatt”); the
-  total does not change. It is re-fetched with the form; one per page,
+  total does not change. [R630] It is re-fetched with the form; one per page,
   registration forms only. Forms may hold `core/columns` and `core/column` as
   they hold `core/group`.
 - **After a successful submit** the form is replaced by its **after-submit

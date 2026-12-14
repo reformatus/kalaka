@@ -457,7 +457,7 @@ flowchart LR
   if granted, and the line it moves is noted in the preview, the totals not).
   [UNAPPROVED R482] A pending aid request composes no line: its award is not a
   form answer, and the preview notes it separately, with no amount and the
-  totals unchanged. Nothing is materialized.
+  totals unchanged. [R631] Nothing is materialized.
 
 ## Payments
 
