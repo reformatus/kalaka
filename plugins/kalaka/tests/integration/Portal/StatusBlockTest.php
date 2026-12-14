@@ -184,7 +184,7 @@ final class StatusBlockTest extends PortalTestCase
         self::assertStringContainsString('<strong>Fizetésre vár.</strong>', $this->statusBlock());
     }
 
-    public function testAwaitingAnAnswerShowsNoNoticeThePlainAmountNoDeadlineAndNoTransfer(): void
+    public function testAwaitingAnAnswerShowsTheAwaitingLineNoDeadlineAndNoTransfer(): void
     {
         $key = $this->stored('12A3', at: '2026-11-20 10:00:00');
         $this->charge($key, '48000');
@@ -192,9 +192,14 @@ final class StatusBlockTest extends PortalTestCase
         $this->activate($key);
 
         $html = $this->statusBlock($read);
-        self::assertStringNotContainsString('Elbírálás alatt', $html);
+        self::assertStringContainsString(
+            '<p><strong>Elbírálás alatt.</strong> Kérjük, ne fizess, amíg e-mailben meg nem írjuk a végleges'
+            . ' összeget.</p>',
+            $html
+        );
+        self::assertStringNotContainsString('Fizetésre vár', $html);
+        self::assertStringNotContainsString('foglaló befizetésével', $html);
         self::assertStringNotContainsString('has-pale-pink-background-color', $html);
-        self::assertStringContainsString('<strong>Fizetésre vár.</strong>', $html);
         self::assertStringNotContainsString('Lejárt', $html);
         self::assertStringContainsString(
             '<tr class="kalaka-rule kalaka-due"><th scope="row" colspan="2"><strong>Még fizetendő</strong></th>'
@@ -226,9 +231,9 @@ final class StatusBlockTest extends PortalTestCase
         self::assertFalse($read->forActive()?->payment?->awaitsAnswer);
     }
 
-    public function testAConfirmedRegistrationStillAwaitingAnAnswerShowsTheGreenBox(): void
+    public function testAConfirmedRegistrationStillAwaitingAnAnswerShowsTheGreenBoxAndTheAwaitingLine(): void
     {
-        // Owner 2026-11-27 (merge-queue Q6): the block has no overall under-review state, so confirmed shows.
+        // Owner 2026-12-14 (#356): the confirmed box stays and the awaiting line stands under it.
         $key = $this->stored('12A3', at: '2026-11-30 10:00:00');
         $this->charge($key, '48000');
         $this->pay($key, '48000');
@@ -238,6 +243,56 @@ final class StatusBlockTest extends PortalTestCase
 
         $html = $this->statusBlock($read);
         self::assertStringContainsString('<strong>Visszaigazolva.</strong>', $html);
+        self::assertStringContainsString(
+            '</div><p><strong>Elbírálás alatt.</strong> Kérjük, ne fizess, amíg e-mailben meg nem írjuk a végleges'
+            . ' összeget.</p><h3>Pénzügyek</h3>',
+            $html
+        );
+    }
+
+    public function testTheStateSelectionWhileARequestAwaitsAnAnswer(): void
+    {
+        $awaitingLine = '<p><strong>Elbírálás alatt.</strong> Kérjük, ne fizess, amíg e-mailben meg nem írjuk a'
+            . ' végleges összeget.</p>';
+        $confirmedBox = '<div class="wp-block-group has-background has-light-green-cyan-background-color'
+            . ' has-text-color has-black-color"><p><strong>Visszaigazolva.</strong></p></div>';
+
+        // Awaiting + unconfirmed: the awaiting line replaces „Fizetésre vár.” and no deposit sentence stands.
+        $unconfirmed = $this->stored('12A3');
+        $this->charge($unconfirmed, '48000');
+        $read = $this->askingForAnAnswer($unconfirmed);
+        $this->activate($unconfirmed);
+        $html = $this->statusBlock($read);
+        self::assertStringContainsString($awaitingLine, $html);
+        self::assertStringNotContainsString('Fizetésre vár', $html);
+        self::assertStringNotContainsString('foglaló befizetésével', $html);
+
+        // Awaiting + confirmed: the box stays and the awaiting line stands under it, before the money section.
+        $confirmed = $this->stored('12A6');
+        $this->charge($confirmed, '48000');
+        $this->pay($confirmed, '48000');
+        $this->decide($confirmed, ConfirmationRule::KIND, 'confirmed');
+        $read = $this->askingForAnAnswer($confirmed);
+        $this->activate($confirmed);
+        $html = $this->statusBlock($read);
+        self::assertStringContainsString($confirmedBox . $awaitingLine . '<h3>Pénzügyek</h3>', $html);
+        self::assertStringNotContainsString('Fizetésre vár', $html);
+
+        // No awaiting: unchanged — the plain line when unconfirmed, the box alone when confirmed.
+        $plain = $this->stored('12A9');
+        $this->charge($plain, '48000');
+        $this->activate($plain);
+        $html = $this->statusBlock();
+        self::assertStringContainsString('<p><strong>Fizetésre vár.</strong></p><h3>Pénzügyek</h3>', $html);
+        self::assertStringNotContainsString('Elbírálás alatt', $html);
+
+        $boxed = $this->stored('12K0');
+        $this->charge($boxed, '48000');
+        $this->pay($boxed, '48000');
+        $this->decide($boxed, ConfirmationRule::KIND, 'confirmed');
+        $this->activate($boxed);
+        $html = $this->statusBlock();
+        self::assertStringContainsString($confirmedBox . '<h3>Pénzügyek</h3>', $html);
         self::assertStringNotContainsString('Elbírálás alatt', $html);
     }
 
