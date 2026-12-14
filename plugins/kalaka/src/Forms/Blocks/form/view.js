@@ -599,9 +599,10 @@ function apply(form, { availability, parts, branches }) {
 }
 
 /**
- * Whether a branch just put in opens with an answer (a prefill or a draft value). The server walked the
- * request's answers, which did not have it, so a chain that reads it was judged on an empty field: one
- * more re-fetch is due. It ends by itself, as each branch is put in once.
+ * Whether a branch just put in opens with an answer (a prefill, a draft value, an unticked box, which
+ * the server stores as 0). The server walked the request's answers, which did not have it, so a chain
+ * that reads it was judged on an empty field: one more re-fetch is due. It ends by itself, as each
+ * branch is put in once.
  *
  * @param {HTMLFormElement} form
  * @param {Element[]}       roots the branch roots `apply()` put in
@@ -611,12 +612,16 @@ function broughtAnswers(form, roots) {
 	const answers = answersOf(form);
 
 	return roots.some((root) =>
-		[...root.querySelectorAll('[data-kalaka-field]')].some(
-			(wrapper) =>
-				comparable(
-					answers[wrapper.getAttribute('data-kalaka-field')]
-				) !== ''
-		)
+		[...root.querySelectorAll('[data-kalaka-field]')].some((wrapper) => {
+			const value = answers[wrapper.getAttribute('data-kalaka-field')];
+
+			// An unticked box (false) is an answer, unlike an empty text or no option.
+			return (
+				value !== undefined &&
+				value !== '' &&
+				!(Array.isArray(value) && value.length === 0)
+			);
+		})
 	);
 }
 

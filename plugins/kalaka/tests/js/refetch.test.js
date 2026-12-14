@@ -1,4 +1,5 @@
 import {
+	consent,
 	anchor,
 	AVAILABILITY_URL,
 	branch,
@@ -531,25 +532,49 @@ describe('a withheld branch arriving in branches (#383)', () => {
 		expect(supporter.closest('[data-kalaka-chain]').hidden).toBe(false);
 	});
 
-	test('an inserted field opening with an answer is sent in one more re-fetch', async () => {
-		const prefilled = answer('extra');
-		prefilled.branches = {
-			0: branch(
-				0,
-				0,
-				text('supporter').replace('<input', '<input value="Elek"'),
-				true
-			),
+	/** The withheld branch arrives holding `inner`; an answer-driven chain 1 after it reads its field. */
+	async function arriveWith(inner, value) {
+		const page = form(
+			radios('fee', ['basic', 'extra']) +
+				anchor(0) +
+				branch(0, 1, text('plain_note'), true) +
+				branch(1, 0, off(text('reads_it'))),
+			{ triggers: ['fee', 'supporter'] }
+		);
+		const withChain = (held) => {
+			const response = answer('extra');
+			response.availability.chains = [0, held];
+			response.availability.fields.reads_it = held === 0;
+			response.branches = { 0: branch(0, 0, inner, true) };
+
+			return response;
 		};
-		globalThis.fetch.mockResolvedValue(respond(200, prefilled));
-		await load(withheldPage);
+		// The first walk had no value for the field; the second one, which has it, holds chain 1.
+		globalThis.fetch
+			.mockResolvedValueOnce(respond(200, withChain(null)))
+			.mockResolvedValue(respond(200, withChain(0)));
+		await load(page);
 		choose(root(), 'fee', 'extra');
 		await settle();
 
-		// The first request could not know the value; the second carries it, and inserting nothing new ends it.
+		// Two requests: inserting nothing new on the second ends it.
 		expect(globalThis.fetch).toHaveBeenCalledTimes(2);
 		expect(sentBody(0).answers).not.toHaveProperty('supporter');
-		expect(sentBody(1).answers.supporter).toBe('Elek');
+		expect(sentBody(1).answers.supporter).toBe(value);
+		const reads = document.querySelector('[name="reads_it"]');
+		expect(reads.closest('[data-kalaka-chain]').hidden).toBe(false);
+		expect(reads.disabled).toBe(false);
+	}
+
+	test('an inserted field opening with a value is sent in one more re-fetch', async () => {
+		await arriveWith(
+			text('supporter').replace('<input', '<input value="Elek"'),
+			'Elek'
+		);
+	});
+
+	test('an inserted unticked box is an answer too, and is sent in one more re-fetch', async () => {
+		await arriveWith(consent('supporter'), false);
 	});
 
 	test('a withheld chain inside an answer-driven branch lands at its anchor there', async () => {

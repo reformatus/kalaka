@@ -10,7 +10,6 @@ use Kalaka\Forms\Api\AnswerSet;
 use Kalaka\Forms\Api\DraftClaimChoice;
 use Kalaka\Forms\Api\Form;
 use Kalaka\Forms\Api\FormAvailability;
-use Kalaka\Forms\Api\FormBranch;
 use Kalaka\Forms\Api\FormCaching;
 use Kalaka\Forms\Api\FormDefinition;
 use Kalaka\Forms\Api\FormField;
@@ -241,11 +240,17 @@ final class FormRoutes
         }
         $step = $this->host->accountStep($form);
         $here = $body['account'] ?? null;
-        // Whether the account block sits in a branch that is sent through `branches`.
-        $inBranch = $definition->account !== null && array_filter(
-            $definition->account->branches,
-            static fn (FormBranch $branch): bool => in_array($branch->chain, $definition->withheldChains(), true)
-        ) !== [];
+        // Whether `branches` carries the account block: it sits in a withheld chain, and every withheld chain
+        // around it holds the branch it is in.
+        $inBranch = false;
+        foreach ($definition->account->branches ?? [] as $branch) {
+            if (in_array($branch->chain, $definition->withheldChains(), true)) {
+                $inBranch = $availability->heldBranch($branch->chain) === $branch->index;
+                if (!$inBranch) {
+                    break;
+                }
+            }
+        }
         // The form's page, found on the server once and only for a logged-in request that needs it (the account
         // part, or the account block in a branch sent below): a guest's re-fetch never runs the page scan
         // (`SignUp::page()`, a site-wide content read) on this open route.
