@@ -47,7 +47,7 @@ final class PaymentReporter
             $items = [];
             // An item's coupon part (requested − charged) always counts as paid when the order holds
             // coupon items, however the coupon got onto the order; a manual price edit without a coupon
-            // item is never counted. [UNAPPROVED N2013]
+            // item is never counted.
             $hasCouponItems = $mine->order->get_items('coupon') !== [];
             foreach ($mine->items() as $item) {
                 $coupon = null;

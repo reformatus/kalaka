@@ -102,7 +102,7 @@ WooCommerce is the WooCommerce integration: one extension plugin,
   a fee line to an item. A malformed stored value is read as no surcharge and reported.
 - An item's coupon part always counts as paid when the order holds coupon items, however the coupon
   got onto the order; a manual price edit without a coupon item is never counted.
-  [UNAPPROVED N2013] The card surcharge fee line stays computed at order creation from the amount
+  The card surcharge fee line stays computed at order creation from the amount
   before any coupon. A coupon that brings the total to zero completes the order without the gateway,
   and the coupon part is still recorded.
 - A paid order is recorded by one function, `PaymentReporter::recordPaidIfPaid()`, from

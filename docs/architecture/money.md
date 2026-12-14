@@ -499,7 +499,7 @@ flowchart LR
   coupon items) always counts as paid, however the coupon got onto the order;
   a manual price edit without a coupon is never counted. A coupon that brings
   the total to zero completes the order without the gateway, and the coupon
-  part is still recorded. [UNAPPROVED N2013]
+  part is still recorded.
 - Wallet top-ups are their own requests and never mix with registration
   payments ([Deferred](deferred.md)).
 
