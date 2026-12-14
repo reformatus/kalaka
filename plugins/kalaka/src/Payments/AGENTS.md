@@ -36,7 +36,6 @@ use cases that record what it reports
   (so a double click's second start then replaces the first's never-paid request), and is refused as
   `CardPaymentInFlight` while the latest request is in flight
   at the provider (processing, or paid and not yet recorded) or the lock is not got within the wait.
-  [R612]
   `Paid` means paid and not yet reported as recorded: a provider answers null or a newer request once its report
   is recorded, and core also checks the ledger for the request's lines (key prefix
   `online:<provider>:order:<request>:`) before it treats a paid request as in flight.

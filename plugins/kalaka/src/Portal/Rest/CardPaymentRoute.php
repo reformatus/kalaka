@@ -33,7 +33,7 @@ use Kalaka\Portal\CardRefusalCookie;
  * A stale `wp_rest` nonce in the form's `_wpnonce` is refused by WordPress's own cookie check
  * (`rest_cookie_invalid_nonce`) before any route runs, on a real request: for a plain (non-JSON) post to this
  * route only, `staleNonce()` on `rest_post_dispatch` turns that into the same 303 and flash cookie a refusal
- * of the route's own nonce gets. [UNAPPROVED N2006]
+ * of the route's own nonce gets.
  *
  * The order always returns to `GET kalaka-portal/v1/card-payment/return?to=<status page>` (`popup=1` added when the
  * start came from a popup), the status page being that same-site address (`backTo()`). The return endpoint sends a
@@ -61,7 +61,7 @@ final class CardPaymentRoute
      */
     public const NONCE_FIELD = 'kalaka_card_nonce';
 
-    /** The id of the status page's card error, as the refused post's fragment names it. [UNAPPROVED N2009] */
+    /** The id of the status page's card error, as the refused post's fragment names it. */
     public const ERROR_ID = 'kalaka-card-error';
 
     public function __construct(private readonly CardPayments $payments = new CardPayments())
@@ -89,7 +89,7 @@ final class CardPaymentRoute
      * On `rest_post_dispatch`: WordPress's cookie check refused this route's plain (non-JSON) post before any
      * route ran, because the form's `_wpnonce` (a `wp_rest` nonce) was stale (`rest_cookie_invalid_nonce`):
      * the person opened the page, then logged out or the session ended, or the page was cached and the click came
-     * a day later. [UNAPPROVED N2006] That refusal becomes the same answer the route's own refusal gets: a 303
+     * a day later. That refusal becomes the same answer the route's own refusal gets: a 303
      * to the same-site status page (the popup return endpoint from a popup), with the `kalaka_card_nonce_invalid`
      * flash cookie, `no-store`. JSON requests and every other route keep WordPress's refusal unchanged.
      *
@@ -120,7 +120,7 @@ final class CardPaymentRoute
         return $redirect;
     }
 
-    /** The status page with the card error's fragment, so the browser moves focus to it. [UNAPPROVED N2009] */
+    /** The status page with the card error's fragment, so the browser moves focus to it. */
     private static function errorUrl(string $statusPage): string
     {
         return explode('#', $statusPage, 2)[0] . '#' . self::ERROR_ID;
@@ -180,7 +180,7 @@ final class CardPaymentRoute
             // flash cookie (never in the address, so a reload does not show the refusal again).
             $refusal = Boundary::shown('REST card payment', $e)->errorCode();
             // From a popup the refusal shows on the close page; the status page shows it from the cookie, and
-            // the fragment moves focus to it, as a refused withdrawal's does. [UNAPPROVED N2009]
+            // the fragment moves focus to it, as a refused withdrawal's does.
             $url = $popup ? $returnTo : self::errorUrl($statusPage);
         }
 

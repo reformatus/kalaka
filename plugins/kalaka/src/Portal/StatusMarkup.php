@@ -226,7 +226,7 @@ final class StatusMarkup
     private static function moneySection(RegistrationStatusView $view, bool $card = false): string
     {
         $button = $card ? self::payByCard($view) : '';
-        // Where the card buttons stand, above them; with none there it stands alone. [UNAPPROVED N2007]
+        // Where the card buttons stand, above them; with none there it stands alone.
         $error = self::cardError($view);
         if (!$view->showsMoney()) {
             return $error . $button;
@@ -472,7 +472,7 @@ final class StatusMarkup
     /**
      * A refused card payment: the same alert a refused withdrawal shows (`role="alert"`, `tabindex="-1"`, the
      * theme adapter's error colour through `ThemeStyle::errorColor()`), at the card buttons' place.
-     * [UNAPPROVED N2007] It never shows the code itself.
+     * It never shows the code itself.
      */
     private static function cardError(RegistrationStatusView $view): string
     {
@@ -487,7 +487,7 @@ final class StatusMarkup
     }
 
     /**
-     * [UNAPPROVED N2007] What a refused card payment shows, by the route's code (T1533 to T1536 are the
+     * What a refused card payment shows, by the route's code (T1533 to T1536 are the
      * owner's, 2026-12-14): the stale-page codes share one text, and any other code gets the generic text of
      * `kalaka_system_failure`.
      */
