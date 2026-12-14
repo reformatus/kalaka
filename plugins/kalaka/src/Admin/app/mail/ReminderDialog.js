@@ -111,6 +111,7 @@ export function ImmediateModal( { texts, count, variant, onConfirm, close } ) {
 					variant="primary"
 					onClick={ go }
 					disabled={ busy }
+					accessibleWhenDisabled
 					isBusy={ busy }
 				>
 					{ label }
@@ -235,6 +236,8 @@ export function ReminderSettingsModal( {
 					variant="primary"
 					onClick={ save }
 					disabled={ busy }
+					// The focus stays here while busy, so the warning window can give it back.
+					accessibleWhenDisabled
 					isBusy={ busy }
 				>
 					{ texts.save }
