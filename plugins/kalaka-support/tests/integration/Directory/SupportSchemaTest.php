@@ -17,7 +17,7 @@ final class SupportSchemaTest extends WP_UnitTestCase
         global $wpdb;
 
         self::assertTrue(LoadState::current()->isOpen());
-        self::assertSame(2, (int) get_option('kalaka_schema_support'));
+        self::assertSame(3, (int) get_option('kalaka_schema_support'));
 
         $table = $wpdb->prefix . 'kalaka_support_nodes';
         $tables = (new Module())->schema()->tables;
@@ -84,6 +84,7 @@ final class SupportSchemaTest extends WP_UnitTestCase
                 'amount' => ['decimal(26,8)', null, null],
                 'currency' => ['char(3)', 'utf8mb4', 'utf8mb4_nopad_bin'],
                 'needs_request' => ['tinyint(1) unsigned', null, null],
+                'automatic' => ['tinyint(1) unsigned', null, null],
                 'seat_limit' => ['int(10) unsigned', null, null],
                 'version' => ['int(10) unsigned', null, null],
             ],

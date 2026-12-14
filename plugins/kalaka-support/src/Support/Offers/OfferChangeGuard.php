@@ -12,7 +12,10 @@ use Kalaka\Support\Api\Offer;
  * The rule that keeps a settings save from taking something from somebody (Q-B0-6, [UNAPPROVED N99]): an offer
  * an open (`registered` or `waitlisted`) registration has selected cannot be removed or have its "must be
  * requested" flag flipped (a line or a refusal would be taken or overridden), judged by the one shared read
- * `Registrations::openHolds()`. Switching an offer off, or flipping its flag, counts as removing a chosen item: the
+ * `Registrations::openHolds()`. Turning a selected offer automatic while an open registration has selected it is
+ * refused the same way; turning automatic off, or removing or changing an automatic offer, is an ordinary price
+ * change. Switching an offer off, or flipping
+ * its flag, counts as removing a chosen item: the
  * guard calls `Registrations::refuseRemovingChosen()` and lets it throw core's `ItemChosen` (`kalaka_item_chosen`),
  * one refusal and one code; it throws nothing of its own. [UNAPPROVED N699] A
  * limit may be added, lowered or raised at any time (every chooser holds a seat row, so the count is right): a
@@ -60,7 +63,9 @@ final class OfferChangeGuard
         }
         foreach ($stored as $key => $record) {
             $next = $kept[$key] ?? null;
-            $changes = $next === null || $record->needsRequest !== $next->needsRequest;
+            // Nobody selected an automatic offer, even if a form still shows the consent of its selected days.
+            $changes = !$record->automatic
+                && ($next === null || $record->needsRequest !== $next->needsRequest || $next->automatic);
             if ($changes) {
                 $this->registrations->refuseRemovingChosen($eventId, $key, '1');
             }
