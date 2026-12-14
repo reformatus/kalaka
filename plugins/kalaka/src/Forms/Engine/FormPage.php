@@ -457,19 +457,15 @@ final class FormPage
             if ($type === null) {
                 continue;
             }
-            foreach ($type->script_handles ?? [] as $handle) {
-                wp_enqueue_script($handle);
+            foreach ([...$type->script_handles, ...$type->view_script_handles] as $handle) {
+                if ($handle !== '') {
+                    wp_enqueue_script($handle);
+                }
             }
-            foreach ($type->view_script_handles ?? [] as $handle) {
-                wp_enqueue_script($handle);
-            }
-            foreach ($type->view_script_module_ids ?? [] as $handle) {
+            foreach ($type->view_script_module_ids as $handle) {
                 wp_enqueue_script_module($handle);
             }
-            foreach ($type->style_handles ?? [] as $handle) {
-                wp_enqueue_style($handle);
-            }
-            foreach ($type->view_style_handles ?? [] as $handle) {
+            foreach ([...$type->style_handles, ...$type->view_style_handles] as $handle) {
                 wp_enqueue_style($handle);
             }
         }

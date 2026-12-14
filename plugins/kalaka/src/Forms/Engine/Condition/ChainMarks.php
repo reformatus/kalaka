@@ -140,9 +140,6 @@ final class ChainMarks
     public static function branchOf(array $blocks, int $chain, int $branch): ?array
     {
         foreach ($blocks as $block) {
-            if (!is_array($block)) {
-                continue;
-            }
             if (self::of($block) === [$chain, $branch]) {
                 return $block;
             }
