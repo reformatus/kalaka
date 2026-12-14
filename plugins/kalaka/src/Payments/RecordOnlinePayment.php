@@ -13,7 +13,7 @@ use Kalaka\Payments\Api\PaidRequest;
  * Records a paid payment request: per item one negative `payment` line for the card money, source
  * `<provider>_order`, key `online:<provider>:order:<request>:<item>`, and one `coupon` line for a coupon part,
  * keyed with a `:coupon` suffix; `paidAt` the request's. Run as the system by `OnlinePayments`,
- * which builds the input from the report (`inputOf()`). Returns how many lines it wrote.
+ * which builds the input from the report (`inputOf()`). Returns how many items it wrote lines for.
  */
 final class RecordOnlinePayment extends RecordOnline
 {

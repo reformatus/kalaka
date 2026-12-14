@@ -24,6 +24,7 @@ use Kalaka\Mail\Body\MailBlocks;
 use Kalaka\Mail\Body\MailRenderer;
 use Kalaka\Mail\BodyUnusable;
 use Kalaka\Mail\Sender;
+use Kalaka\Portal\Api\MailMoney;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Tests\Integration\Foundation\AdminProbe;
 
@@ -157,6 +158,19 @@ final class MoneyMailTest extends MailBodyTestCase
         $html = (new MailRenderer())
             ->render($this->event, 'payment_recorded', $this->key(), self::now(), $online)->html;
         self::assertSame('Befizetés 2 000 Ft Online 2026. november 29.', self::text($html));
+    }
+
+    public function testACouponLineReadsAsCouponInTheMailAndForConditions(): void
+    {
+        $coupon = $this->line('coupon', '-3000', null, '2026-11-29');
+
+        self::assertSame(
+            'Befizetés 3 000 Ft Kupon 2026. november 29.',
+            self::text($this->render($this->keys(), 'payment_recorded', $coupon))
+        );
+        $movement = (new MailMoney())->movement($this->key(), $coupon);
+        self::assertSame('Kupon', $movement?->row->methodLabel);
+        self::assertSame('coupon', $movement?->methodId);
     }
 
     public function testACorrectionLineUsedAsACauseReadsAsNone(): void

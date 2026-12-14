@@ -122,7 +122,7 @@ final class MailValues
      * The money movement behind a "payment recorded" mail, read from its cause, the ledger line (owner topic 15, Q7).
      * `payment.amount` is the amount without a sign; `payment.direction` a choice of `in` or `out`, with the text
      * „Befizetés” or „Visszafizetés”; `payment.method` a choice, the method's word („Átutalás”, „Készpénz”,
-     * „Bankkártya” or „Online”); `payment.date` the value day, as the date sentences of a page read.
+     * „Bankkártya”, „Online” or „Kupon”); `payment.date` the value day, as the date sentences of a page read.
      * They are declared in every mail and none outside "payment recorded". [UNAPPROVED T6]
      */
     public const PAYMENT_AMOUNT = 'payment.amount';
