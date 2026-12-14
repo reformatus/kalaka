@@ -43,9 +43,12 @@ page, and the account area
   one amount for each payer that owes, each other payer's under its label;
   while a missing deposit is smaller than the participant's balance, the
   participant's row becomes a „Foglaló” row and a „Teljes összeg” row, and the
-  same two rows say „(te fizeted)” when another payer owes too. A balance below
-  zero shows as an
-  overpayment, never as a negative amount to pay. Only the last row is bold:
+  same two rows say „(te fizeted)” when another payer owes too. While a request
+  awaits an answer the state says „Elbírálás alatt.” — under the confirmed box
+  when confirmed, replacing the waiting line when unconfirmed — and the card
+  payment, transfer and deadline lines are already hidden by their own rules.
+  A balance below zero shows as an overpayment,
+  never as a negative amount to pay. Only the last row is bold:
   „Még fizetendő”, or „Túlfizetés” when overpaid, whether or not anything is payable now. [R530]
 - The money table is built from `ParticipantMoney` alone (`StatusMarkup`; the mail look is `MailMarkup`, reached
   through `Api\MailMoney`), with the owner's words in `MoneyWords`; the owed lines are the read's, signed, the base
