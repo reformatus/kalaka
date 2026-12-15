@@ -65,7 +65,7 @@ final class PrefillingHost implements FormHost
     public function saveDraft(
         Form $form,
         int $version,
-        AnswerSet $answers,
+        ?AnswerSet $answers,
         int $page,
         int $claims,
         Actor $actor

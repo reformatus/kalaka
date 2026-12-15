@@ -318,6 +318,11 @@ final class FormPage
             // The popup's texts (`Blocks/form/claim.js`), the count in merge's line.
             $data['draftClaimTexts'] = DraftClaimTexts::popup($draft->linkChanges, $draft->guestChoice);
         }
+        if ($draft->page > 0) {
+            // The page the draft was left on (#400): the form opens on it (or the nearest earlier page that
+            // shows), so a login on a later page returns there.
+            $data['draftPage'] = $draft->page;
+        }
         if ($draft->claimNotice !== null) {
             // The choice that settled the claim, on the load after it, and its one-line notice, shown once
             // above the form by the form's script.

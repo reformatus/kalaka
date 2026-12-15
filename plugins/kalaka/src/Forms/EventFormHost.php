@@ -497,14 +497,15 @@ final class EventFormHost implements FormHost
             $draft->linkChanges,
             $notice,
             $draft->guestStart,
-            $draft->guestChoice
+            $draft->guestChoice,
+            $draft->page
         );
     }
 
     public function saveDraft(
         Form $form,
         int $version,
-        AnswerSet $answers,
+        ?AnswerSet $answers,
         int $page,
         int $claims,
         Actor $actor
@@ -531,8 +532,10 @@ final class EventFormHost implements FormHost
         }
         // A guest's save (owner ruling 2026-11-26): the first one creates the guest draft and gives the cookie,
         // lasting until the event's registration closes; the same draft, cookie and lifetime as a handoff's.
+        // A page-only save ($answers null, #400) creates nothing and sets no cookie, so it needs no closing
+        // instant; its rate limit is the same one below.
         $closes = $this->event($form)?->registrationCloses;
-        if ($closes === null) {
+        if ($closes === null && $answers !== null) {
             $error = new NotFound();
             throw $error;
         }
@@ -540,6 +543,7 @@ final class EventFormHost implements FormHost
         if ($token === null || !$this->drafts->holdsOf($form->id, $token)) {
             // A save that creates a row counts like a handoff, per address (`SubmitGuard::checkHandoff()`); a
             // save into the draft the cookie names is bounded by the body limit, as a logged-in person's is.
+            // A page-only save that names no draft of the form counts here too, as it did as a creating save.
             $this->guard->checkHandoff($actor);
         }
         $kept = $this->drafts->save($form->eventId, $form->id, $version, $answers, $page, $claims, $actor, $token);

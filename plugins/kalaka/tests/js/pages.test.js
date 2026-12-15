@@ -18,6 +18,14 @@ import {
 
 const REQUIRED = 'Ezt a mezőt ki kell töltened.';
 
+const DRAFT_URL = 'http://example.test/wp-json/kalaka-portal/v1/forms/12/draft';
+const CLAIM_URL = DRAFT_URL + '/claim';
+
+const draftCalls = () =>
+	globalThis.fetch.mock.calls.filter(([url]) => url === DRAFT_URL);
+const draftPages = () =>
+	draftCalls().map(([, options]) => JSON.parse(options.body).page);
+
 const off = (markup) => markup.replace(/<input /g, '<input disabled ');
 
 // Page 0: the basics and how the person takes part (the trigger); page 1 only for camp, page 2 only for
@@ -35,6 +43,27 @@ const markup = form(
 		page(4, checkboxes('programs', ['a', 'b']), { title: 'Programok' }),
 	{ triggers: ['mode'], pages: [true, false, false, false, true] }
 );
+
+/** The same pages with a draft route, and whatever context a test adds. */
+const paged = (extra = {}) =>
+	form(
+		page(0, text('name') + radios('mode', ['camp', 'day', 'young']), {
+			title: 'Alapadatok',
+		}) +
+			page(1, off(text('room')), { title: 'Szállás' }) +
+			page(2, off(text('arrival'))) +
+			page(3, '<p id="info">Csak 14 éves kortól.</p>', {
+				title: 'Sajnáljuk',
+				terminal: true,
+			}) +
+			page(4, checkboxes('programs', ['a', 'b']), { title: 'Programok' }),
+		{
+			triggers: ['mode'],
+			pages: [true, false, false, false, true],
+			draftUrl: DRAFT_URL,
+			...extra,
+		}
+	);
 
 const root = () => document.querySelector('form');
 const pageEl = (number) =>
@@ -93,6 +122,10 @@ beforeEach(() => {
 	submitAnswer = respond(200, { repeated: false, after_submit: '<p id="thanks">ok</p>' });
 	globalThis.fetch = jest.fn(async (url, options) => {
 		const body = JSON.parse(options.body);
+		if (url === DRAFT_URL) {
+			return respond(200, { saved: true });
+		}
+
 		return url === AVAILABILITY_URL
 			? respond(200, availability(body))
 			: submitAnswer;
@@ -467,5 +500,177 @@ describe('a multi-page form', () => {
 		expect(answers[1].page).toBe(0);
 		expect(most).toBe(1);
 		expect(visible()).toEqual([1]);
+	});
+});
+
+// #400: a load opens on the draft's page and a page move saves it at once.
+describe('the draft page', () => {
+	test('opens on the page the draft was left on, scrolls to the form and focuses its title, and saves nothing at start-up', async () => {
+		await load(paged({ draftPage: 4 }));
+
+		expect(visible()).toEqual([4]);
+		expect(window.history.state).toMatchObject({ kalakaForm: 12, kalakaPage: 4 });
+		expect(document.activeElement).toBe(pageEl(4).querySelector('h2'));
+		expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+		expect(draftCalls()).toHaveLength(0);
+	});
+
+	test('a draft page that does not show falls back to the nearest earlier page that shows, else the first', async () => {
+		await load(paged({ draftPage: 2 }));
+
+		expect(visible()).toEqual([0]);
+		expect(window.history.state).toMatchObject({ kalakaPage: 0 });
+		expect(draftCalls()).toHaveLength(0);
+	});
+
+	test('a terminal draft page falls back to the nearest earlier page that shows and is not terminal', async () => {
+		await load(
+			paged({ draftPage: 3, pages: [true, true, false, true, true] })
+		);
+
+		expect(visible()).toEqual([1]);
+		expect(window.history.state).toMatchObject({ kalakaPage: 1 });
+		expect(draftCalls()).toHaveLength(0);
+	});
+
+	test('a draft page out of range falls back to the last page that shows', async () => {
+		await load(paged({ draftPage: 99 }));
+
+		expect(visible()).toEqual([4]);
+		expect(draftCalls()).toHaveLength(0);
+	});
+
+	test('Tovább, Vissza and the browser buttons save the draft at once with the page shown, though no answer changed', async () => {
+		await load(paged());
+		await fillFirstPage('camp');
+
+		await clickNext();
+		expect(visible()).toEqual([1]);
+		expect(draftPages()).toEqual([1]);
+
+		backButton().click();
+		await settle();
+		expect(visible()).toEqual([0]);
+		expect(draftPages()).toEqual([1, 0]);
+
+		window.history.forward();
+		await settle();
+		await settle();
+		expect(visible()).toEqual([1]);
+		expect(draftPages()).toEqual([1, 0, 1]);
+	});
+
+	test('a jump to the earliest error page after a refused send saves that page', async () => {
+		await load(paged());
+		await fillFirstPage('camp');
+		await clickNext();
+		await clickNext();
+		expect(visible()).toEqual([4]);
+		submitAnswer = respond(400, {
+			code: 'kalaka_invalid_answers',
+			message: 'Javítsd a megjelölt mezőket.',
+			data: { status: 400, fields: { room: REQUIRED } },
+		});
+
+		submit(root());
+		await settle();
+
+		expect(visible()).toEqual([1]);
+		expect(draftPages()).toEqual([1, 4, 1]);
+	});
+
+	test('a bare move saves nothing while draftStart is set; the first typed answer does, carrying the page', async () => {
+		await load(paged({ draftStart: true, draftPage: 1, pages: [true, true, false, false, true] }));
+
+		backButton().click();
+		await settle();
+
+		expect(visible()).toEqual([0]);
+		expect(draftCalls()).toHaveLength(0);
+
+		type(root(), 'name', 'Minta Anna');
+		expect(draftCalls()).toHaveLength(1);
+		expect(JSON.parse(draftCalls()[0][1].body).page).toBe(0);
+	});
+
+	test('the first typed answer on a later page carries that page', async () => {
+		await load(paged({ draftStart: true, draftPage: 1, pages: [true, true, false, false, true] }));
+
+		type(root(), 'room', 'Kati');
+
+		expect(draftCalls()).toHaveLength(1);
+		expect(JSON.parse(draftCalls()[0][1].body).page).toBe(1);
+	});
+
+	test('a bare move sends only the version, the page and the claim count; a move with answers waiting sends both', async () => {
+		await load(paged());
+		await fillFirstPage('camp');
+
+		await clickNext();
+		expect(visible()).toEqual([1]);
+		const withAnswers = JSON.parse(draftCalls()[0][1].body);
+		expect(withAnswers.answers).toEqual(
+			expect.objectContaining({ name: 'Minta Anna', mode: 'camp' })
+		);
+		expect(withAnswers.page).toBe(1);
+
+		backButton().click();
+		await settle();
+		expect(visible()).toEqual([0]);
+
+		const bare = JSON.parse(
+			draftCalls()[draftCalls().length - 1][1].body
+		);
+		expect(bare).toEqual({ version: 34, page: 0, claims: 0 });
+		expect(bare).not.toHaveProperty('answers');
+	});
+
+	test('a draft save due while one is in flight goes out after it, carrying the latest page', async () => {
+		await load(paged());
+		await fillFirstPage('camp');
+		const pending = [];
+		const real = globalThis.fetch.getMockImplementation();
+		globalThis.fetch.mockImplementation((url, options) => {
+			if (url === DRAFT_URL) {
+				return new Promise((resolve) => {
+					pending.push(resolve);
+				});
+			}
+
+			return real(url, options);
+		});
+
+		await clickNext();
+		expect(visible()).toEqual([1]);
+		expect(draftCalls()).toHaveLength(1);
+		expect(pending).toHaveLength(1);
+
+		backButton().click();
+		await settle();
+		expect(visible()).toEqual([0]);
+		// No second post while the first is in flight: it would land out of order.
+		expect(draftCalls()).toHaveLength(1);
+
+		pending[0](respond(200, { saved: true }));
+		await settle();
+		await settle();
+
+		expect(draftCalls()).toHaveLength(2);
+		const followUp = JSON.parse(draftCalls()[1][1].body);
+		expect(followUp.page).toBe(0);
+		expect(followUp).not.toHaveProperty('answers');
+
+		pending[1](respond(200, { saved: true }));
+		await settle();
+	});
+
+	test('a page move saves nothing while a claim choice waits', async () => {
+		await load(paged({ draftPage: 1, draftClaimUrl: CLAIM_URL, pages: [true, true, false, false, true] }));
+
+		backButton().click();
+		await settle();
+
+		expect(visible()).toEqual([0]);
+		expect(draftCalls()).toHaveLength(0);
 	});
 });

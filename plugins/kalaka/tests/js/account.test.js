@@ -51,7 +51,7 @@ function server({ nonce = NONCE, submitted = { after_submit: '<p>ok</p>' }, refu
 			refused = null;
 			return { ok: answer.after_submit !== undefined, status: answer.after_submit ? 200 : 403, json: async () => answer };
 		}
-		const answer = { availability: { fields: {}, chains: [], errors: {}, pages: [] }, parts: {} };
+		const answer = { availability: { fields: {}, chains: [], errors: {}, pages: [true, true] }, parts: {} };
 		if (body.account !== undefined) {
 			answer.account = { html: loggedIn, filled: { mail: 'teszt.anna@example.org' } };
 		}
@@ -245,6 +245,104 @@ describe('a draft saved before the login', () => {
 			false
 		);
 		expect(accountBlock().getAttribute('data-kalaka-account')).toBe('out');
+	});
+
+	test('the save before the reload carries the page moved to, so the reload returns there (#400)', async () => {
+		const calls = server();
+		let draftsAtReload = null;
+		reloadPage.mockImplementation(() => {
+			draftsAtReload = calls.filter((call) => call.url === DRAFT_URL);
+		});
+		await load(
+			form(block() + page(0, text('name')) + page(1, text('note')), {
+				...guestDraft,
+				pages: [true, true],
+			})
+		);
+		type(root(), 'name', 'Teszt Anna');
+		document.querySelector('[data-kalaka-next]').click();
+		await settle();
+		await settle();
+
+		message();
+		await settle();
+		await settle();
+		await settle();
+
+		expect(reloadPage).toHaveBeenCalledTimes(1);
+		expect(draftsAtReload).toHaveLength(1);
+		expect(JSON.parse(draftsAtReload[0].options.body).page).toBe(1);
+		expect(draftsAtReload[0].options.headers['X-WP-Nonce']).toBeUndefined();
+	});
+
+	test('a pending bare page move goes out before the reload, with no answers (#400)', async () => {
+		const calls = [];
+		let drafts = 0;
+		globalThis.fetch = jest.fn(async (url, options = {}) => {
+			calls.push({ url, options });
+			if (url === NONCE_URL) {
+				return { ok: true, status: 200, text: async () => NONCE };
+			}
+			if (url === DRAFT_URL) {
+				drafts += 1;
+
+				return drafts === 2
+					? respond(500, { code: 'kalaka_internal' })
+					: respond(200, { saved: true });
+			}
+
+			return respond(200, {
+				availability: {
+					fields: {},
+					chains: [],
+					errors: {},
+					pages: [true, true],
+				},
+				parts: {},
+			});
+		});
+		let draftsAtReload = null;
+		reloadPage.mockImplementation(() => {
+			draftsAtReload = calls.filter((call) => call.url === DRAFT_URL);
+		});
+		await load(
+			form(block() + page(0, text('name')) + page(1, text('note')), {
+				...guestDraft,
+				pages: [true, true],
+			})
+		);
+		type(root(), 'name', 'Teszt Anna');
+		document.querySelector('[data-kalaka-next]').click();
+		await settle();
+		await settle();
+		// Back to page 0: the page-only save that follows fails, so the page stays pending.
+		document.querySelector('[data-kalaka-back]').click();
+		await settle();
+		await settle();
+		await settle();
+
+		message();
+		await settle();
+		await settle();
+		await settle();
+
+		expect(reloadPage).toHaveBeenCalledTimes(1);
+		expect(draftsAtReload).toHaveLength(3);
+		expect(JSON.parse(draftsAtReload[1].options.body)).toEqual({
+			version: 34,
+			page: 0,
+			claims: 0,
+		});
+		// The flush resends exactly that pending page-only save, as the guest, before the reload.
+		expect(JSON.parse(draftsAtReload[2].options.body)).toEqual({
+			version: 34,
+			page: 0,
+			claims: 0,
+		});
+		expect(JSON.parse(draftsAtReload[2].options.body)).not.toHaveProperty(
+			'answers'
+		);
+		expect(draftsAtReload[2].options.headers['X-WP-Nonce']).toBeUndefined();
 	});
 
 	test('with no guest draft the form refreshes in place, as before', async () => {

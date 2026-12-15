@@ -290,7 +290,8 @@ describe('clearing an optional single choice (#407)', () => {
 		});
 
 		pressAndClick(radio('fee', 'basic'), radio('fee', 'basic'));
-		jest.advanceTimersByTime(3000);
+		// Draft saves are serialised (#400): the follow-up goes out once the save in flight settles.
+		await jest.advanceTimersByTimeAsync(3000);
 
 		const last = JSON.parse(draftCalls().at(-1)[1].body);
 		expect(last.answers).not.toHaveProperty('fee');
