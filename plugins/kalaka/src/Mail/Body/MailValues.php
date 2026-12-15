@@ -48,20 +48,20 @@ use Kalaka\Registrations\Api\SecretLinks;
  * `PaymentView::paymentDue` minus one day in the site time zone), or none wherever the page shows no deadline
  * line: no payment-due N, a request awaiting an answer, nothing due, a withdrawn or removed registration with a
  * fee still due, a waitlisted registration or a closed event. It is the page's one rule,
- * `RegistrationStatusView::paymentDeadlineDay()`, through `Portal\Api\MailMoney`, and made only for a body that
+ * `RegistrationStatusView::paymentDeadlineDay()`, through `Portal\Api\MailMoney`, and made only for a body or the layout that
  * mentions the key (an inline value or a condition), so a mail that never reads it costs no status read.
  * [UNAPPROVED N1800]
  *
  * The amount still needed, `registration.amount_needed`: a number with its money text (D3), the missing deposit on
  * an event with a deposit and otherwise the participant's balance rounded up, and none where the page offers
- * nothing. Made through `Portal\Api\MailMoney` too, and only for a body that mentions it.
+ * nothing. Made through `Portal\Api\MailMoney` too, and only for a body or the layout that mentions it.
  *
  * Whether the registration is paid in full, `registration.paid_in_full`: a choice of `yes` or `no`, with no
  * display text, like `from_waitlist`, for a condition in the "payment recorded" mail. It is the status page's
  * own last money row across every payer's table (`Portal\Api\MailMoney::paidInFull()`), never the emptiness
  * of `registration.amount_needed` (which is also none once the registration is confirmed, so a deposit alone
  * on an event where the deposit confirms would read as paid in full). Made through `MailMoney` too, and only
- * for a body that mentions the key.
+ * for a body or the layout that mentions the key.
  */
 final class MailValues
 {
@@ -278,11 +278,11 @@ final class MailValues
      * @param \DateTimeImmutable $now the moment `time.now` reads: the sender's, passed down
      * @param list<int> $pages the pages whose link the body places (`pageLinks()`): only those links are made
      * @param ?int $lineId the ledger line that caused a "payment recorded" mail: the `payment.*` keys read it
-     * @param bool $paymentDue whether the body mentions `registration.payment_due`: only then is the status page's
+     * @param bool $paymentDue whether the body or the layout mentions `registration.payment_due`: only then is the status page's
      *        deadline read (one `StatusRead`), else the key is none and no read runs
-     * @param bool $amountNeeded whether the body mentions `registration.amount_needed`: only then is the status
+     * @param bool $amountNeeded whether the body or the layout mentions `registration.amount_needed`: only then is the status
      *        page's read made, else the key is none and no read runs
-     * @param bool $paidInFull whether the body mentions `registration.paid_in_full`: only then is the status
+     * @param bool $paidInFull whether the body or the layout mentions `registration.paid_in_full`: only then is the status
      *        page's read made, else the key is none and no read runs
      * @throws SystemFailure no such registration (`no_registration`) or event (`no_event`), a slot form that
      *         is not usable now, or a field of a type no longer contributed
@@ -354,7 +354,7 @@ final class MailValues
 
     /**
      * The `registration.payment_due` value: the day the status page shows as the payment deadline, or none
-     * wherever it shows no deadline line (`Portal\Api\MailMoney::paymentDeadlineDay()`). Read only for a body that
+     * wherever it shows no deadline line (`Portal\Api\MailMoney::paymentDeadlineDay()`). Read only for a body or the layout that
      * mentions the key. [UNAPPROVED N1800]
      */
     private function paymentDue(RegistrationKey $key): Value
@@ -367,7 +367,7 @@ final class MailValues
     /**
      * The `registration.amount_needed` value: the missing deposit or the participant's balance as the status page
      * reads it, a number with its money text, or none wherever the page offers nothing to pay (D3). Read only for
-     * a body that mentions the key.
+     * a body or the layout that mentions the key.
      */
     private function amountNeeded(RegistrationKey $key): Value
     {
@@ -381,7 +381,7 @@ final class MailValues
     /**
      * The `registration.paid_in_full` value: `yes` when every payer's money table has nothing due, `no`
      * while any payer still owes, and none where the status page shows no money table
-     * (`Portal\Api\MailMoney::paidInFull()`). Read only for a body that mentions the key.
+     * (`Portal\Api\MailMoney::paidInFull()`). Read only for a body or the layout that mentions the key.
      */
     private function paidInFull(RegistrationKey $key): Value
     {
