@@ -594,20 +594,21 @@ final class DraftsTest extends FormsTestCase
         self::assertFalse($this->drafts->opening($this->event, $this->form, $anna->userId, $token)->claimConflict);
     }
 
-    /** #400: settled as keep_draft, the person's draft takes the guest draft's page. */
-    public function testAClaimSettledAsKeepDraftTakesTheGuestDraftsPage(): void
+    /** #400: settled as keep_draft with no choice, the person's draft keeps its own page and form version. */
+    public function testAClaimSettledAsKeepDraftKeepsTheOwnDraftsPage(): void
     {
         $anna = $this->person();
-        $this->save($anna, self::ANSWERS + ['note' => 'a kvízből'], 0);
+        $this->save($anna, self::ANSWERS + ['note' => 'a kvízből'], 1);
         $token = $this->typed(['note' => 'a kvízből', 'name' => 'Teszt Anna']);
 
         self::assertSame(DraftClaimOutcome::Settled, $this->drafts->claim($this->form, $token, $anna));
 
         $rows = $this->draftRows();
         self::assertCount(1, $rows);
-        self::assertSame('2', $rows[0]['page']);
+        self::assertSame('1', $rows[0]['page']);
+        self::assertSame((string) $this->version(), $rows[0]['form_version']);
         self::assertSame('0', $rows[0]['claims']);
-        self::assertSame(2, $this->drafts->opening($this->event, $this->form, $anna->userId, null)->page);
+        self::assertSame(1, $this->drafts->opening($this->event, $this->form, $anna->userId, null)->page);
     }
 
     /** #400: the guest draft becoming the person's keeps its page. */
@@ -622,18 +623,38 @@ final class DraftsTest extends FormsTestCase
         self::assertSame(2, $this->drafts->opening($this->event, $this->form, $anna->userId, null)->page);
     }
 
-    /** #400: whichever choice the person makes, the kept draft takes the guest draft's page. */
-    public function testAChoiceOnAClaimTakesTheGuestDraftsPageWhateverTheChoice(): void
+    /** #400: the page follows the choice: merge and keep_link take the guest draft's page and form version; keep_draft keeps its own. */
+    public function testAChoiceOnAClaimFollowsTheChoiceForThePage(): void
     {
+        self::assertNotSame(1, $this->version());
         foreach ([DraftClaimChoice::Merge, DraftClaimChoice::KeepLink, DraftClaimChoice::KeepDraft] as $choice) {
             $anna = $this->person();
-            $this->save($anna, self::ANSWERS + ['note' => 'saját'], 0);
+            $this->drafts->save(
+                $this->event,
+                $this->form,
+                1,
+                new AnswerSet(self::ANSWERS + ['note' => 'saját']),
+                1,
+                0,
+                $anna
+            );
             $token = $this->typed(['note' => 'a kvízből']);
 
             $this->drafts->resolve($this->event, $this->form, $token, $choice, $anna);
 
+            $ownRows = array_values(array_filter(
+                $this->draftRows(),
+                static fn (array $row): bool => $row['user_id'] === (string) $anna->userId
+            ));
+            self::assertCount(1, $ownRows, $choice->value);
+            $keepDraft = $choice === DraftClaimChoice::KeepDraft;
+            self::assertSame($keepDraft ? '1' : '2', $ownRows[0]['page'], $choice->value);
+            self::assertSame(
+                $keepDraft ? '1' : (string) $this->version(),
+                $ownRows[0]['form_version'],
+                $choice->value
+            );
             $opening = $this->drafts->opening($this->event, $this->form, $anna->userId, null);
-            self::assertSame(2, $opening->page, $choice->value);
             $expected = match ($choice) {
                 DraftClaimChoice::KeepDraft => self::ANSWERS + ['note' => 'saját'],
                 DraftClaimChoice::KeepLink => ['note' => 'a kvízből'],

@@ -90,7 +90,8 @@ final class Drafts
         $changes = $guest === null ? 0 : count($this->changedKeys($formId, $own, $guest));
 
         // While the guest draft waits for the person's choice, its page is the opening one: that is where
-        // the login started. Once it is settled, the kept draft holds that page itself (the claim paths).
+        // the login started. Once settled, the kept draft holds that page itself when the choice took the
+        // guest answers; keep_draft keeps its own page (the claim paths).
         return new FormDraft(
             $own->answers,
             true,
