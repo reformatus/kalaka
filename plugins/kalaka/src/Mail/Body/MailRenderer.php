@@ -137,13 +137,15 @@ final class MailRenderer
                 // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a key, never output
                 throw new SystemFailure('layout ' . $eventId);
             }
-            $rest = str_replace(MailLayout::CONTENT, '', $layout->html);
-            if ($this->renderer->unknownPlaceholders($rest, $this->values->layoutTypes($eventId)) !== []) {
-                // A layout key that has gone stale fails the delivery as an invalid layout does.
-                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and an ID, never output
-                throw new SystemFailure('layout ' . $eventId);
-            }
             [$before, $after] = $layout->parts();
+            $allowed = $this->values->layoutTypes($eventId);
+            foreach ([$before, $after] as $part) {
+                if (str_contains($part, '{{') && $this->renderer->unknownPlaceholders($part, $allowed) !== []) {
+                    // A layout key that has gone stale fails the delivery as an invalid layout does.
+                    // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and an ID, never output
+                    throw new SystemFailure('layout ' . $eventId);
+                }
+            }
             $html = $this->renderer->fillPlaceholders($before, $context)
                 . $html
                 . $this->renderer->fillPlaceholders($after, $context);

@@ -356,6 +356,28 @@ final class MailRendererTest extends MailBodyTestCase
     }
 
 
+    public function testAStoredLayoutThatSplitsAPlaceholderFailsAsALayout(): void
+    {
+        global $wpdb;
+        $event = $this->create();
+        $key = $this->registration($event);
+        $body = $this->document($event, $this->paragraph('Tartalom'));
+        $this->switchOn($event, 'registered', $body);
+        // Written around SetEventMailLayout: each part holds an unclosed `{{`, never the token it spells.
+        $wpdb->insert($wpdb->prefix . 'kalaka_mail_layouts', [
+            'event_id' => $event,
+            'version' => 1,
+            'html' => '<p>{{registration.{{content}}link}}</p>',
+        ]);
+
+        try {
+            (new MailRenderer())->render($event, 'registered', $key, self::now());
+            self::fail('Expected a layout failure.');
+        } catch (SystemFailure $e) {
+            self::assertSame((new SystemFailure())->getMessage() . ' layout ' . $event, $e->getMessage());
+        }
+    }
+
     public function testATemplateThatDoesNotUseTheFrameIsNotWrapped(): void
     {
         $event = $this->create();

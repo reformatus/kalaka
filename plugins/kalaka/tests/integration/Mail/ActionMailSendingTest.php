@@ -419,6 +419,33 @@ final class ActionMailSendingTest extends MailBodyTestCase
         self::assertSame(1, $report->errors);
     }
 
+    public function testAStoredLayoutThatSplitsAPlaceholderIsALayoutErrorNotRenderedFragments(): void
+    {
+        global $wpdb;
+        $event = $this->published();
+        $key = $this->registration($event);
+        $this->switchOn($event, 'registered', $this->document($event, $this->paragraph('Tartalom')));
+        $this->act($key, ActionMail::Registered);
+        // Written around SetEventMailLayout: each part holds an unclosed `{{`, never the token it spells.
+        $wpdb->insert($wpdb->prefix . 'kalaka_mail_layouts', [
+            'event_id' => $event,
+            'version' => 1,
+            'html' => '<p>{{registration.{{content}}link}}</p>',
+        ]);
+
+        $report = $this->realSender()->send();
+
+        self::assertSame([], $this->sent);
+        $row = $this->deliveries()[0];
+        self::assertSame('pending', $row['status']);
+        self::assertSame('1', $row['attempts']);
+        self::assertStringStartsWith('compose ', (string) $row['error']);
+        self::assertStringContainsString('layout ' . $event, (string) $row['error']);
+        self::assertNotNull($report);
+        self::assertSame(1, $report->errors);
+        self::assertFalse($report->paused);
+    }
+
     /** The secret is in no delivery row and in no audit entry. */
     private function assertSecretNowhereStored(): void
     {

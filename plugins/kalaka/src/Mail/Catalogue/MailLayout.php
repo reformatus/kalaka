@@ -38,13 +38,16 @@ final class MailLayout
      */
     public static function hasOtherPlaceholder(string $html, array $allowed): bool
     {
-        if (!str_contains($html, '{{')) {
-            return false;
+        // Check the two parts the renderer fills separately: a placeholder split across `{{content}}` is not
+        // a placeholder in either, and its unclosed `{{` is refused as one.
+        $values = new Values();
+        foreach (self::partsOf($html) as $part) {
+            if (str_contains($part, '{{') && $values->unknownPlaceholders($part, $allowed) !== []) {
+                return true;
+            }
         }
-        // The one exact `{{content}}` is the body's place; any other content spelling stays a placeholder to refuse.
-        $rest = str_replace(self::CONTENT, '', $html);
 
-        return (new Values())->unknownPlaceholders($rest, $allowed) !== [];
+        return false;
     }
 
     /**
@@ -55,14 +58,20 @@ final class MailLayout
      */
     public function parts(): array
     {
-        $at = strpos($this->html, self::CONTENT);
+        return self::partsOf($this->html);
+    }
+
+    /** @return array{string, string} the HTML before and after its first `{{content}}` */
+    private static function partsOf(string $html): array
+    {
+        $at = strpos($html, self::CONTENT);
         if ($at === false) {
-            return [$this->html, ''];
+            return [$html, ''];
         }
 
         return [
-            substr($this->html, 0, $at),
-            substr($this->html, $at + strlen(self::CONTENT)),
+            substr($html, 0, $at),
+            substr($html, $at + strlen(self::CONTENT)),
         ];
     }
 }

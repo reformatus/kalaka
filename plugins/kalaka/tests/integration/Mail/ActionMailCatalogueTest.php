@@ -324,6 +324,8 @@ final class ActionMailCatalogueTest extends MailBodyTestCase
                 '{{content}}{{payment.amount}}',
                 '<p>{{ nev }}</p>{{content}}',
                 "{{content}}{{\n}}",
+                '<p>{{registration.{{content}}link}}</p>',
+                '{{payment.am{{content}}ount}}',
             ] as $html
         ) {
             try {
