@@ -13,11 +13,11 @@ use Kalaka\Mail\Body\MailValues;
 
 /**
  * Sets an event's layout (mail.md, "Configuration": an event-wide layout wraps mails, optional per mail):
- * raw HTML with the placeholder `{{content}}` exactly once and otherwise only placeholders every mail's
- * context holds (`MailValues::layoutTypes()`); any other save, an empty one included, is refused. It is stored
- * as written, with no sanitising: only full access (and WP-CLI, the system) runs it, trusted like
- * `unfiltered_html`. A new event's layout is exactly `{{content}}`. Audited like every use case.
- * [UNAPPROVED R640, T1562]
+ * raw HTML with the placeholder `{{content}}` exactly once and otherwise only typed `{{key}}` placeholders
+ * every mail's context holds (`MailValues::layoutTypes()`); spans, bindings and chains are not read; any other
+ * save, an empty one included, is refused. It is stored as written, with no sanitising: only full access (and
+ * WP-CLI, the system) runs it, trusted like `unfiltered_html`. A new event's layout is exactly `{{content}}`.
+ * Audited like every use case. [UNAPPROVED R640, T1562]
  */
 final class SetEventMailLayout implements AdminUseCase
 {
@@ -71,7 +71,7 @@ final class SetEventMailLayout implements AdminUseCase
      * @return array<string, mixed> the event's mail settings after the change (`EventMailSettings::toArray()`)
      * @throws NotFound when there is no such event
      * @throws LayoutPlaceholderCount when the HTML does not hold `{{content}}` exactly once
-     * @throws LayoutOtherPlaceholder when it holds a placeholder outside the layout's allowed keys
+     * @throws LayoutOtherPlaceholder when it holds a typed placeholder outside the layout's allowed keys
      */
     public function execute(array $input, Context $context): array
     {

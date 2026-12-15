@@ -9,16 +9,14 @@ use Kalaka\Forms\Api\Values;
 
 /**
  * An event's layout: the raw HTML that wraps its mails, with exactly one content placeholder and otherwise
- * only placeholders every mail's context holds (mail.md, "Configuration" and "Content"). Until one is set, it
- * is exactly `{{content}}`. [UNAPPROVED R640]
+ * only typed `{{key}}` placeholders every mail's context holds (mail.md, "Configuration" and "Content").
+ * Inline value spans, bindings and chains are not read in a layout and stay verbatim. Until one is set, it is
+ * exactly `{{content}}`. [UNAPPROVED R640]
  */
 final class MailLayout
 {
     /** The one placeholder of a layout: where the mail's rendered body goes. */
     public const CONTENT = '{{content}}';
-
-    /** The prefix of the token that stands in for `{{content}}` while the Forms renderer fills the layout. */
-    private const SENTINEL = 'kalaka-content-sentinel';
 
     public function __construct(
         public readonly int $eventId,
@@ -50,24 +48,21 @@ final class MailLayout
     }
 
     /**
-     * The layout HTML with `{{content}}` replaced by a sentinel token, and that token: the Forms renderer fills
-     * the layout's own placeholders around it and the already-rendered body is put back in its place.
+     * The stored HTML split at its one `{{content}}`: the part before it and the part after it, filled separately
+     * around the already-rendered body.
      *
-     * @return array{string, string} the template and its sentinel
+     * @return array{string, string} the HTML before and after `{{content}}`
      */
-    public function template(): array
+    public function parts(): array
     {
-        $sentinel = self::SENTINEL;
-        while (str_contains($this->html, $sentinel)) {
-            $sentinel .= '_';
+        $at = strpos($this->html, self::CONTENT);
+        if ($at === false) {
+            return [$this->html, ''];
         }
 
-        return [str_replace(self::CONTENT, $sentinel, $this->html), $sentinel];
-    }
-
-    /** The rendered layout with the sentinel replaced by the already-rendered body. */
-    public static function wrap(string $rendered, string $sentinel, string $body): string
-    {
-        return str_replace($sentinel, $body, $rendered);
+        return [
+            substr($this->html, 0, $at),
+            substr($this->html, $at + strlen(self::CONTENT)),
+        ];
     }
 }

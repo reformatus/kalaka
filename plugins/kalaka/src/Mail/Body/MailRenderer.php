@@ -18,10 +18,11 @@ use Kalaka\Registrations\Api\RegistrationKey;
  * Renders a mail for one registration at send time, from current data (mail.md, "Content" and "Sending"):
  * the mail's body rendered by `Values::render()` with the mail's context (conditions by the one evaluator),
  * then put in the event's layout in place of `{{content}}` when its template uses the frame (a new event's layout is
- * exactly `{{content}}`). The layout's own placeholders are rendered by the same `Values::render()` and the
- * same context, with the body kept behind a sentinel so it is never rendered again; the layout is raw HTML
- * and its values are escaped by the render. It reads WordPress posts, so it runs outside any use case. Its
- * failures name a problem code and a key, never a value.
+ * exactly `{{content}}`). The layout's own typed `{{key}}` placeholders are filled by
+ * `Values::fillPlaceholders()` in its two parts around `{{content}}` with the same context; spans, bindings and
+ * chains in the layout stay verbatim, inert. The layout is raw HTML and its values are escaped by the fill. It
+ * reads WordPress posts, so it runs outside any use case. Its failures name a problem code and a key, never a
+ * value.
  * // `b<revision>`, or `b<revision>-l<layout row version>` when wrapped by a stored layout.
  * [UNAPPROVED R640, R641]
  */
@@ -41,8 +42,8 @@ final class MailRenderer
      * @param \DateTimeImmutable $now the moment `time.now` reads: the sender's, passed down
      * @param ?int $lineId the ledger line that caused a "payment recorded" mail (its `payment.*` keys read it)
      * @throws SystemFailure an unknown mail (`unknown_mail`), a body without a revision, a stored layout
-     *         without its one placeholder or with a placeholder outside the layout's allowed keys (`layout`), or
-     *         what `Values::render()` and the context throw
+     *         without its one placeholder or with a typed placeholder outside the layout's allowed keys
+     *         (`layout`), or what `Values::render()` and the context throw
      * @throws BodyUnusable the body's own problem: none assigned (`no_body`), gone, unpublished or of another
      *         event (`MailPosts::published()`), or, checked against the mail's keys (`Values::check()`), an
      *         undeclared key, an invalid condition, a misplaced branch
@@ -85,7 +86,7 @@ final class MailRenderer
      * @param ?int $lineId the ledger line a "payment recorded" mail reads: `render()` passes it only for that
      *        mail, so the `payment.*` keys are none in every other mail and in a manual one
      * @throws SystemFailure a body without a revision, a stored layout without its one placeholder or with a
-     *         placeholder outside the layout's allowed keys (`layout`), or what `Values::render()` and the
+     *         typed placeholder outside the layout's allowed keys (`layout`), or what `Values::render()` and the
      *         context throw
      * @throws BodyUnusable the body's own problem, as `render()`
      */
@@ -136,21 +137,16 @@ final class MailRenderer
                 // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a key, never output
                 throw new SystemFailure('layout ' . $eventId);
             }
-            [$template, $sentinel] = $layout->template();
-            try {
-                $this->renderer->check($template, $this->values->layoutTypes($eventId));
-                MailInProgress::push($registration);
-                try {
-                    $renderedLayout = $this->renderer->render($template, $context);
-                } finally {
-                    MailInProgress::pop();
-                }
-            } catch (SystemFailure $e) {
+            $rest = str_replace(MailLayout::CONTENT, '', $layout->html);
+            if ($this->renderer->unknownPlaceholders($rest, $this->values->layoutTypes($eventId)) !== []) {
                 // A layout key that has gone stale fails the delivery as an invalid layout does.
                 // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and an ID, never output
-                throw new SystemFailure('layout ' . $eventId, $e);
+                throw new SystemFailure('layout ' . $eventId);
             }
-            $html = MailLayout::wrap($renderedLayout, $sentinel, $html);
+            [$before, $after] = $layout->parts();
+            $html = $this->renderer->fillPlaceholders($before, $context)
+                . $html
+                . $this->renderer->fillPlaceholders($after, $context);
             // The default layout (no stored row) is exactly `{{content}}`, so it adds nothing to the version.
             $version .= $layout->version > 0 ? '-l' . $layout->version : '';
         }

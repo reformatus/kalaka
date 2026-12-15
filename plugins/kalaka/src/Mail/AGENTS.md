@@ -43,13 +43,14 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   edited in the block editor by full access only; its blocks are content and
   the condition blocks, never a field block or a form-only block (refused
   at save, `field_in_document`, `form_block_in_document`). An event's layout is raw HTML
-  with `{{content}}` exactly once and otherwise only placeholders of the values
+  with `{{content}}` exactly once and otherwise only typed `{{key}}` placeholders of the values
   present in every mail's context (`MailValues::layoutTypes()`: `recipient.*`,
   `registration.*`, `event.*`, `time.now` included; the participant fields,
   `payment.*`, `page_<ID>.link` and `reminder.days_before` stay body-only), any
-  other placeholder refused at save (exactly `{{content}}` until set) [UNAPPROVED R641],
+  other typed placeholder refused at save (exactly `{{content}}` until set) [UNAPPROVED R641],
   stored verbatim (full access is trusted
-  like `unfiltered_html`) and never escaped. The per-event settings and the
+  like `unfiltered_html`) and never escaped. Inline value spans, bindings and chains are not read in
+  the layout and stay verbatim, inert. The per-event settings and the
   layout live in Mail's tables (`kalaka_action_mails`, `kalaka_mail_layouts`),
   never in post meta, with one exception: whether the layout (the levélkeret)
   wraps a mail is a property of its template, the post meta `kalaka_uses_frame`
@@ -155,10 +156,12 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
 - A mail is rendered at send time by `Body\MailRenderer`, through
   `Forms\Api\Values::render()` with the mail's context and no evaluator of
   its own; the rendered body is put back in place of the layout's `{{content}}`
-  without being rendered again, and the layout's own placeholders are rendered
-  by the same `Values::render()` with the same context and the layout's allowed
-  keys (`MailValues::layoutTypes()`), so a layout key gone stale fails the
-  delivery as an invalid layout does. [UNAPPROVED R641]
+  without being rendered again, and the layout's own typed `{{key}}` placeholders
+  are filled by `Forms\Api\Values::fillPlaceholders()` in its two parts around
+  `{{content}}` with the same context, after checking the whole layout against
+  the layout's allowed keys (`MailValues::layoutTypes()`, `Values::unknownPlaceholders()`),
+  so a layout key gone stale fails the delivery as an invalid layout does. The layout is never
+  rendered as a document: spans, bindings and chains in it stay verbatim. [UNAPPROVED R641]
 - No mail key makes a set-password link (owner ruling 2026-12-14, R620):
   `account.password_link` and `account.unverified` are gone, and Kaláka never
   creates a password reset key. A template stored before the change still

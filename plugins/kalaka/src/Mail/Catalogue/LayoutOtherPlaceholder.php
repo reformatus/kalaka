@@ -7,7 +7,7 @@ namespace Kalaka\Mail\Catalogue;
 use Kalaka\Foundation\Api\Error\RuleViolation;
 
 /**
- * A layout with a placeholder outside the keys every mail's context holds (mail.md, "Configuration"): a
+ * A layout with a typed placeholder outside the keys every mail's context holds (mail.md, "Configuration"): a
  * refusal of `SetEventMailLayout`, with its own code and the text it always had. [UNAPPROVED T1562]
  */
 final class LayoutOtherPlaceholder extends RuleViolation

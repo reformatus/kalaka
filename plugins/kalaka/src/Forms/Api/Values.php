@@ -6,6 +6,7 @@ namespace Kalaka\Forms\Api;
 
 use Kalaka\Foundation\Api\Error\SystemFailure;
 use Kalaka\Forms\Engine\Value\DocumentCheck;
+use Kalaka\Forms\Engine\Value\Placeholders;
 use Kalaka\Forms\Engine\Value\Renderer;
 
 /** The value API's facade: renders a document's block markup with a context's values. */
@@ -14,6 +15,7 @@ final class Values
     public function __construct(
         private readonly Renderer $renderer = new Renderer(),
         private readonly DocumentCheck $check = new DocumentCheck(),
+        private readonly Placeholders $placeholders = new Placeholders(),
     ) {
     }
 
@@ -68,6 +70,18 @@ final class Values
     public function render(string $content, ValueContext $context): string
     {
         return $this->renderer->render($content, $context);
+    }
+
+    /**
+     * Fills the typed `{{key}}` placeholders of a piece of HTML (a layout's part) with a context's values, by the
+     * same reader, URL and attribute handling and escaping as a document's typed placeholders; other markup,
+     * inline value spans, bindings and chain markup included, stays verbatim.
+     *
+     * @throws SystemFailure a key the context does not declare
+     */
+    public function fillPlaceholders(string $html, ValueContext $context): string
+    {
+        return $this->placeholders->fill($html, $context);
     }
 
     /**

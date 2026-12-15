@@ -7,6 +7,7 @@ namespace Kalaka\Tests\Integration\Mail;
 use Kalaka\Forms\Api\Forms;
 use Kalaka\Forms\Api\ValueType;
 use Kalaka\Foundation\Api\Error\SystemFailure;
+use Kalaka\Mail\Api\ActionMailSettings;
 use Kalaka\Mail\Body\MailRenderer;
 use Kalaka\Mail\BodyUnusable;
 use Kalaka\Mail\Body\MailValues;
@@ -264,12 +265,13 @@ final class MailRendererTest extends MailBodyTestCase
         $event = $this->create();
         $key = $this->registration($event, status: 'waitlisted');
         $body = $this->document($event, $this->waitlistChain());
-        $this->setLayout($event, '<div style="color:#333">Fejléc <b>x</b>{{content}} Lábléc &amp;</div>');
+        $this->setLayout($event, '<div style="color:#333">Fejléc <span data-kalaka-value="nincs">x</span>'
+            . '{{content}} Lábléc &amp;</div>');
         $this->switchOn($event, 'waitlisted', $body);
 
         $mail = (new MailRenderer())->render($event, 'waitlisted', $key, self::now());
 
-        $head = '<div style="color:#333">Fejléc <b>x</b>';
+        $head = '<div style="color:#333">Fejléc <span data-kalaka-value="nincs">x</span>';
         self::assertStringStartsWith($head, $mail->html);
         self::assertStringEndsWith(' Lábléc &amp;</div>', $mail->html);
         self::assertStringContainsString('Várólistán vagy.', $mail->html);
@@ -318,6 +320,41 @@ final class MailRendererTest extends MailBodyTestCase
         self::assertStringContainsString('>{{registration.code}}<', $html);
         self::assertStringNotContainsString('>12A3<', $html);
     }
+    public function testAnInlineValueSpanInTheLayoutSavesAndStaysVerbatimInert(): void
+    {
+        $event = $this->create();
+        $key = $this->registration($event);
+        $body = $this->document($event, $this->paragraph('Kedves {{recipient.name}}!'));
+        $span = '<span data-kalaka-value="payment.amount">x</span>';
+        $layout = '<div class="keret">' . $span . '{{content}}</div>';
+        $this->setLayout($event, $layout);
+        self::assertSame($layout, (new ActionMailSettings())->ofEvent($event)->layoutHtml);
+        $this->switchOn($event, 'registered', $body);
+
+        $html = (new MailRenderer())->render($event, 'registered', $key, self::now())->html;
+
+        self::assertStringStartsWith('<div class="keret">' . $span, $html);
+        self::assertStringContainsString('Kedves Teszt Elek!', $html);
+    }
+
+    public function testAValueEqualToTheOldSentinelDoesNotDuplicateTheBody(): void
+    {
+        $event = $this->create();
+        $key = $this->registration($event, values: [
+            'name' => 'kalaka-content-sentinel',
+            'email' => 'teszt@example.test',
+            'camps' => '["ff"]',
+        ]);
+        $body = $this->document($event, $this->paragraph('Tartalom'));
+        $this->setLayout($event, '{{recipient.name}}|{{content}}');
+        $this->switchOn($event, 'registered', $body);
+
+        $html = (new MailRenderer())->render($event, 'registered', $key, self::now())->html;
+
+        self::assertStringStartsWith('kalaka-content-sentinel|', $html);
+        self::assertSame(1, substr_count($html, 'Tartalom'));
+    }
+
 
     public function testATemplateThatDoesNotUseTheFrameIsNotWrapped(): void
     {
