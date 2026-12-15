@@ -24,7 +24,6 @@ final class DraftChoice
      * (that is the page the login started on), while keep_draft keeps its own page and form version, and
      * nothing about page or version changes. A guest's own draft (`ResolveGuestHandoff`) keeps its page:
      * the incoming handoff was never opened in the browser, so its page (0) is not where the guest is.
-     * [UNAPPROVED N2145]
      */
     public static function apply(
         Draft $kept,

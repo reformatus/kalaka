@@ -25,7 +25,7 @@ namespace Kalaka\Forms\Api;
  * `$page` is the page of a multi-page form the draft was left on, which the form opens on again (0 for the
  * first page, and whenever the draft was not saved against the form's current version). Where a guest draft
  * waits for a logged-in person's choice against their own, it is the guest draft's page: that is where the
- * login started. [UNAPPROVED N2146]
+ * login started.
  */
 final readonly class FormDraft
 {

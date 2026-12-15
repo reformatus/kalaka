@@ -82,7 +82,7 @@ final class ClaimDraft implements PortalUseCase
                 return DraftClaimOutcome::Conflict;
             }
             // Settled as keep_draft: the page follows the choice, so the kept draft keeps its own page
-            // and form version (#400). [UNAPPROVED N2145]
+            // and form version (#400).
             $own->resolvedClaim = $guest->claimHash;
             $own->resolvedChoice = DraftClaimChoice::KeepDraft->value;
             $this->drafts->upsert($own, $context);
