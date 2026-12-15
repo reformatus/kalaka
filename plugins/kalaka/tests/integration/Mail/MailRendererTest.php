@@ -264,13 +264,12 @@ final class MailRendererTest extends MailBodyTestCase
         $event = $this->create();
         $key = $this->registration($event, status: 'waitlisted');
         $body = $this->document($event, $this->waitlistChain());
-        $this->setLayout($event, '<div style="color:#333">Fejléc <span data-kalaka-value="nincs">x</span>'
-            . '{{content}} Lábléc &amp;</div>');
+        $this->setLayout($event, '<div style="color:#333">Fejléc <b>x</b>{{content}} Lábléc &amp;</div>');
         $this->switchOn($event, 'waitlisted', $body);
 
         $mail = (new MailRenderer())->render($event, 'waitlisted', $key, self::now());
 
-        $head = '<div style="color:#333">Fejléc <span data-kalaka-value="nincs">x</span>';
+        $head = '<div style="color:#333">Fejléc <b>x</b>';
         self::assertStringStartsWith($head, $mail->html);
         self::assertStringEndsWith(' Lábléc &amp;</div>', $mail->html);
         self::assertStringContainsString('Várólistán vagy.', $mail->html);
@@ -278,6 +277,46 @@ final class MailRendererTest extends MailBodyTestCase
         $revision = wp_get_latest_revision_id_and_total_count($body);
         self::assertIsArray($revision);
         self::assertSame('b' . $revision['latest_id'] . '-l1', $mail->version);
+    }
+
+    public function testTheLayoutRendersItsOwnPlaceholdersWithTheMailsContextAtSendTime(): void
+    {
+        $event = $this->create();
+        $key = $this->registration($event);
+        $body = $this->document($event, $this->paragraph('Kedves {{recipient.name}}!'));
+        $this->setLayout($event, '<div class="keret"><a href="{{registration.link}}">'
+            . '{{registration.code}}</a> {{registration.link}} {{content}}</div>');
+        $this->switchOn($event, 'registered', $body);
+
+        $html = (new MailRenderer())->render($event, 'registered', $key, self::now())->html;
+
+        self::assertStringContainsString('Kedves Teszt Elek!', $html);
+        self::assertSame(1, preg_match('/<a href="([^"]+)">12A3<\/a>/', $html, $match));
+        $url = html_entity_decode($match[1], ENT_QUOTES | ENT_HTML5);
+        self::assertStringStartsWith(home_url('/'), $url);
+        parse_str((string) wp_parse_url($url, PHP_URL_QUERY), $query);
+        self::assertSame(['kalaka_link' => $event . '.12A3.' . self::SECRET], $query);
+        self::assertStringContainsString(self::SECRET, $html);
+        self::assertStringNotContainsString('{{', $html);
+    }
+
+    public function testTheRenderedBodyIsNotRenderedAgainThroughTheLayout(): void
+    {
+        $event = $this->create();
+        $key = $this->registration($event, values: [
+            'name' => '{{registration.code}}',
+            'email' => 'teszt@example.test',
+            'camps' => '["ff"]',
+        ]);
+        $body = $this->document($event, $this->paragraph('{{recipient.name}}'));
+        $this->setLayout($event, '{{registration.code}}|{{content}}');
+        $this->switchOn($event, 'registered', $body);
+
+        $html = (new MailRenderer())->render($event, 'registered', $key, self::now())->html;
+
+        self::assertStringStartsWith('12A3|', $html);
+        self::assertStringContainsString('>{{registration.code}}<', $html);
+        self::assertStringNotContainsString('>12A3<', $html);
     }
 
     public function testATemplateThatDoesNotUseTheFrameIsNotWrapped(): void

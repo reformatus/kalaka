@@ -18,10 +18,12 @@ use Kalaka\Registrations\Api\RegistrationKey;
  * Renders a mail for one registration at send time, from current data (mail.md, "Content" and "Sending"):
  * the mail's body rendered by `Values::render()` with the mail's context (conditions by the one evaluator),
  * then put in the event's layout in place of `{{content}}` when its template uses the frame (a new event's layout is
- * exactly `{{content}}`). The
- * layout is raw HTML and is not rendered or escaped; the body's values are escaped by the render. It reads
- * WordPress posts, so it runs outside any use case. Its failures name a problem code and a key, never a value.
+ * exactly `{{content}}`). The layout's own placeholders are rendered by the same `Values::render()` and the
+ * same context, with the body kept behind a sentinel so it is never rendered again; the layout is raw HTML
+ * and its values are escaped by the render. It reads WordPress posts, so it runs outside any use case. Its
+ * failures name a problem code and a key, never a value.
  * // `b<revision>`, or `b<revision>-l<layout row version>` when wrapped by a stored layout.
+ * [UNAPPROVED R640, R641]
  */
 final class MailRenderer
 {
@@ -39,7 +41,7 @@ final class MailRenderer
      * @param \DateTimeImmutable $now the moment `time.now` reads: the sender's, passed down
      * @param ?int $lineId the ledger line that caused a "payment recorded" mail (its `payment.*` keys read it)
      * @throws SystemFailure an unknown mail (`unknown_mail`), a body without a revision, a stored layout
-     *         without its one placeholder (`layout`), or
+     *         without its one placeholder or with a placeholder outside the layout's allowed keys (`layout`), or
      *         what `Values::render()` and the context throw
      * @throws BodyUnusable the body's own problem: none assigned (`no_body`), gone, unpublished or of another
      *         event (`MailPosts::published()`), or, checked against the mail's keys (`Values::check()`), an
@@ -82,8 +84,9 @@ final class MailRenderer
      * @param \DateTimeImmutable $now the moment `time.now` reads: the sender's, passed down
      * @param ?int $lineId the ledger line a "payment recorded" mail reads: `render()` passes it only for that
      *        mail, so the `payment.*` keys are none in every other mail and in a manual one
-     * @throws SystemFailure a body without a revision, a stored layout without its one placeholder (`layout`),
-     *         or what `Values::render()` and the context throw
+     * @throws SystemFailure a body without a revision, a stored layout without its one placeholder or with a
+     *         placeholder outside the layout's allowed keys (`layout`), or what `Values::render()` and the
+     *         context throw
      * @throws BodyUnusable the body's own problem, as `render()`
      */
     public function renderBody(
@@ -95,6 +98,8 @@ final class MailRenderer
         ?int $reminderDays = null
     ): RenderedMail {
         $body = $this->posts->published($bodyId, $eventId);
+        // Whether the levélkeret wraps the mail is the template's own flag.
+        $layout = $body->usesFrame ? $this->layouts->of($eventId) : null;
         // The typed `{{money_table}}` and `{{transfer_details}}` stand for their blocks (`MailBlocks::expand()`).
         $content = MailBlocks::expand($body->content);
         try {
@@ -105,16 +110,18 @@ final class MailRenderer
             throw BodyUnusable::of($e);
         }
         // Only the "payment recorded" mail reads a line: the `payment.*` keys are none in every other mail.
-        // The deadline is read only for a body that mentions its key; a body's conditions count too, so this asks
-        // the content, not `Values::placedKeys()`.
+        // The deadline is read only for a body or a layout that mentions its key; a condition counts too, so this
+        // asks the content, not `Values::placedKeys()`.
+        $mentions = static fn (string $key): bool => str_contains($body->content, $key)
+            || ($layout !== null && str_contains($layout->html, $key));
         $context = $this->values->context(
             $registration,
             $now,
             MailValues::pageLinks($body->content),
             $lineId,
-            str_contains($body->content, MailValues::PAYMENT_DUE),
-            str_contains($body->content, MailValues::AMOUNT_NEEDED),
-            str_contains($body->content, MailValues::PAID_IN_FULL),
+            $mentions(MailValues::PAYMENT_DUE),
+            $mentions(MailValues::AMOUNT_NEEDED),
+            $mentions(MailValues::PAID_IN_FULL),
             $reminderDays
         );
         MailInProgress::push($registration);
@@ -124,14 +131,26 @@ final class MailRenderer
             MailInProgress::pop();
         }
         $version = 'b' . $body->revision;
-        // Whether the levélkeret wraps the mail is the template's own flag.
-        $layout = $body->usesFrame ? $this->layouts->of($eventId) : null;
         if ($layout !== null) {
             if (!MailLayout::isValid($layout->html)) {
                 // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a key, never output
                 throw new SystemFailure('layout ' . $eventId);
             }
-            $html = $layout->wrap($html);
+            [$template, $sentinel] = $layout->template();
+            try {
+                $this->renderer->check($template, $this->values->layoutTypes($eventId));
+                MailInProgress::push($registration);
+                try {
+                    $renderedLayout = $this->renderer->render($template, $context);
+                } finally {
+                    MailInProgress::pop();
+                }
+            } catch (SystemFailure $e) {
+                // A layout key that has gone stale fails the delivery as an invalid layout does.
+                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and an ID, never output
+                throw new SystemFailure('layout ' . $eventId, $e);
+            }
+            $html = MailLayout::wrap($renderedLayout, $sentinel, $html);
             // The default layout (no stored row) is exactly `{{content}}`, so it adds nothing to the version.
             $version .= $layout->version > 0 ? '-l' . $layout->version : '';
         }

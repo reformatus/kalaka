@@ -142,7 +142,10 @@ activated.**
 - **Every template is edited in the block editor** and stored as a block
   document (`kalaka_mail` posts), by full access only. **Blocks in a template
   are content and conditions,** never form fields. The layout is a raw HTML
-  wrapper with one content placeholder.
+  wrapper with one content placeholder; besides it, only placeholders of values
+  every mail's context holds (the recipient's, the registration's and the
+  event's keys, `time.now` included) are allowed, substituted like body values.
+  [UNAPPROVED R640]
 - **Values and conditions** follow the shared rules
   ([Values and conditions](events-and-forms.md#values-and-conditions)). A
   mail's context is **the recipient, the registration and its event**
@@ -171,9 +174,13 @@ activated.**
   ([Sending](#sending)). **The template's title is the subject,** as plain
   text. Mail is sent as HTML only.
 - **The layout** is one raw HTML text per event, written by full access and
-  stored as written. It holds `{{content}}` exactly once and no other
-  placeholder. A new event's layout is exactly `{{content}}`, so mail works
-  with no setup. Everything but the outer design belongs in each template.
+  stored as written. It holds `{{content}}` exactly once; every other
+  placeholder must name a value present in every mail's context
+  (`recipient.*`, `registration.*`, `event.*`, `time.now` included) and is
+  substituted like a body value; any other placeholder is refused at save.
+  [UNAPPROVED R640] A new event's layout is exactly `{{content}}`, so mail
+  works with no setup. Everything but the outer design belongs in each
+  template.
 
 **What follows:** a mail always shows today's data, not the data at the time
 it was decided; a mail decided at registration and sent five minutes later

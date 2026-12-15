@@ -219,7 +219,8 @@ final class ActionMailCommand
     }
 
     /**
-     * Sets the event's layout from a file of raw HTML holding {{content}} exactly once. Stored as it is.
+     * Sets the event's layout from a file of raw HTML holding {{content}} exactly once and otherwise only the
+     * mail's every-mail context keys (`MailValues::layoutTypes()`). Stored as it is.
      *
      * ## OPTIONS
      *

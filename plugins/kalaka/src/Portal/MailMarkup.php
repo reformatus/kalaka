@@ -86,7 +86,8 @@ final class MailMarkup
             $rows[] = [$label, MoneyText::of($amount)];
         }
         $rows[] = ['Közlemény', $transfer->reference];
-        $html = '<p style="margin:0 0 8px">' . esc_html(MoneyWords::TRANSFER_INTRO) . '</p>'
+        $html = '<div class="kalaka-transfer-box"><p style="margin:0 0 8px">'
+            . esc_html(MoneyWords::TRANSFER_INTRO) . '</p>'
             . '<table cellpadding="0" cellspacing="0" style="' . self::TABLE . '"><tbody>';
         foreach ($rows as [$label, $value]) {
             $html .= '<tr><th scope="row" style="' . self::CELL . ';text-align:left;font-weight:normal">'
@@ -94,7 +95,7 @@ final class MailMarkup
                 . '</td></tr>';
         }
 
-        return $html . '</tbody></table>';
+        return $html . '</tbody></table></div>';
     }
 
     /**

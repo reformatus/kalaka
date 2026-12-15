@@ -9,23 +9,28 @@ use Kalaka\Foundation\Api\Error\NotFound;
 use Kalaka\Foundation\Api\UseCase\AdminUseCase;
 use Kalaka\Foundation\Api\UseCase\Context;
 use Kalaka\Mail\Api\ActionMailSettings;
+use Kalaka\Mail\Body\MailValues;
 
 /**
  * Sets an event's layout (mail.md, "Configuration": an event-wide layout wraps mails, optional per mail):
- * raw HTML with the placeholder `{{content}}` exactly once and no other placeholder; any other save, an
- * empty one included, is refused. It is stored as written, with no sanitising: only full access (and
- * WP-CLI, the system) runs it, trusted like `unfiltered_html`. A new event's layout is exactly
- * `{{content}}`. Audited like every use case.
+ * raw HTML with the placeholder `{{content}}` exactly once and otherwise only placeholders every mail's
+ * context holds (`MailValues::layoutTypes()`); any other save, an empty one included, is refused. It is stored
+ * as written, with no sanitising: only full access (and WP-CLI, the system) runs it, trusted like
+ * `unfiltered_html`. A new event's layout is exactly `{{content}}`. Audited like every use case.
+ * [UNAPPROVED R640, T1562]
  */
 final class SetEventMailLayout implements AdminUseCase
 {
     // Owner 2026-11-16: the layout is the "levélkeret".
     public const NO_PLACEHOLDER = 'A levélkeretben a {{content}} jelölőnek pontosan egyszer kell szerepelnie.';
-    public const OTHER_PLACEHOLDER = 'A levélkeretben a {{content}} jelölőn kívül más jelölő nem szerepelhet.';
+    // [UNAPPROVED T1562]
+    public const OTHER_PLACEHOLDER = 'A levélkeretben a {{content}} jelölőn kívül csak a minden levélben'
+        . ' elérhető értékek (recipient.*, registration.*, event.*) jelölői szerepelhetnek.';
 
     public function __construct(
         private readonly MailLayoutRepository $layouts = new MailLayoutRepository(),
         private readonly Events $events = new Events(),
+        private readonly MailValues $values = new MailValues(),
     ) {
     }
 
@@ -66,7 +71,7 @@ final class SetEventMailLayout implements AdminUseCase
      * @return array<string, mixed> the event's mail settings after the change (`EventMailSettings::toArray()`)
      * @throws NotFound when there is no such event
      * @throws LayoutPlaceholderCount when the HTML does not hold `{{content}}` exactly once
-     * @throws LayoutOtherPlaceholder when it holds another `{{…}}`
+     * @throws LayoutOtherPlaceholder when it holds a placeholder outside the layout's allowed keys
      */
     public function execute(array $input, Context $context): array
     {
@@ -77,7 +82,7 @@ final class SetEventMailLayout implements AdminUseCase
         if (!MailLayout::isValid($html)) {
             throw new LayoutPlaceholderCount();
         }
-        if (MailLayout::hasOtherPlaceholder($html)) {
+        if (MailLayout::hasOtherPlaceholder($html, $this->values->layoutTypes($eventId))) {
             throw new LayoutOtherPlaceholder();
         }
 

@@ -7,6 +7,7 @@ namespace Kalaka\Mail\Body;
 use Kalaka\Events\Api\Events;
 use Kalaka\Forms\Api\DateText;
 use Kalaka\Forms\Api\EventValues;
+use Kalaka\Forms\Api\Facts;
 use Kalaka\Forms\Api\FormDefinition;
 use Kalaka\Forms\Api\Forms;
 use Kalaka\Forms\Api\Value;
@@ -184,6 +185,28 @@ final class MailValues
                 ),
                 ValueType::Text
             ),
+        ];
+    }
+
+    /**
+     * The keys and types an event's layout may read: the values present in every mail's context, derived from
+     * `types()` by their prefixes (`recipient.*`, `registration.*`, `event.*`) plus `time.now`, the event's
+     * moment. The participant fields (bare keys), `payment.*`, `page_<ID>.link` and `reminder.days_before` stay
+     * body-only. [UNAPPROVED R640, T1562]
+     *
+     * @return array<string, ValueType>
+     */
+    public function layoutTypes(int $eventId): array
+    {
+        return [
+            ...array_filter(
+                $this->types($eventId, ''),
+                static fn (string $key): bool => str_starts_with($key, 'recipient.')
+                    || str_starts_with($key, 'registration.')
+                    || str_starts_with($key, 'event.'),
+                ARRAY_FILTER_USE_KEY
+            ),
+            Facts::NOW => ValueType::Datetime,
         ];
     }
 
