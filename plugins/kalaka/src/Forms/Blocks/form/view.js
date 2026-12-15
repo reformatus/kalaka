@@ -14,15 +14,20 @@
  * Every answer stays in the browser while the page is open (owner ruling 5): what was typed in a hidden
  * branch stays in its disabled control, and a ticked option that stops being offered is remembered and
  * ticked again when it is offered again. Only the fields that show, with their offered options, are sent.
- * Nothing is kept across a reload. At start-up it re-fetches only when the browser holds an answer of a
- * trigger other than the one the page opened with (`opened` in the page's context), as one the browser
- * restored.
+ * Nothing is kept across a reload by the script itself; a draft's answers survive in the draft (below).
+ * At start-up it re-fetches only when the browser holds an answer of a trigger other than the one the page
+ * opened with (`opened` in the page's context), as one the browser restored.
  *
  * A multi-page form ((#167, MP-4, MP-9, MP-11)) renders every page hidden; the script shows the
  * current one. Tovább re-fetches with the current page, which answers with that page's errors; with none
  * it moves to the next page that shows. Vissza moves to the previous page that shows. The browser's Back
  * button moves between the pages it went through. A terminal page has neither Tovább nor Küldés; it has
- * Vissza unless the server sent the person there by refusing a submit.
+ * Vissza unless the server sent the person there by refusing a submit. A load opens on the page the draft
+ * was left on (`draftPage`, #400) when it shows and is not terminal — else the nearest earlier page that
+ * shows and is not terminal, else the first page — so logging in from a later page returns there
+ * (on every load, not only after a login); a move to another page saves the draft at
+ * once with the new page (below), and with no answers when nothing was typed since the last save, so a
+ * stale tab's move never overwrites a newer tab's answers.
  *
  * While a re-fetch, a page check or a send runs, the form is `aria-busy` (dimmed, its fields take no
  * pointer input, by `view.css`) and its buttons `aria-disabled`, though they still take clicks; after 2
@@ -68,6 +73,7 @@ import {
 } from './number';
 import { reloadPage } from './page';
 import { guardSingleChoiceClearing } from './clearing';
+import { uncoverFormTop } from './scroll';
 
 // A focused number field never changes on the mouse wheel (topic 7), and its affixes get the room they
 // need (A3).
@@ -691,15 +697,35 @@ function showButtons(form) {
 	sendButton(form).hidden = terminal || !last;
 }
 
+/** The page a load opens on (#400): the draft's page when it shows and is not terminal, else the nearest earlier page that shows and is not terminal, else the first page. */
+function openingPage(form, started) {
+	const wanted = Number(started.draftPage);
+	if (!Number.isInteger(wanted) || wanted <= 0) {
+		return 0;
+	}
+	for (let number = Math.min(wanted, started.pages.length - 1); number > 0; number--) {
+		if (pageShows(form, number) && !isTerminal(form, number)) {
+			return number;
+		}
+	}
+
+	return 0;
+}
+
 /**
  * Shows a page and hides the others. With `move`, the form's top scrolls into view and the focus moves to
  * the page's title, or to the form when the page has none. Answers that wait for the autosave are saved at
- * once; a move with no changed answer saves nothing (the draft's page is stored but never read).
+ * once; a move away from the page last saved or loaded saves the draft at once with the new page, even with
+ * no changed answer (`saveDraftPage`), except at start-up, where the shown page is the loaded one.
  */
 function showPage(form, number, move = true) {
 	const started = forms.get(form);
 	started.page = number;
-	saveDraft(form);
+	if (number !== started.savedPage) {
+		saveDraftPage(form);
+	} else {
+		saveDraft(form);
+	}
 	if (started.refusedTo !== number) {
 		started.refusedTo = null;
 	}
@@ -709,6 +735,10 @@ function showPage(form, number, move = true) {
 	showButtons(form);
 	if (move) {
 		form.scrollIntoView?.({ block: 'start' });
+		// A sticky or fixed menu bar of the site may cover the form's top now that it is in view
+		// (`scroll.js`): measured after the next frame and again shortly after, so a bar a theme
+		// script fixes or grows only on this scroll is caught too.
+		uncoverFormTop(form);
 		const title = pageElement(form, number)?.querySelector(
 			'[data-kalaka-page-title]'
 		);
@@ -982,8 +1012,15 @@ function applyAccount(form, account) {
 /**
  * The autosave (S74): while the page has a draft route (a registration form), the answers that show are
  * kept as the person's draft, or a guest's guest draft, once they rest for `DRAFT_DELAY`, at once on a page
- * move when answers changed and wait (a move alone saves nothing: the stored page is not read), and when the
- * page is left (`keepalive`). A guest's page with no guest draft yet (`draftStart`) saves the first answer
+ * move when answers changed and wait (carrying the answers and the page together), and — when only the page
+ * changed since the page last saved or loaded — at once with only the version, the page and the claim count
+ * and no answers (`saveDraftPage`, #400), so the move of a stale tab can never overwrite a newer tab's typed
+ * answers; and when the page is left (`keepalive`). Answers waiting (`draftDirty`) and a page waiting
+ * (`draftPageDirty`) are kept apart: a save carries the answers only when they wait, and a failed save keeps
+ * what it carried pending for the next save, the flush before a reload or the page being left. Draft posts
+ * are serialised: while one is in flight no other goes out (except the keepalive on pagehide) — a save that
+ * is due meanwhile is sent, with what waits then, after the one in flight settles, so an older page cannot
+ * land after a newer one. A guest's page with no guest draft yet (`draftStart`) saves the first answer
  * change at once, which gives the guest the draft cookie (owner ruling 2026-11-26); until that save is
  * answered no other goes out, so that it is the cookie's draft the next ones update. It shows nothing: a
  * failed save is tried again with the next change. A send takes what waits: the submit deletes the draft.
@@ -1013,6 +1050,38 @@ function draftChanged(form) {
 	started.draftTimer = setTimeout(() => saveDraft(form), DRAFT_DELAY);
 }
 
+/**
+ * A page move alone, though no answer changed: when the page shown differs from the one last saved or
+ * loaded, the draft's page is saved at once — with no answers, only the version, the page and the claim
+ * count (`saveDraft()`, #400) — so a login from here returns to this page and a stale tab's move can never
+ * overwrite a newer tab's typed answers. Never at start-up (the shown page is the loaded one there), never
+ * while `draftStart` is set (a bare move creates no guest draft or cookie; the first typed answer does, and
+ * carries the page), and not while a claim choice waits (`draftClaimUrl`): an account save then is refused
+ * as from before a claim and reloads the page, on every move. Respecting `draftStopped`, `draftIssuing`,
+ * `sending` and `done` is the autosave's own: while the cookie-giving save runs the save waits for it
+ * (`draftSettled()`), while another save runs it follows that one (`saveDraft()` serialises), and after it
+ * stops, a send starts or the form is done, nothing goes out and the page stays pending (`draftPageDirty`).
+ * A logged-in person's bare move likewise stores only the page, and only of a draft
+ * that already exists: the server creates none for a page-only save, theirs either.
+ *
+ * @param {HTMLFormElement} form
+ */
+function saveDraftPage(form) {
+	const started = forms.get(form);
+	if (
+		!started?.draftUrl ||
+		started.draftStart ||
+		started.draftStopped ||
+		started.draftClaimUrl ||
+		started.sending ||
+		started.done
+	) {
+		return;
+	}
+	started.draftPageDirty = true;
+	saveDraft(form);
+}
+
 function stopDraft(form) {
 	const started = forms.get(form);
 	if (started === undefined) {
@@ -1020,6 +1089,7 @@ function stopDraft(form) {
 	}
 	started.draftStopped = true;
 	started.draftDirty = false;
+	started.draftPageDirty = false;
 	clearTimeout(started.draftTimer);
 	started.draftTimer = null;
 }
@@ -1039,9 +1109,12 @@ function holdsGuestDraft(form) {
 }
 
 /**
- * Sends the guest save that waits, as the guest (the account's nonce is not set yet), and settles once
- * nothing is left to send: the reload after an in-page login waits for it, so the claim the next load runs
- * finds what was typed here. A save that fails is given up: the claim then finds the draft as last saved.
+ * Sends the guest save that waits — typed answers, a bare page move that is still pending, or both — as the
+ * guest (the account's nonce is not set yet), and settles once nothing is left to send: the reload after an
+ * in-page login waits for it, so the claim the next load runs finds what was typed here and the page it was
+ * left on. A save already in flight is waited for first, and so is the follow-up it releases: the loop waits
+ * until no save is running, then sends what still waits (answers, page, or both) once. A save that fails is
+ * given up: the claim then finds the draft as last saved.
  *
  * @param {HTMLFormElement} form
  * @return {Promise<void>}
@@ -1051,17 +1124,17 @@ async function flushDraft(form) {
 	if (started === undefined) {
 		return;
 	}
-	if (started.draftSaving !== null) {
+	while (started.draftSaving !== null) {
 		await started.draftSaving;
 	}
 	if (
-		started.draftDirty &&
+		(started.draftDirty || started.draftPageDirty) &&
 		!started.draftStopped &&
 		!started.sending &&
 		!started.done
 	) {
 		saveDraft(form);
-		if (started.draftSaving !== null) {
+		while (started.draftSaving !== null) {
 			await started.draftSaving;
 		}
 	}
@@ -1078,13 +1151,48 @@ function saveDraft(form, keepalive = false, issuing = false) {
 		// The save that gives the cookie is on its way: the answers wait for it (`draftSettled()`).
 		return;
 	}
-	if (!started.draftDirty || started.sending || started.done) {
+	if (
+		(!started.draftDirty && !started.draftPageDirty) ||
+		started.sending ||
+		started.done
+	) {
 		if (issuing) {
 			draftSettled(form);
 		}
 		return;
 	}
+	if (started.draftSaving !== null && !keepalive) {
+		// A save is already on its way: sending another now could land out of order (an older page after a
+		// newer one). One follow-up is queued behind it and sends what waits when it settles; the keepalive
+		// on pagehide is the one exception, as the page is going away.
+		if (!started.draftQueued) {
+			started.draftQueued = true;
+			const inFlight = started.draftSaving;
+			inFlight.then(() => {
+				started.draftQueued = false;
+				saveDraft(form);
+			});
+		}
+		return;
+	}
+	// What this save carries: the answers only when they wait (with the page, as they always went), a bare
+	// page move only the version, the page and the claim count and no answers, so it can never put a stale
+	// tab's answers over a newer draft. A failed save keeps what it carried pending (`pendingAgain()`):
+	// the next save (the next change, the next move, the flush or the page being left) carries it again.
+	const withAnswers = started.draftDirty;
+	const withPage = started.draftPageDirty;
+	const pendingAgain = () => {
+		if (withAnswers) {
+			started.draftDirty = true;
+		}
+		if (withPage) {
+			started.draftPageDirty = true;
+		}
+	};
 	started.draftDirty = false;
+	started.draftPageDirty = false;
+	// The page this save carries is the one last saved.
+	started.savedPage = started.page;
 	const headers = { 'Content-Type': 'application/json' };
 	if (started.nonce) {
 		headers['X-WP-Nonce'] = started.nonce;
@@ -1094,12 +1202,20 @@ function saveDraft(form, keepalive = false, issuing = false) {
 			method: 'POST',
 			keepalive,
 			headers,
-			body: JSON.stringify({
-				version: started.version,
-				answers: answersOf(form),
-				page: started.page,
-				claims: started.draftClaims ?? 0,
-			}),
+			body: JSON.stringify(
+				withAnswers
+					? {
+							version: started.version,
+							answers: answersOf(form),
+							page: started.page,
+							claims: started.draftClaims ?? 0,
+						}
+					: {
+							version: started.version,
+							page: started.page,
+							claims: started.draftClaims ?? 0,
+						}
+			),
 		})
 			.then(async (response) => {
 				if (response.ok) {
@@ -1119,11 +1235,11 @@ function saveDraft(form, keepalive = false, issuing = false) {
 						reloadPage();
 					}
 				} else {
-					started.draftDirty = true;
+					pendingAgain();
 				}
 			})
 			.catch(() => {
-				started.draftDirty = true;
+				pendingAgain();
 			});
 		// What `flushDraft()` waits for: the reload after a login lets the guest's last save go first.
 		started.draftSaving = sent;
@@ -1136,7 +1252,7 @@ function saveDraft(form, keepalive = false, issuing = false) {
 			sent.finally(() => draftSettled(form));
 		}
 	} catch {
-		started.draftDirty = true;
+		pendingAgain();
 		if (issuing) {
 			draftSettled(form);
 		}
@@ -1150,7 +1266,11 @@ function draftSettled(form) {
 		return;
 	}
 	started.draftIssuing = false;
-	if (started.draftDirty && !started.draftStopped && !started.draftTimer) {
+	if (
+		(started.draftDirty || started.draftPageDirty) &&
+		!started.draftStopped &&
+		!started.draftTimer
+	) {
 		started.draftTimer = setTimeout(() => saveDraft(form), DRAFT_DELAY);
 	}
 }
@@ -1769,6 +1889,7 @@ async function send(form) {
 		clearTimeout(started.draftTimer);
 		started.draftTimer = null;
 		started.draftDirty = false;
+		started.draftPageDirty = false;
 	}
 	if (
 		started === undefined ||
@@ -2030,6 +2151,13 @@ store('kalaka/form', {
 				wantAccount: false,
 				retry: null,
 				draftDirty: false,
+				// A bare page move waits to be saved without answers (#400): kept apart from `draftDirty`,
+				// so a page-only save carries no answers and a failed one keeps only the page pending.
+				draftPageDirty: false,
+				// A save is queued behind the one in flight: draft posts are sent one at a time, in order.
+				draftQueued: false,
+				// The page last saved or loaded (#400): the page a load opens on, set below before it shows.
+				savedPage: 0,
 				draftTimer: null,
 				draftSaving: null,
 				draftStopped: false,
@@ -2072,11 +2200,16 @@ store('kalaka/form', {
 				remember(form, wrapper.getAttribute('data-kalaka-field'));
 			}
 			if (hasPages(started)) {
-				// Every load starts on the first page: nothing is kept across a reload.
-				window.history.replaceState(entry(started, 0), '');
+				// A load opens on the draft's page (#400) when it shows and is not terminal, else the
+				// nearest earlier page that shows and is not terminal, else the first page. Returning
+				// above the first page scrolls to the form and focuses its title, as a page step does;
+				// no save goes out at start-up: the shown page is the loaded one.
+				const target = openingPage(form, started);
+				started.savedPage = target;
+				window.history.replaceState(entry(started, target), '');
 				started.onPopState = (event) => travel(form, event.state);
 				window.addEventListener('popstate', started.onPopState);
-				showPage(form, 0, false);
+				showPage(form, target, target > 0);
 			}
 			reflect(form);
 			// The page renders for the answers it opened with; a browser that restored others of a trigger needs

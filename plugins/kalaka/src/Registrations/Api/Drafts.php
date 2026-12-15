@@ -48,7 +48,9 @@ final class Drafts
      * does not hold (`linkChanges()`); the `wp` request's claim settles it otherwise, before the render. A
      * guest's draft is met in the same way by the handoff that waits in the handoff cookie (N1106): the
      * guest's own draft opens, and `claimConflict` says the handoff would change it.
-     * `claims` is the draft's claim count, which the autosave carries back (`SaveDraft`).
+     * `claims` is the draft's claim count, which the autosave carries back (`SaveDraft`). The opening page
+     * (`FormDraft::$page`) is the draft's saved page against the form's current version, the guest draft's
+     * while it waits for the person's choice.
      *
      * @param ?string $claimToken the token of the request's cookie
      * @param ?string $handoffToken the token of the request's handoff cookie
@@ -72,16 +74,32 @@ final class Drafts
                 $guest === null ? 0 : $guest->claims,
                 $changes,
                 guestStart: $guest === null,
-                guestChoice: $changes > 0
+                guestChoice: $changes > 0,
+                page: $this->openingPage($formId, $guest)
             );
         }
         $own = $this->drafts->ofUser($eventId, $formId, $userId);
         if ($own === null) {
-            return new FormDraft($guest === null ? new AnswerSet() : $guest->answers, true, false);
+            return new FormDraft(
+                $guest === null ? new AnswerSet() : $guest->answers,
+                true,
+                false,
+                page: $this->openingPage($formId, $guest)
+            );
         }
         $changes = $guest === null ? 0 : count($this->changedKeys($formId, $own, $guest));
 
-        return new FormDraft($own->answers, true, $changes > 0, $own->claims, $changes);
+        // While the guest draft waits for the person's choice, its page is the opening one: that is where
+        // the login started. Once settled, the kept draft holds that page itself when the choice took the
+        // guest answers; keep_draft keeps its own page (the claim paths).
+        return new FormDraft(
+            $own->answers,
+            true,
+            $changes > 0,
+            $own->claims,
+            $changes,
+            page: $changes > 0 ? $this->openingPage($formId, $guest) : $this->openingPage($formId, $own)
+        );
     }
 
     /**
@@ -137,6 +155,21 @@ final class Drafts
         return $own->resolvedChoice === null ? null : DraftClaimChoice::tryFrom($own->resolvedChoice);
     }
 
+    /**
+     * The page the form should open on for a draft: the page it was left on, but only against the form's
+     * current version (a saved page names pages of the version it was saved against); 0 when there is no
+     * draft, the form is gone, or the versions differ.
+     */
+    private function openingPage(int $formId, ?Draft $draft): int
+    {
+        if ($draft === null) {
+            return 0;
+        }
+        $form = $this->forms()->form($formId);
+
+        return $form !== null && $draft->formVersion === $form->version ? $draft->page : 0;
+    }
+
     /** The guest draft of the form under the token: not claimed; a plain read. */
     private function guest(int $formId, string $claimToken): ?Draft
     {
@@ -181,19 +214,27 @@ final class Drafts
      * guest draft (`ClaimDraft`'s Conflict), and its answers are never written over the draft the choice
      * may bring (S74).
      *
+     * With no answers (`null`, a bare page move, #400) the save is page-only (`SaveDraft::movePage()`): it
+     * stores only the page of a draft that already exists and that still carries the save's claims count and
+     * form version; it never creates a draft and never issues a token, and it changes nothing, quietly, when
+     * there is no such draft to move.
+     *
+     * @param ?AnswerSet $answers the answers to keep, or null for a page-only save
      * @param int $claims the draft's claim count the page opened with (`FormDraft::$claims`)
      * @param ?string $claimToken the token of the request's cookie
-     * @return ?string the claim token for the cookie when the actor is a guest; null for a logged-in person
+     * @return ?string the claim token for the cookie when the actor is a guest and the save is not page-only;
+     *                 null for a logged-in person and for every page-only save
      * @throws PermissionDenied for any other actor
      * @throws \Kalaka\Foundation\Api\Error\VersionConflict when a claim changed the draft since the page opened,
-     *                                                      or waits for the person's choice on it
+     *                                                      or waits for the person's choice on it (never for a
+     *                                                      page-only save)
      * @throws \Kalaka\Foundation\Api\Error\KalakaException
      */
     public function save(
         int $eventId,
         int $formId,
         int $version,
-        AnswerSet $answers,
+        ?AnswerSet $answers,
         int $page,
         int $claims,
         Actor $actor,
@@ -207,6 +248,15 @@ final class Drafts
             'claims' => $claims,
         ];
         if ($actor instanceof GuestActor) {
+            if ($answers === null) {
+                // Page-only: the guest draft the cookie names, if any; no token is generated for a move.
+                if ($claimToken !== null) {
+                    $input['claim_hash'] = DraftClaim::hash($claimToken);
+                }
+                $this->runner()->run(new SaveDraft(null), $input, $actor);
+
+                return null;
+            }
             $held = $claimToken !== null && $this->holdsOf($formId, $claimToken);
             $token = $held ? $claimToken : DraftClaim::generate();
             $input['claim_hash'] = DraftClaim::hash($token);

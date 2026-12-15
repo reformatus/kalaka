@@ -227,6 +227,134 @@ final class DraftPageTest extends FormsTestCase
         self::assertArrayNotHasKey('draftClaimUrl', $context);
     }
 
+    /** #400: the page the draft was left on is in the page's context, and only above the first page. */
+    public function testTheContextCarriesTheDraftsPageOnlyAboveTheFirstPage(): void
+    {
+        $user = $this->logIn();
+        self::assertSame(200, $this->autosave(['note' => 'félkész'], 0, 2)->get_status());
+        self::assertSame(2, $this->context($this->render())['draftPage']);
+
+        self::assertSame(200, $this->autosave(['note' => 'félkész'], 0, 0)->get_status());
+        self::assertArrayNotHasKey('draftPage', $this->context($this->render()));
+    }
+
+    /** #400: while a claim waits the context carries the guest draft's page, and the load after the choice keeps it with the notice. */
+    public function testTheContextCarriesTheGuestPageWhileAClaimWaitsAndAfterTheChoice(): void
+    {
+        $user = $this->logIn();
+        self::assertSame(200, $this->autosave(['name' => 'Teszt Anna', 'note' => 'saját'])->get_status());
+
+        wp_set_current_user(0);
+        self::assertSame(200, $this->autosave(['note' => 'a kvízből'], 0, 2)->get_status());
+        self::assertNotNull(DraftClaim::current());
+
+        wp_set_current_user($user);
+        $actor = new AccountActor($user);
+        $this->landing($actor);
+        $context = $this->context($this->render());
+        self::assertArrayHasKey('draftClaimUrl', $context);
+        self::assertSame(2, $context['draftPage']);
+
+        self::assertSame(200, $this->post('draft/claim', ['choice' => 'merge'])->get_status());
+        (new DraftHandoff())->handle($this->page(), null, $actor);
+        $context = $this->context($this->render());
+        self::assertSame('merge', $context['draftClaimNotice']);
+        self::assertSame(2, $context['draftPage']);
+    }
+
+    /** #400: a bare page move stores only the page; a stale tab's move never overwrites newer answers. */
+    public function testABarePageMoveStoresOnlyThePageAndLeavesTheNewerAnswers(): void
+    {
+        $user = $this->logIn();
+        self::assertSame(200, $this->autosave(['name' => 'Új Anna', 'note' => 'friss'])->get_status());
+
+        // Another tab, opened before that typing, only moves pages: no answers go out with the move.
+        $response = $this->movePage(2);
+
+        self::assertSame(200, $response->get_status());
+        self::assertSame(['saved' => true], $response->get_data());
+        self::assertSame(['name' => 'Új Anna', 'note' => 'friss'], $this->storedAnswers());
+        self::assertSame(2, (int) $this->draftRows()[0]['page']);
+        self::assertSame(2, $this->context($this->render())['draftPage']);
+    }
+
+    /** #400: a page-only save of a guest who already holds a draft moves that draft's page, nothing else. */
+    public function testAPageOnlySaveMovesTheGuestDraftTheCookieNames(): void
+    {
+        wp_set_current_user(0);
+        self::assertSame(200, $this->autosave(['note' => 'vendég'])->get_status());
+        $token = DraftClaim::current();
+        self::assertNotNull($token);
+
+        self::assertSame(200, $this->movePage(2)->get_status());
+
+        self::assertSame(['note' => 'vendég'], $this->storedAnswers());
+        self::assertSame(2, (int) $this->draftRows()[0]['page']);
+        self::assertSame($token, DraftClaim::current());
+    }
+
+    /** #400: a page-only save creates no draft and sets no cookie, logged in or as a guest; the first typed answer does. */
+    public function testAPageOnlySaveCreatesNoDraftAndNoCookie(): void
+    {
+        $this->logIn();
+        self::assertSame(200, $this->movePage(1)->get_status());
+        self::assertSame([], $this->draftRows());
+
+        wp_set_current_user(0);
+        unset($_COOKIE[DraftClaim::COOKIE]);
+        self::assertSame(200, $this->movePage(1)->get_status());
+        self::assertSame([], $this->draftRows());
+        self::assertNull(DraftClaim::current());
+    }
+
+    /** #400: a claims or form-version mismatch changes nothing and answers quietly, never a conflict. */
+    public function testAPageOnlySaveWithAMismatchedClaimsCountOrFormVersionChangesNothingQuietly(): void
+    {
+        global $wpdb;
+        $this->logIn();
+        self::assertSame(200, $this->autosave(['note' => 'félkész'], 0, 1)->get_status());
+
+        $response = $this->movePage(2, 7);
+
+        self::assertSame(200, $response->get_status());
+        self::assertSame(['saved' => true], $response->get_data());
+        self::assertSame(1, (int) $this->draftRows()[0]['page']);
+
+        $wpdb->update(
+            $wpdb->prefix . 'kalaka_drafts',
+            ['form_version' => $this->version() + 1],
+            ['event_id' => $this->event]
+        );
+        $response = $this->movePage(2);
+
+        self::assertSame(200, $response->get_status());
+        self::assertSame(['saved' => true], $response->get_data());
+        self::assertSame(['note' => 'félkész'], $this->storedAnswers());
+        $row = $this->draftRows()[0];
+        self::assertSame(1, (int) $row['page']);
+        self::assertSame($this->version() + 1, (int) $row['form_version']);
+    }
+
+    /** #400: while a guest draft still waits for the person's choice, their page-only move changes nothing, quietly. */
+    public function testAPageOnlySaveChangesNothingWhileAClaimWaits(): void
+    {
+        $user = $this->logIn();
+        self::assertSame(200, $this->autosave(['name' => 'Teszt Anna', 'note' => 'saját'])->get_status());
+
+        wp_set_current_user(0);
+        self::assertSame(200, $this->autosave(['note' => 'a kvízből'], 0, 2)->get_status());
+
+        wp_set_current_user($user);
+        $this->landing(new AccountActor($user));
+
+        $response = $this->movePage(1);
+
+        self::assertSame(200, $response->get_status());
+        self::assertSame(['saved' => true], $response->get_data());
+        $pages = array_map(static fn (array $row): int => (int) $row['page'], $this->draftRows());
+        self::assertSame([0, 2], $pages);
+    }
+
     public function testADraftAnswerTheFormNoLongerAcceptsOpensEmpty(): void
     {
         $user = $this->logIn();
@@ -873,12 +1001,22 @@ final class DraftPageTest extends FormsTestCase
      *
      * @param array<string, mixed> $answers
      */
-    private function autosave(array $answers, int $claims = 0): \WP_REST_Response
+    private function autosave(array $answers, int $claims = 0, int $page = 0): \WP_REST_Response
     {
         return $this->post('draft', [
             'version' => $this->version(),
             'answers' => $answers,
-            'page' => 0,
+            'page' => $page,
+            'claims' => $claims,
+        ]);
+    }
+
+    /** A bare page move (#400): the page-only save, with no answers member. */
+    private function movePage(int $page, int $claims = 0): \WP_REST_Response
+    {
+        return $this->post('draft', [
+            'version' => $this->version(),
+            'page' => $page,
             'claims' => $claims,
         ]);
     }

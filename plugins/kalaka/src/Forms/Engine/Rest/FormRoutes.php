@@ -61,6 +61,10 @@ use Kalaka\Foundation\Api\UseCase\Runner;
  *   draft's claim count the page opened with: after a claim changed the draft, the save is a
  *   `kalaka_version_conflict` (409), and so is a logged-in person's save while the request's draft cookie
  *   still names an unclaimed guest draft of the form (a claim waits for their choice).
+ *   Without `answers` the save is page-only (#400, a bare page move): `{version, page, claims}` stores only
+ *   the page of a draft that already exists and still carries that claims count and form version; it creates
+ *   no draft, sets no cookie, never touches the answers, and answers `{saved: true}` quietly when it changes
+ *   nothing (no draft, a mismatch, a claim still waiting), never a conflict.
  * - `POST kalaka-portal/v1/forms/{id}/draft/claim` `{choice}` → `{resolved: true}` (S74): the person's
  *   choice between a link's answers and their own draft (`FormHost::resolveDraftClaim()`). The same choice
  *   again answers the same; a claim that cannot be applied is the host's own refusal (in an event form
@@ -362,6 +366,10 @@ final class FormRoutes
      * A hidden field is never set from the request here: the draft's own value of it is kept
      * (`Engine\FormEngine::withHidden()`), so a draft cannot be forged through an autosave.
      *
+     * Without an `answers` member the save is page-only (#400): the host stores only the page of an existing
+     * draft (`FormHost::saveDraft()` with no answers), under the same permissions, size limit and guest rate
+     * limit as a save with answers, and quietly when it changes nothing.
+     *
      * @return array{saved: true}
      * @throws \Kalaka\Foundation\Api\Error\KalakaException
      */
@@ -381,13 +389,16 @@ final class FormRoutes
         }
         $form = $this->usableForm($request);
         $definition = $this->forms->latestDefinition($form, $this->version($body));
-        $answers = [];
-        foreach ($this->answers($body) as $key => $answer) {
-            if ($definition->field((string) $key) !== null) {
-                $answers[(string) $key] = $answer;
+        $answerSet = null;
+        if (array_key_exists('answers', $body)) {
+            $answers = [];
+            foreach ($this->answers($body) as $key => $answer) {
+                if ($definition->field((string) $key) !== null) {
+                    $answers[(string) $key] = $answer;
+                }
             }
+            $answerSet = new AnswerSet($this->forms->withHidden($form, $definition, $answers));
         }
-        $answerSet = new AnswerSet($this->forms->withHidden($form, $definition, $answers));
         $this->host->saveDraft($form, $definition->version, $answerSet, $page, $claims, $this->actor());
 
         return ['saved' => true];

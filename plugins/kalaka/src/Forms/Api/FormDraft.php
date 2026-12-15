@@ -21,6 +21,11 @@ namespace Kalaka\Forms\Api;
  *
  * `$guestChoice` (N1106): the choice waiting in `$claimConflict` is a guest's, between their own guest draft
  * (`$answers`) and a handoff that waits in its own cookie; the popup's title and intro say so.
+ *
+ * `$page` is the page of a multi-page form the draft was left on, which the form opens on again (0 for the
+ * first page, and whenever the draft was not saved against the form's current version). Where a guest draft
+ * waits for a logged-in person's choice against their own, it is the guest draft's page: that is where the
+ * login started.
  */
 final readonly class FormDraft
 {
@@ -33,6 +38,7 @@ final readonly class FormDraft
         public ?DraftClaimChoice $claimNotice = null,
         public bool $guestStart = false,
         public bool $guestChoice = false,
+        public int $page = 0,
     ) {
     }
 }
