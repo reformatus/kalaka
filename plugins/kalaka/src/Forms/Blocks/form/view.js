@@ -1061,7 +1061,7 @@ function draftChanged(form) {
  * `sending` and `done` is the autosave's own: while the cookie-giving save runs the save waits for it
  * (`draftSettled()`), while another save runs it follows that one (`saveDraft()` serialises), and after it
  * stops, a send starts or the form is done, nothing goes out and the page stays pending (`draftPageDirty`).
- * [UNAPPROVED N2144] A logged-in person's bare move likewise stores only the page, and only of a draft
+ * A logged-in person's bare move likewise stores only the page, and only of a draft
  * that already exists: the server creates none for a page-only save, theirs either.
  *
  * @param {HTMLFormElement} form
