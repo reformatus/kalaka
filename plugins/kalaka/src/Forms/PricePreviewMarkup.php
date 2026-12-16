@@ -25,8 +25,8 @@ use Kalaka\Pricing\Api\Materializer;
  * participant's money table give them, then its total. When two payers' groups show, each is headed with the
  * payer kind's own label at the heading level below the page's title; a single group carries no heading
  * (owner, 2026-12-14). The participant's section always shows — a participant who owes nothing reads a 0 Ft
- * total — and the congregation's only when it has a line. A line a selected request nobody answered yet moves
- * (a pending aid request composed as if granted included) carries the note in its label; there is no separate
+ * total — and the congregation's only when it has a line. A line an unanswered request moves (a selected offer
+ * or a pending aid request composed as if granted included) carries the note in its label; there is no separate
  * line for such a request. Minimal semantic markup with the theme adapter's roles: the `kalaka-money` wrapper
  * carrying `data-kalaka-preview`, a `section.kalaka-money-payer--<payer>` with its
  * `h3.kalaka-money-payer-heading` (when headed) and `dl`, a `div.kalaka-money-line` per line (`--pending` for

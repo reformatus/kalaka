@@ -25,8 +25,9 @@ use Kalaka\Registrations\Api\RegistrationStatus;
  * if granted. A full event is still composed as `registered`; a limited offer reads the form's places left,
  * which read 0 while the event is full.
  *
- * A selected request nobody answered yet is composed as if it were granted, and a second composition without it
- * (as after a submit today) decides which lines depend on the answer, so the preview notes exactly those
+ * An unanswered request (a selected offer, an aid request) is composed as if it were granted, and a second
+ * composition without it (as after a submit today) decides which lines depend on the answer, so the preview
+ * notes exactly those
  * (`ComposedFee::$linesDependOnAnswer`; `::$dependsOnAnswer` keeps each payer's moved target).
  */
 final class DraftFee
@@ -85,7 +86,7 @@ final class DraftFee
         );
         $components = $components->list();
         $asGranted = $this->composer->compose($facts, $event->currency, $now, $components, true, true);
-        // Without a pending offer this is the same composition; the difference is what the answer decides.
+        // Without an unanswered request this is the same composition; the difference is what the answer decides.
         $withoutGrant = $this->composer->compose($facts, $event->currency, $now, $components, true, false);
 
         return new ComposedFee(
