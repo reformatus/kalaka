@@ -201,15 +201,18 @@ final class StatusBlockTest extends PortalTestCase
         self::assertStringNotContainsString('foglaló befizetésével', $html);
         self::assertStringNotContainsString('has-pale-pink-background-color', $html);
         self::assertStringNotContainsString('Lejárt', $html);
-        self::assertStringContainsString(
-            '<tr class="kalaka-rule kalaka-due"><th scope="row" colspan="2"><strong>Még fizetendő</strong></th>'
-            . '<td class="kalaka-sign"></td>'
-            . "<td class=\"kalaka-amount\"><strong>48\u{00A0}000\u{00A0}Ft</strong></td>"
-            . '<td class="kalaka-date"></td><td class="kalaka-info"></td></tr>',
-            $html
-        );
+        // Owner ruling 2026-12-16 (#419): while a request awaits an answer the status page shows no money
+        // table, no „Pénzügyek” heading, no note, no deadline line and no transfer block — the state line
+        // only (plus withdrawal/leave, unchanged). The mail's money block keeps its own rule, so the table
+        // still renders in a mail that places it: page and mail differ here on purpose.
+        self::assertStringNotContainsString('Pénzügyek', $html);
+        self::assertStringNotContainsString('<table class="kalaka-money">', $html);
+        self::assertStringNotContainsString('Még fizetendő', $html);
         self::assertStringNotContainsString('Fizetési határidő', $html);
-        self::assertStringContainsString(self::NOTE, $html);
+        self::assertStringNotContainsString(self::NOTE, $html);
+        self::assertFalse($read->forActive()?->showsMoney());
+        self::assertTrue($read->forActive()?->showsMoneyInMail());
+        self::assertTrue($read->forActive()?->can->withdraw, 'the withdrawal option is unchanged while awaiting');
         self::assertSame('', StatusMarkup::transfer($read->forActive(), false));
         self::assertNull($read->forActive()?->payment?->paymentDue);
         self::assertTrue($read->forActive()?->payment?->awaitsAnswer);
@@ -226,6 +229,8 @@ final class StatusBlockTest extends PortalTestCase
         $html = $this->statusBlock($read);
         self::assertStringNotContainsString('Elbírálás alatt', $html);
         self::assertStringContainsString('Fizetési határidő', $html);
+        self::assertStringContainsString('<h3>Pénzügyek</h3>', $html);
+        self::assertStringContainsString('<table class="kalaka-money">', $html);
         self::assertStringContainsString('Fizetésre vár.', $html);
         self::assertNotSame('', StatusMarkup::transfer($read->forActive(), false));
         self::assertFalse($read->forActive()?->payment?->awaitsAnswer);
@@ -245,9 +250,17 @@ final class StatusBlockTest extends PortalTestCase
         self::assertStringContainsString('<strong>Visszaigazolva.</strong>', $html);
         self::assertStringContainsString(
             '</div><p><strong>Elbírálás alatt.</strong> Kérjük, ne fizess, amíg e-mailben meg nem írjuk a végleges'
-            . ' összeget.</p><h3>Pénzügyek</h3>',
+            . ' összeget.</p>',
             $html
         );
+        // Owner ruling 2026-12-16 (#419): confirmed or not, nothing more than the confirmed box and the
+        // awaiting line while a request awaits an answer — no money section at all.
+        self::assertStringNotContainsString('Pénzügyek', $html);
+        self::assertStringNotContainsString('<table class="kalaka-money">', $html);
+        self::assertStringNotContainsString('Fizetési határidő', $html);
+        self::assertStringNotContainsString(self::NOTE, $html);
+        self::assertTrue($read->forActive()?->can->withdraw, 'the withdrawal option is unchanged while awaiting');
+        self::assertSame('', StatusMarkup::transfer($read->forActive(), false));
     }
 
     public function testTheStateSelectionWhileARequestAwaitsAnAnswer(): void
@@ -257,7 +270,8 @@ final class StatusBlockTest extends PortalTestCase
         $confirmedBox = '<div class="wp-block-group has-background has-light-green-cyan-background-color'
             . ' has-text-color has-black-color"><p><strong>Visszaigazolva.</strong></p></div>';
 
-        // Awaiting + unconfirmed: the awaiting line replaces „Fizetésre vár.” and no deposit sentence stands.
+        // Awaiting + unconfirmed: the awaiting line replaces „Fizetésre vár.” and no deposit sentence stands;
+        // since #419 no money section stands either (owner ruling 2026-12-16).
         $unconfirmed = $this->stored('12A3');
         $this->charge($unconfirmed, '48000');
         $read = $this->askingForAnAnswer($unconfirmed);
@@ -266,8 +280,12 @@ final class StatusBlockTest extends PortalTestCase
         self::assertStringContainsString($awaitingLine, $html);
         self::assertStringNotContainsString('Fizetésre vár', $html);
         self::assertStringNotContainsString('foglaló befizetésével', $html);
+        self::assertStringNotContainsString('Pénzügyek', $html);
+        self::assertStringNotContainsString('<table class="kalaka-money">', $html);
+        self::assertStringNotContainsString(self::NOTE, $html);
 
-        // Awaiting + confirmed: the box stays and the awaiting line stands under it, before the money section.
+        // Awaiting + confirmed: the box stays and the awaiting line stands under it — and nothing more:
+        // no money section, confirmed or not (#419).
         $confirmed = $this->stored('12A6');
         $this->charge($confirmed, '48000');
         $this->pay($confirmed, '48000');
@@ -275,8 +293,11 @@ final class StatusBlockTest extends PortalTestCase
         $read = $this->askingForAnAnswer($confirmed);
         $this->activate($confirmed);
         $html = $this->statusBlock($read);
-        self::assertStringContainsString($confirmedBox . $awaitingLine . '<h3>Pénzügyek</h3>', $html);
+        self::assertStringContainsString($confirmedBox . $awaitingLine, $html);
         self::assertStringNotContainsString('Fizetésre vár', $html);
+        self::assertStringNotContainsString('Pénzügyek', $html);
+        self::assertStringNotContainsString('<table class="kalaka-money">', $html);
+        self::assertStringNotContainsString(self::NOTE, $html);
 
         // No awaiting: unchanged — the plain line when unconfirmed, the box alone when confirmed.
         $plain = $this->stored('12A9');

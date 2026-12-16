@@ -275,6 +275,10 @@ and check-in barcode.
   card payment, the bank-transfer details, the registrant's withdrawal,
   „kijelentkezés”, and later an account's registration picker and small
   additional forms. The exact set is still to be agreed with the owner.
+- **While a request awaits an answer the status page shows no money table,
+  deadline line, card payment or transfer block, confirmed or not:** only the
+  state line „Elbírálás alatt.” and, when confirmed, the confirmed box show,
+  besides withdrawal and leave (owner ruling 2026-12-16, #419).
 - **A page holding a participant block is never cached,** nor any request
   carrying the cookie. **Showing a registration writes nothing;** what the
   registrant may do (pay, withdraw) is decided on the server and carried by the

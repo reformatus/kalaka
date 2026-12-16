@@ -393,6 +393,46 @@ final class LateFeeJudgementTest extends LateFeeTestCase
         self::assertSame([], $this->lateLines($key));
     }
 
+    /**
+     * The take-back half of D19 (#419): a registration judged late, its line written, is not judged while a
+     * request awaits an answer — the next evaluation goes back to `open` and the materializer reverses the
+     * late-fee line, so the balance is the fee alone again. The never-judged half is
+     * `testARegistrationAwaitingAnAnswerIsNotJudged` above.
+     */
+    public function testARequestAwaitingAnAnswerTakesBackALateFeeItHad(): void
+    {
+        $with = clone \Kalaka\Foundation\Api\Module\Contributions::current();
+        $with->requestSource(new \Kalaka\Tests\Integration\Registrations\TestRequestSource());
+        \Kalaka\Foundation\Api\Module\Contributions::record($with);
+
+        $key = $this->lateSetup();
+        self::assertSame('open', $this->lateState($key));
+
+        $this->moveTo('2026-12-08 09:00:00');
+        $this->evaluate($key);
+        self::assertSame('late', $this->lateState($key));
+        self::assertSame(
+            ['late_fee:keses participant 5000 charge:late_fee:keses:participant:1'],
+            $this->lateLines($key)
+        );
+        self::assertSame('25000', $this->balance($key));
+
+        // A request now awaits an answer: no payment due, not judged, and the fee it had goes with the
+        // judgement back to `open` — its line reversed in the same evaluation.
+        $this->writeValue($key, 'support', 'church');
+        $this->evaluate($key);
+
+        self::assertSame('open', $this->lateState($key));
+        self::assertSame(
+            [
+                'late_fee:keses participant 5000 charge:late_fee:keses:participant:1',
+                'late_fee:keses participant -5000 charge:late_fee:keses:participant:2',
+            ],
+            $this->lateLines($key)
+        );
+        self::assertSame('20000', $this->balance($key), 'The late fee is taken back; the fee alone remains.');
+    }
+
     public function testATickedFormFieldKeepsTheChargeOnTheExtrasLineAndTheCallerAddsNothing(): void
     {
         $this->declareField('keses', 'kalaka/consent-field', null, 6);

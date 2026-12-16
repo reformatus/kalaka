@@ -16,7 +16,9 @@ use Kalaka\Registrations\Api\RegistrationStatus;
 /**
  * What a mail reads of the money (mail.md, "Content"): the money tables — the participant's and each other payer's —
  * and the transfer block as mail markup, and the words of one money movement, all through the same read as the
- * page (`StatusRead`, `MoneyRead`) at send time, so the mail and the page agree. Plain reads: nothing here writes,
+ * page (`StatusRead`, `MoneyRead`) at send time. The money block and `paid_in_full` follow the mail's own rule
+ * (`RegistrationStatusView::showsMoneyInMail()`), which still shows the table while a request awaits an answer;
+ * the page hides it then (owner ruling 2026-12-16, #419). Plain reads: nothing here writes,
  * and no access rule applies (the mail goes to the registration's own contact).
  */
 final class MailMoney
@@ -30,14 +32,16 @@ final class MailMoney
     /**
      * The money tables in mail markup: the participant's, then each other payer's under its label, stacked (owner
      * ruling 2026-11-30: a mail shows the congregation's table too, never side by side). Empty when the registration
-     * or its event does not exist, and wherever the page shows no money table
-     * (`RegistrationStatusView::showsMoney()`, the page's own rule: a waitlisted registration has none).
+     * or its event does not exist, and wherever the mail's rule shows no money table
+     * (`RegistrationStatusView::showsMoneyInMail()`: a waitlisted registration has none). While a request awaits
+     * an answer the table still renders — whether the block is placed is the template's choice, and the status
+     * page's hiding it changes nothing here (owner ruling 2026-12-16, #419).
      */
     public function table(RegistrationKey $key): string
     {
         $view = $this->status->of($key);
 
-        return $view === null || !$view->showsMoney()
+        return $view === null || !$view->showsMoneyInMail()
             ? ''
             : MailMarkup::tables($view->money, $view->otherPayerMoney);
     }
@@ -71,7 +75,7 @@ final class MailMoney
         $view = $this->status->of($key);
         if (
             $view === null
-            || !$view->showsMoney()
+            || !$view->showsMoneyInMail()
             || $view->status !== RegistrationStatus::Registered
             || ($view->confirmation !== null && $view->confirmation->confirmed)
             || $view->payment === null
@@ -94,14 +98,15 @@ final class MailMoney
      * other payer's table has no positive `due` — the registration as a whole, not the participant's payer
      * alone — and false while any payer still owes. Unlike `amountNeeded()` it does not
      * stop at confirmation: a registration confirmed by its deposit alone still owes the rest. Null where
-     * the page shows no money table (`RegistrationStatusView::showsMoney()`: no view, a waitlisted
+     * the mail's rule shows no money table (`RegistrationStatusView::showsMoneyInMail()`: no view, a waitlisted
      * registration, a closed or archived event); a registration with no charges has a
-     * zero `due` on every table and reads true.
+     * zero `due` on every table and reads true. While a request awaits an answer it still reads yes/no as
+     * before, although the status page shows no money table then (owner ruling 2026-12-16, #419).
      */
     public function paidInFull(RegistrationKey $key): ?bool
     {
         $view = $this->status->of($key);
-        if ($view === null || !$view->showsMoney()) {
+        if ($view === null || !$view->showsMoneyInMail()) {
             return null;
         }
         if (self::owes($view->money)) {
