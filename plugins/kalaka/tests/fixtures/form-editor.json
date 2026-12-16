@@ -26,7 +26,8 @@
     "event.start": "date",
     "event.end": "date",
     "registration.code": "text",
-    "registration.status": "choice"
+    "registration.status": "choice",
+    "registration.link": "text"
   },
   "dateReference": {
     "maxYears": 200,

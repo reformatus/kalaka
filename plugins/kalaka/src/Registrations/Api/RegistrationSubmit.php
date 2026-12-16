@@ -67,6 +67,7 @@ final class RegistrationSubmit
         private readonly FieldValueRepository $values = new FieldValueRepository(),
         private readonly Registrations $registrations = new Registrations(),
         private readonly ?array $seatClaimSources = null,
+        private readonly SecretLinks $links = new SecretLinks(),
     ) {
     }
 
@@ -306,7 +307,16 @@ final class RegistrationSubmit
             $result,
             $now
         ): void {
-            $context = AfterSubmit::context($event, $result->registration->code, $result->status->value, $now);
+            // The registration's secret link, as a mail's `registration.link` is made (#416): the one
+            // builder, on the site's home address; null (no such registration) reads as none there.
+            $link = $this->links->url($result->registration, home_url('/'));
+            $context = AfterSubmit::context(
+                $event,
+                $result->registration->code,
+                $result->status->value,
+                $now,
+                $link
+            );
             $html = $this->forms->afterSubmit($form, $version, $context);
         });
         if (is_string($html)) {

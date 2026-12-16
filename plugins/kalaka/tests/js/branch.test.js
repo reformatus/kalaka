@@ -349,6 +349,9 @@ describe("the scope of where a condition stands", () => {
     expect(
       checkCondition(equals("registration.code", "AB12"), scope),
     ).toBeNull();
+    expect(
+      checkCondition(equals("registration.link", "https://example.org/"), scope),
+    ).toBeNull();
     expect(checkCondition(equals("event.name", "Tábor"), scope)).toBeNull();
     expect(
       checkCondition(

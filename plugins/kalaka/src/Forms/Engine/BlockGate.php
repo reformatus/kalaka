@@ -32,6 +32,7 @@ final class BlockGate
         'kalaka/after-submit',
         'kalaka/account',
         'kalaka/price-preview',
+        'kalaka/status-link-button',
     ];
 
     /**

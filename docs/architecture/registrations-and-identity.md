@@ -283,9 +283,9 @@ and check-in barcode.
   it, and a registration form may prefill from it
   ([Forms](events-and-forms.md#prefill-from-a-link)).
 - **Secret links:** 128 random bits, URL-safe (22 characters), compared in PHP,
-  never looked up in SQL. **Stored readable,** so every email can carry the
-  link, and treated as secrets: never in a log line, audit entry or exception
-  message, masked in exports.
+  never looked up in SQL. **Stored readable,** so every email and a form's
+  after-submit section can carry the link, and treated as secrets: never in a
+  log line, audit entry or exception message, masked in exports.
 - **The contact email is not unique.** "Resend my link" mails the links of every
   registration with that address; a second guest registration with the same
   email in one event gets a soft notice, not a rejection. Not built yet.

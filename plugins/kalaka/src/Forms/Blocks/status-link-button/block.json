@@ -1,0 +1,11 @@
+{
+  "apiVersion": 3,
+  "name": "kalaka/status-link-button",
+  "title": "Tovább a jelentkezésemre",
+  "category": "kalaka",
+  "supports": {
+    "html": false
+  },
+  "editorScript": "kalaka-form-editor-script",
+  "render": "file:./render.php"
+}

@@ -6,7 +6,9 @@ namespace Kalaka\Tests\Integration\Forms;
 
 use Kalaka\Events\PublishEvent;
 use Kalaka\Forms\Api\FormCaching;
+use Kalaka\Forms\Api\StatusLinkButton;
 use Kalaka\Forms\Engine\FormPosts;
+use Kalaka\Forms\StatusLinkMarkup;
 use Kalaka\Forms\Engine\Rest\FormRoutes;
 use Kalaka\Foundation\Api\Audit\Correlation;
 use Kalaka\Foundation\Api\LoadFailure;
@@ -37,6 +39,11 @@ final class FormRoutesTest extends FormsTestCase
         $this->previous = Runner::current();
         Runner::publish($this->runner);
         $GLOBALS['wp_rest_server'] = null;
+        if (!\WP_Block_Type_Registry::get_instance()->is_registered(StatusLinkButton::BLOCK)) {
+            register_block_type(StatusLinkButton::BLOCK, [
+                'render_callback' => static fn (): string => StatusLinkMarkup::render(),
+            ]);
+        }
     }
 
     // phpcs:ignore PSR1.Methods.CamelCapsMethodName.NotCamelCaps -- the WordPress test case and WP-CLI name this hook in snake case
@@ -101,11 +108,15 @@ final class FormRoutesTest extends FormsTestCase
         ]]);
     }
 
-    /** The after-submit section: a thank-you with the reference code, and a line for the waitlist. */
+    /**
+     * The after-submit section: a thank-you with the reference code, the status-link button (#416),
+     * and a line for the waitlist.
+     */
     private function afterSubmit(): string
     {
         return '<!-- wp:kalaka/after-submit --><!-- wp:paragraph --><p>Köszönjük! Kódod: '
             . '<span data-kalaka-value="registration.code">kód</span></p><!-- /wp:paragraph -->'
+            . '<!-- wp:kalaka/status-link-button /-->'
             . '<!-- wp:kalaka/if ' . wp_json_encode(['condition' => $this->when('registration.status', 'waitlisted')])
             . ' --><!-- wp:paragraph --><p>Most várólistára kerültél.</p><!-- /wp:paragraph -->'
             . '<!-- /wp:kalaka/if --><!-- /wp:kalaka/after-submit -->';
@@ -747,6 +758,12 @@ final class FormRoutesTest extends FormsTestCase
         self::assertStringContainsString('Kódod: ' . $first['code'], wp_strip_all_tags($first['after_submit']));
         self::assertStringNotContainsString('várólistára', $first['after_submit']);
         self::assertStringNotContainsString('data-kalaka-value', $first['after_submit']);
+        // The status-link button (#416): the registration's secret link, as a mail's is made.
+        self::assertMatchesRegularExpression(
+            '/<a href="[^"]*kalaka_link=' . $this->readForm($form)->eventId . '\.' . $first['code']
+                . '\.[A-Za-z0-9_-]{22}" class="wp-element-button[^"]*">Tovább a jelentkezésemre<\/a>/',
+            $first['after_submit']
+        );
 
         $second = $this->data($this->post($form, 'submit', $this->submitBody($form, [
             'name' => 'Második Elek',
@@ -754,6 +771,16 @@ final class FormRoutesTest extends FormsTestCase
         ])));
         self::assertSame('waitlisted', $second['status']);
         self::assertStringContainsString('várólistára', $second['after_submit']);
+        // A waitlisted submit's button carries its own registration's secret link too (#416).
+        self::assertMatchesRegularExpression(
+            '/kalaka_link=' . $this->readForm($form)->eventId . '\.' . $second['code']
+                . '\.[A-Za-z0-9_-]{22}"[^>]*>Tovább a jelentkezésemre<\/a>/',
+            $second['after_submit']
+        );
+        self::assertStringNotContainsString(
+            'kalaka_link=' . $this->readForm($form)->eventId . '.' . $first['code'] . '.',
+            $second['after_submit']
+        );
     }
 
     public function testARepeatAnswersOnlyTheFirstRegistrationsAfterSubmitSection(): void

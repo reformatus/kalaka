@@ -1,6 +1,6 @@
 /**
  * The form editor: the one editor script of every Kaláka block (events-and-forms.md, "Forms
- * implementation"). The field, condition, page, after-submit and account blocks name this script's handle in
+ * implementation"). The field, condition, page, after-submit, account and status-link button blocks name this script's handle in
  * their `block.json`, so their editors share one module, and with it one keeper of field keys (`keys.js`).
  *
  * Which blocks an editor offers (fields and conditions only in a form) is decided on the server, not here.
@@ -34,6 +34,7 @@ import pageEdit from '../form-page/edit';
 import afterSubmitEdit from '../after-submit/edit';
 import accountEdit from '../account/edit';
 import pricePreviewEdit from '../price-preview/edit';
+import statusLinkButtonEdit from '../status-link-button/edit';
 import './style.css';
 import './editor.css';
 import './problems';
@@ -69,6 +70,7 @@ const blocks = {
 	'kalaka/after-submit': { edit: afterSubmitEdit, save: branchSave },
 	'kalaka/account': { edit: accountEdit },
 	'kalaka/price-preview': { edit: pricePreviewEdit },
+	'kalaka/status-link-button': { edit: statusLinkButtonEdit },
 };
 
 for (const [name, settings] of Object.entries(blocks)) {
