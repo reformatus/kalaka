@@ -185,11 +185,17 @@ final class DefinitionCheckTest extends FormsTestCase
 
     /**
      * The status-link button works only in the after-submit section (#416): publishing a form that
-     * holds it in the form itself is refused, with the definition check's generic message naming the
-     * problem code.
+     * holds it in the form itself is refused, told readably.
      */
     public function testAStatusLinkButtonOutsideTheAfterSubmitSectionIsRefusedOnPublish(): void
     {
+        $message = 'Az űrlapot így nem lehet menteni: a „Tovább a jelentkezésemre” gomb csak'
+            . ' a „Beküldés után” szekcióban használható.';
+        self::assertSame(
+            $message,
+            DefinitionCheck::message('status_link_button_in_form', 'kalaka/status-link-button')
+        );
+
         $response = $this->rest('/wp/v2/kalaka_form', [
             'title' => 'Regisztráció',
             'status' => 'publish',
@@ -201,10 +207,7 @@ final class DefinitionCheckTest extends FormsTestCase
         $error = $response->as_error();
         self::assertInstanceOf(\WP_Error::class, $error);
         self::assertSame('kalaka_form_definition', $error->get_error_code());
-        self::assertStringContainsString(
-            'status_link_button_in_form („kalaka/status-link-button”)',
-            $error->get_error_message()
-        );
+        self::assertSame($message, $error->get_error_message());
     }
 
     /**
