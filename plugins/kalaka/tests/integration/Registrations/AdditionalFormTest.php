@@ -244,6 +244,38 @@ final class AdditionalFormTest extends FormsTestCase
         );
     }
 
+    public function testAnAdditionalFormsAfterSubmitButtonOpensTheEventsStatusPage(): void
+    {
+        if (!\WP_Block_Type_Registry::get_instance()->is_registered(StatusLinkButton::BLOCK)) {
+            register_block_type(StatusLinkButton::BLOCK, [
+                'render_callback' => static fn (): string => StatusLinkMarkup::render(),
+            ]);
+        }
+        $page = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish']);
+        $this->events->update(
+            ['status_page_post_id' => $page] + $this->updateInput($this->event, $this->versionOf($this->event)),
+            $this->admin
+        );
+        $form = $this->additional(
+            $this->field('text', 'note')
+            . '<!-- wp:kalaka/after-submit --><!-- wp:kalaka/status-link-button /--><!-- /wp:kalaka/after-submit -->'
+        );
+
+        $answer = $this->send($form, ['note' => 'kiegészítés']);
+
+        self::assertSame(
+            1,
+            preg_match('/<a href="([^"]+)"[^>]*>Tovább a jelentkezésemre<\/a>/', $answer['after_submit'], $m)
+        );
+        $href = html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5);
+        self::assertStringStartsWith(rtrim((string) get_permalink($page), '?'), $href);
+        parse_str((string) wp_parse_url($href, PHP_URL_QUERY), $query);
+        self::assertStringStartsWith(
+            $this->registration->eventId . '.' . $this->registration->code . '.',
+            (string) ($query['kalaka_link'] ?? '')
+        );
+    }
+
     /**
      * B4: an already-written money-relevant field is never overwritten here. The lock is the participant field's
      * (the declarer's flag), not the block type's: the block holding `extra` is a plain text one.

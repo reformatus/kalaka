@@ -28,8 +28,9 @@ use Kalaka\Foundation\Api\UseCase\Context;
  * are kept as entered, trimmed. The login landing's target (`login_redirect_page_id`) is an optional key too:
  * null clears it, and otherwise it must be the ID of a published page, read before the run
  * (`Api\Events::update()`), like the forms (a use case reads no post); a target that stays as it is is not
- * checked again, so a page trashed meanwhile does not block an unrelated edit. Changing the account mode to
- * one with accounts is refused while a published registration form of the event lacks the account block
+ * checked again, so a page trashed meanwhile does not block an unrelated edit. The status-page slot
+ * (`status_page_post_id`, the page `registration.link` opens) is an optional key the same way. Changing the
+ * account mode to one with accounts is refused while a published registration form of the event lacks the account block
  * (events-and-forms.md, "Forms implementation"); the forms are read before the run and passed in, as a use
  * case reads no post.
  *
@@ -52,11 +53,14 @@ final class UpdateEvent implements AdminUseCase
      *     caller that did not read them, which only matters when the mode changes to one with accounts
      * @param bool|null $loginRedirectPagePublished whether a new `login_redirect_page_id` is a published
      *     page (`Api\Events::update()` reads it); null is a caller that did not read it
+     * @param bool|null $statusPagePublished whether a new `status_page_post_id` is a published page
+     *     (`Api\Events::update()` reads it); null is a caller that did not read it
      */
     public function __construct(
         private readonly EventRepository $repository = new EventRepository(),
         private readonly ?array $formsWithoutAccountBlock = null,
         private readonly ?bool $loginRedirectPagePublished = null,
+        private readonly ?bool $statusPagePublished = null,
     ) {
     }
 
@@ -87,6 +91,7 @@ final class UpdateEvent implements AdminUseCase
                 'transfer_account' => ['type' => ['string', 'null']],
                 'transfer_reference_prefix' => ['type' => ['string', 'null']],
                 'login_redirect_page_id' => ['type' => ['integer', 'null'], 'minimum' => 1],
+                'status_page_post_id' => ['type' => ['integer', 'null'], 'minimum' => 1],
                 'points' => [
                     'type' => 'array',
                     'items' => [
@@ -195,7 +200,7 @@ final class UpdateEvent implements AdminUseCase
      *
      * @param array<string, mixed> $input
      * @return array<string, mixed>
-     * @throws InvalidInput when a text is longer than its column, or the login target is not a published page
+     * @throws InvalidInput when a text is longer than its column, or a page target is not a published page
      * @throws AccountBlockMissing when the mode would leave a published registration form without its account block
      */
     private function settings(array $input, EventRecord $record): array
@@ -210,6 +215,16 @@ final class UpdateEvent implements AdminUseCase
                 throw new InvalidInput();
             }
             $settings['loginRedirectPageId'] = $page;
+        }
+        if (array_key_exists('status_page_post_id', $input)) {
+            $page = $input['status_page_post_id'] === null ? null : (int) $input['status_page_post_id'];
+            // An unchanged slot is not checked again, as the login target: a page trashed meanwhile
+            // must not block an unrelated edit. Clearing it with null is always allowed.
+            $changed = $page !== $record->statusPagePostId;
+            if ($page !== null && $changed && $this->statusPagePublished !== true) {
+                throw new InvalidInput();
+            }
+            $settings['statusPagePostId'] = $page;
         }
         if (array_key_exists('payment_due_days', $input)) {
             $settings['paymentDueDays'] = $input['payment_due_days'] === null ? null : (int) $input['payment_due_days'];

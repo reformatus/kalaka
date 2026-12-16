@@ -233,8 +233,10 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   `PointTemplateUnpublished`,
   `LayoutPlaceholderCount`, `LayoutOtherPlaceholder`, each with its own code and
   the approved text).
-- The secret link reaches a mail only as the value `registration.link` or a
-  page-link value `page_<ID>.link`, both from `Registrations\Api\SecretLinks::url()`
+- The secret link reaches a mail only as the value `registration.link` (on the
+  event's status page, `Events\Api\Event::statusPageUrl()`: the slot's
+  permalink, else `home_url('/')`) or a page-link value `page_<ID>.link`, both
+  from `Registrations\Api\SecretLinks::url()`
   (the second on the published page with that ID: following it makes the
   registration active there, which signing in alone does not). `page_<ID>.link`
   is declared only for a page the body places and that is published now, and

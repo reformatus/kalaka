@@ -312,6 +312,43 @@ final class EventSettingsTest extends FormsTestCase
         self::assertSame([], BrokenForms::stored());
     }
 
+    public function testTheStatusPageSlotMustBeAPublishedPage(): void
+    {
+        $id = $this->filled();
+        $page = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish']);
+
+        $this->save($id, ['status_page_post_id' => $page]);
+        $event = $this->events->find($id);
+        self::assertNotNull($event);
+        self::assertSame($page, $event->statusPagePostId);
+
+        $post = self::factory()->post->create(['post_type' => 'post', 'post_status' => 'publish']);
+        $draft = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'draft']);
+        foreach ([$post, $draft] as $target) {
+            $before = $this->row($id);
+            try {
+                $this->save($id, ['status_page_post_id' => $target]);
+                self::fail('A non-published page was accepted as the status page.');
+            } catch (InvalidInput) {
+                self::assertSame($before, $this->row($id));
+            }
+        }
+
+        // Clearing it with null is allowed, and a slot trashed meanwhile does not block an unrelated edit.
+        $this->save($id, ['status_page_post_id' => $page]);
+        wp_trash_post($page);
+        $this->save($id, ['status_page_post_id' => $page, 'capacity' => 42]);
+        $event = $this->events->find($id);
+        self::assertNotNull($event);
+        self::assertSame(42, $event->capacity);
+        self::assertSame($page, $event->statusPagePostId);
+
+        $this->save($id, ['status_page_post_id' => null]);
+        $event = $this->events->find($id);
+        self::assertNotNull($event);
+        self::assertNull($event->statusPagePostId);
+    }
+
     public function testTheListOfEventsHoldsEveryState(): void
     {
         $draft = $this->create('Egy');

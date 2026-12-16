@@ -45,6 +45,28 @@ final class MailPageLinkTest extends MailBodyTestCase
         self::assertEquals($key, (new SecretLinks())->fromLink($event . '.12A3.' . self::SECRET));
     }
 
+    public function testThePageLinkStaysOnItsPageWhenTheEventHasAStatusPage(): void
+    {
+        $event = $this->published();
+        $key = $this->registration($event);
+        $statusPage = $this->page();
+        $page = $this->page();
+        $this->events->update(
+            ['status_page_post_id' => $statusPage] + $this->updateInput($event, $this->versionOf($event)),
+            $this->admin
+        );
+        $body = $this->document($event, $this->placing($page));
+
+        $html = (new MailRenderer())->renderBody($event, $body, $key, self::now())->html;
+
+        $link = esc_html(add_query_arg('kalaka_link', $event . '.12A3.' . self::SECRET, (string) get_permalink($page)));
+        $statusLink = esc_html(
+            add_query_arg('kalaka_link', $event . '.12A3.' . self::SECRET, (string) get_permalink($statusPage))
+        );
+        self::assertStringContainsString($link, $html);
+        self::assertStringNotContainsString($statusLink, $html);
+    }
+
     public function testEveryRegistrantGetsTheirOwnLink(): void
     {
         $event = $this->published();

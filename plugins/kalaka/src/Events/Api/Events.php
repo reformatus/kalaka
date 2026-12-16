@@ -63,7 +63,7 @@ final class Events
      * and passed in, so the use case refuses a mode that would leave one without its account block. A login
      * landing target that changes must be a published page, read here too before the run, so the use case
      * refuses anything else;
-     * one that stays as it is is not checked again. After
+     * one that stays as it is is not checked again. A status-page slot that changes is read the same way. After
      * the run the broken-form list is refreshed when the mode was given, as it reads the mode. With `preview: true`
      * the run checks everything and saves nothing, and the list is left as it is.
      *
@@ -81,10 +81,16 @@ final class Events
         $pageId = $input['login_redirect_page_id'] ?? null;
         $pagePublished = is_int($pageId) && $pageId > 0 ? self::publishedPage($pageId) : null;
 
+        $statusPageId = $input['status_page_post_id'] ?? null;
+        $statusPagePublished = is_int($statusPageId) && $statusPageId > 0
+            ? self::publishedPage($statusPageId)
+            : null;
+
         ($this->runner ?? Runner::current())->run(
             new UpdateEvent(
                 formsWithoutAccountBlock: $lacking,
-                loginRedirectPagePublished: $pagePublished
+                loginRedirectPagePublished: $pagePublished,
+                statusPagePublished: $statusPagePublished
             ),
             $input,
             $actor
@@ -95,7 +101,7 @@ final class Events
         }
     }
 
-    /** Whether the ID is a published WordPress page: the only value the login landing's target may hold. */
+    /** Whether the ID is a published WordPress page: the only value a page target of an event may hold. */
     private static function publishedPage(int $id): bool
     {
         $post = get_post($id);

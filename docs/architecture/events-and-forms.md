@@ -15,7 +15,8 @@ title: Events and forms
   account mode, the payment-due days, the bank-transfer texts, the mail layout
   and each money plugin's settings.
 - **An event has one status-page slot** (a post ID) and a table for per-device
-  push subscriptions. The status-page app is parked; nothing uses either yet.
+  push subscriptions. The slot is set through the event update (a published
+  page, or null) and read for `registration.link`; the push table is unused.
 
 ## Event lifecycle
 

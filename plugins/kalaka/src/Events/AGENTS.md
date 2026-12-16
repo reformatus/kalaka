@@ -38,9 +38,14 @@ Events is events, their states, timeline points, date types, capacity and the
   `kalaka/reopen-event` write the latch.
 - Only a published event takes the full latch.
 - `currency` is `utf8mb4_nopad_bin`: compared exactly.
-- `status_page_post_id` is the event's one status-page slot: a plain
-  WordPress post ID, null for none. Nothing reads, writes or validates it
-  yet (the PWA scope is parked).
+- `status_page_post_id` is the event's one status-page slot: the ID of a
+  published WordPress page, null for none. Only `kalaka/update-event` writes
+  it, as an optional key; `Api\Events::update()` reads the page before the
+  run, so the use case refuses anything but a published page as
+  `InvalidInput`. A slot that stays as it is is not checked again, and `null`
+  clears it. `Event::statusPageUrl()` is the one read of it (the slot's
+  permalink, else `home_url('/')`), used for `registration.link` and the
+  after-submit link.
 - The payment and account settings (`account_mode`, `payment_due_days`, the three
   transfer texts) are written only by `kalaka/update-event`, as optional keys; the
   readers take the texts as entered, so no shape beyond the column's length is checked.

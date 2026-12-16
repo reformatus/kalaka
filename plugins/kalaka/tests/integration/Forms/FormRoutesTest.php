@@ -783,6 +783,55 @@ final class FormRoutesTest extends FormsTestCase
         );
     }
 
+    public function testTheAfterSubmitButtonOpensTheEventsStatusPage(): void
+    {
+        $form = $this->openForm($this->slotFields() . $this->afterSubmit());
+        $event = $this->readForm($form)->eventId;
+        $page = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish']);
+        $this->events->update(
+            ['status_page_post_id' => $page] + $this->updateInput($event, $this->versionOf($event)),
+            $this->admin
+        );
+
+        $first = $this->data($this->post($form, 'submit', $this->submitBody($form)));
+
+        self::assertSame(
+            1,
+            preg_match('/<a href="([^"]+)" class="wp-element-button[^"]*">/', $first['after_submit'], $m)
+        );
+        $href = html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5);
+        self::assertStringStartsWith(rtrim((string) get_permalink($page), '?'), $href);
+        parse_str((string) wp_parse_url($href, PHP_URL_QUERY), $query);
+        self::assertStringStartsWith(
+            $event . '.' . $first['code'] . '.',
+            (string) ($query['kalaka_link'] ?? '')
+        );
+
+        // A slot trashed meanwhile falls back to the home address.
+        wp_trash_post($page);
+        $secondForm = $this->openForm($this->slotFields() . $this->afterSubmit());
+        $secondEvent = $this->readForm($secondForm)->eventId;
+        $page2 = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish']);
+        $this->events->update(
+            ['status_page_post_id' => $page2] + $this->updateInput($secondEvent, $this->versionOf($secondEvent)),
+            $this->admin
+        );
+        wp_trash_post($page2);
+        $second = $this->data($this->post($secondForm, 'submit', $this->submitBody($secondForm)));
+        self::assertSame(
+            1,
+            preg_match('/<a href="([^"]+)" class="wp-element-button[^"]*">/', $second['after_submit'], $m)
+        );
+        $href = html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5);
+        self::assertStringStartsWith(rtrim(home_url('/'), '?'), $href);
+        self::assertStringNotContainsString('page_id=' . $page2, $href);
+        parse_str((string) wp_parse_url($href, PHP_URL_QUERY), $query);
+        self::assertStringStartsWith(
+            $secondEvent . '.' . $second['code'] . '.',
+            (string) ($query['kalaka_link'] ?? '')
+        );
+    }
+
     public function testARepeatAnswersOnlyTheFirstRegistrationsAfterSubmitSection(): void
     {
         $form = $this->openForm($this->slotFields() . $this->afterSubmit());

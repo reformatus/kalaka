@@ -88,7 +88,8 @@ final class EventCommand
      * --file=<json>
      * : The changes: name, capacity, registration_opens_at, registration_closes_at, starts_at, ends_at, points,
      *   account_mode (mandatory, optional or off), payment_due_days, transfer_beneficiary, transfer_account,
-     *   transfer_reference_prefix and login_redirect_page_id (the ID of a published page, or null). The
+     *   transfer_reference_prefix, login_redirect_page_id and status_page_post_id (the ID of a published
+     *   page, or null). The
      *   read-only keys of `show` may stay in it; the version must still be the event's.
      *
      * [--dry-run]
