@@ -20,15 +20,17 @@ use Kalaka\Pricing\Api\Materializer;
  * The markup of the price preview block (S75, events-and-forms.md "Forms implementation"): what the draft
  * composition says one payer would owe, each line and the total, from the answers as they stand, or, when a
  * component refused or failed, one fixed text instead of amounts; while no tier is chosen yet it is nothing at
- * all but the empty hidden element the script swaps on a re-fetch. One `section` per payer, headed with the payer
- * kind's own label at the heading level below the page's title, holding a `dl` of the payer's non-zero lines in
- * composition order under the same name the admin's „Tételek” and the participant's money table give them, then
- * its total. The participant's section always shows — a participant who owes nothing reads a 0 Ft total — and the
- * congregation's only when it has a line. A line a selected request nobody answered yet moves carries the note in
- * its label; there is no separate line for such a request. Minimal semantic markup with the theme adapter's roles:
- * the `kalaka-money` wrapper carrying `data-kalaka-preview`, a `section.kalaka-money-payer--<payer>` with its
- * `h3.kalaka-money-payer-heading` and `dl`, a `div.kalaka-money-line` per line (`--pending` for the one an answer
- * moves) and a `div.kalaka-money-total`; the form's script replaces the wrapper on a re-fetch.
+ * all but the empty hidden element the script swaps on a re-fetch. One `section` per payer, holding a `dl` of
+ * the payer's non-zero lines in composition order under the same name the admin's „Tételek” and the
+ * participant's money table give them, then its total. When two payers' groups show, each is headed with the
+ * payer kind's own label at the heading level below the page's title; a single group carries no heading
+ * (owner, 2026-12-14). The participant's section always shows — a participant who owes nothing reads a 0 Ft
+ * total — and the congregation's only when it has a line. A line a selected request nobody answered yet moves
+ * (a pending aid request composed as if granted included) carries the note in its label; there is no separate
+ * line for such a request. Minimal semantic markup with the theme adapter's roles: the `kalaka-money` wrapper
+ * carrying `data-kalaka-preview`, a `section.kalaka-money-payer--<payer>` with its
+ * `h3.kalaka-money-payer-heading` (when headed) and `dl`, a `div.kalaka-money-line` per line (`--pending` for
+ * the one an answer moves) and a `div.kalaka-money-total`; the form's script replaces the wrapper on a re-fetch.
  * [UNAPPROVED N1760]
  */
 final class PricePreviewMarkup
@@ -72,17 +74,42 @@ final class PricePreviewMarkup
     {
         $targets = $fee->targets();
         $labels = self::labelsOf($fee, self::shownSources($fee));
-        $groups = self::group($fee, $labels, Payer::PARTICIPANT, self::PARTICIPANT_TOTAL_LABEL, $targets, true);
+        // With one group showing its heading says nothing (owner, 2026-12-14): the participant's group always
+        // shows, so both are headed exactly when the congregation's group shows too.
+        $headed = self::hasLine($fee, self::CONGREGATION);
+        $groups = self::group(
+            $fee,
+            $labels,
+            Payer::PARTICIPANT,
+            self::PARTICIPANT_TOTAL_LABEL,
+            $targets,
+            true,
+            $headed
+        );
         $groups .= self::group(
             $fee,
             $labels,
             self::CONGREGATION,
             self::CONGREGATION_TOTAL_LABEL,
             $targets,
-            false
+            false,
+            $headed
         );
 
         return self::wrapper($groups);
+    }
+
+    /** Whether the payer has a non-zero line, so its group shows. */
+    private static function hasLine(ComposedFee $fee, string $payer): bool
+    {
+        foreach ($fee->byComponent as $owed) {
+            $amount = $owed[$payer] ?? null;
+            if ($amount !== null && ($amount->isPositive() || $amount->isNegative())) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** The one fixed text a refused or failed composition shows: never a zero amount, never an alert. */
@@ -103,16 +130,17 @@ final class PricePreviewMarkup
     }
 
     /**
-     * One payer's group: a `section` whose heading names the payer kind, holding a `dl` of the payer's lines in
-     * composition order, then its total. A line whose amount the payer does not owe is left out, and the
-     * participant's group is shown even when no line is left (its total reads 0 Ft), the congregation's only when
-     * a line gives it. [UNAPPROVED N1759] The heading is the payer kind's own label (`PayerKinds::label()`, the
-     * one the money tables carry), the payer's ID for a kind that declares none here; it sits one level below the
-     * page's title (`Engine\PageMarkup` renders that as `h2`).
+     * One payer's group: a `section` whose heading names the payer kind (when headed), holding a `dl` of the
+     * payer's lines in composition order, then its total. A line whose amount the payer does not owe is left
+     * out, and the participant's group is shown even when no line is left (its total reads 0 Ft), the
+     * congregation's only when a line gives it. [UNAPPROVED N1759] When headed, the heading is the payer kind's
+     * own label (`PayerKinds::label()`, the one the money tables carry), the payer's ID for a kind that declares
+     * none here; it sits one level below the page's title (`Engine\PageMarkup` renders that as `h2`).
      *
      * @param array<string, string> $labels source key → its line's name
      * @param array<string, Money> $targets by payer-kind ID
      * @param bool $always whether the group shows with no line of its own (the participant's)
+     * @param bool $headed whether the group carries its payer kind's heading (both groups, or neither)
      */
     private static function group(
         ComposedFee $fee,
@@ -120,7 +148,8 @@ final class PricePreviewMarkup
         string $payer,
         string $totalLabel,
         array $targets,
-        bool $always
+        bool $always,
+        bool $headed
     ): string {
         $lines = '';
         // The composition's own order, which is the ledger's. [UNAPPROVED N1758]
@@ -139,10 +168,13 @@ final class PricePreviewMarkup
             return '';
         }
         $total = $targets[$payer] ?? Money::zero($fee->currency);
+        $heading = $headed
+            ? '<h3 class="kalaka-money-payer-heading">'
+                . esc_html((new PayerKinds())->label($payer) ?? $payer) . '</h3>'
+            : '';
 
         return '<section class="kalaka-money-payer kalaka-money-payer--' . esc_attr($payer) . '">'
-            . '<h3 class="kalaka-money-payer-heading">' . esc_html((new PayerKinds())->label($payer) ?? $payer)
-            . '</h3><dl>'
+            . $heading . '<dl>'
             . $lines
             . '<div class="kalaka-money-total"><dt' . FieldMarkup::classAttribute(ElementRole::Label) . '>'
             . esc_html($totalLabel) . '</dt><dd>' . esc_html(MoneyText::of($total)) . '</dd></div>'

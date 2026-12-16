@@ -404,6 +404,82 @@ final class PricePreviewTest extends FormsTestCase
     }
 
     /**
+     * A pending aid request composed as if granted (owner clarification, 2026-12-15): the composition carries
+     * its line like a pending offer's — a negative amount, the note `(elbírálástól függ)` in its label, and
+     * the as-if-granted total. The composition without an aid line is the one an asked amount of zero (the
+     * stated amount covers the participant's part), no aid, or no request produces: no aid line, no note, and
+     * the total unchanged. The derivation itself is tested with the component in the aid suite; here the line
+     * is unnamed, so it reads „Díj” as the support line above does.
+     */
+    public function testAPendingAidRequestShowsAsIfGrantedAndNoLineOtherwise(): void
+    {
+        $huf = static fn (string $amount): Money => Money::of($amount, Currency::HUF);
+        $stages = ['tier' => FeeStage::Tier, 'aid' => FeeStage::Aid];
+        $granted = $this->fee([
+            'tier' => ['participant' => $huf('28000')],
+            'aid:award' => ['participant' => $huf('-18000')],
+        ], $stages, ['participant'], ['aid:award']);
+        $without = $this->fee([
+            'tier' => ['participant' => $huf('28000')],
+        ], $stages);
+
+        $with = PricePreviewMarkup::html($granted);
+        $group = $this->groupOf($with, 'participant');
+        self::assertSame(
+            [
+                ['Részvételi díj', '28' . "\u{00A0}" . '000' . "\u{00A0}" . 'Ft'],
+                [
+                    'Díj <em>(elbírálástól függ)</em>',
+                    "\u{2212}" . '18' . "\u{00A0}" . '000' . "\u{00A0}" . 'Ft',
+                ],
+            ],
+            $this->linesOf($group)
+        );
+        self::assertSame(1, substr_count($with, 'elbírálástól függ'));
+        // The total is the as-if-granted one: 28 000 less the 18 000 the aid would reduce it by.
+        self::assertSame('10' . "\u{00A0}" . '000' . "\u{00A0}" . 'Ft', $this->totalOf($with, 'participant'));
+
+        $plain = PricePreviewMarkup::html($without);
+        self::assertStringNotContainsString('elbírálástól függ', $plain);
+        self::assertSame(
+            [['Részvételi díj', '28' . "\u{00A0}" . '000' . "\u{00A0}" . 'Ft']],
+            $this->linesOf($this->groupOf($plain, 'participant'))
+        );
+        self::assertSame('28' . "\u{00A0}" . '000' . "\u{00A0}" . 'Ft', $this->totalOf($plain, 'participant'));
+    }
+
+    /** One payer's group alone carries no heading; with two groups both are headed. */
+    public function testOneGroupsHeadingIsOmittedAndTwoGroupsAreBothHeaded(): void
+    {
+        $huf = static fn (string $amount): Money => Money::of($amount, Currency::HUF);
+        $one = PricePreviewMarkup::html($this->fee([
+            'fixed_price' => ['participant' => $huf('1000')],
+        ]));
+        self::assertStringNotContainsString('kalaka-money-payer-heading', $one);
+        self::assertStringNotContainsString('<h3', $one);
+
+        $two = PricePreviewMarkup::html($this->draftFee());
+        self::assertSame(2, substr_count($two, 'kalaka-money-payer-heading'));
+        self::assertStringContainsString('<h3 class="kalaka-money-payer-heading">Jelentkező</h3>', $two);
+        self::assertStringContainsString('<h3 class="kalaka-money-payer-heading">', $two);
+    }
+
+    /** One payer group's total text, as the markup shows it. */
+    private function totalOf(string $html, string $payer): string
+    {
+        self::assertSame(
+            1,
+            preg_match(
+                '#<div class="kalaka-money-total"><dt>[^<]*</dt><dd>(.*?)</dd></div>#s',
+                $this->groupOf($html, $payer),
+                $match
+            )
+        );
+
+        return $match[1];
+    }
+
+    /**
      * The ÉMP case: a 44 500 Ft base, the 20 000 Ft shareable „Éves Mentorprogram” extra and the congregation
      * taking 20 000 Ft. The event's charge is saved, so the extra's line carries its own label (read by
      * `LineNames`); the share plugin is not loaded in core's suite, so its line reads the unnamed „Díj” there.
@@ -504,7 +580,8 @@ final class PricePreviewTest extends FormsTestCase
         $html = PricePreviewMarkup::html($fee);
         $group = $this->groupOf($html, 'participant');
 
-        self::assertStringContainsString('<h3 class="kalaka-money-payer-heading">Jelentkező</h3>', $group);
+        // One group only: no heading above it (owner, 2026-12-14).
+        self::assertStringNotContainsString('kalaka-money-payer-heading', $group);
         self::assertSame([], $this->linesOf($group));
         self::assertStringContainsString(
             '<div class="kalaka-money-total"><dt>Fizetendő összeg:</dt>'

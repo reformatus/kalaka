@@ -8,6 +8,9 @@ use Kalaka\Aid\AidComponent;
 use Kalaka\Aid\AidRequests;
 use Kalaka\Aid\Api\AidInUse;
 use Kalaka\Admin\Api\RegistrationDetail;
+use Kalaka\Events\Api\Events;
+use Kalaka\Forms\Api\FieldKind;
+use Kalaka\Forms\Api\Value;
 use Kalaka\Foundation\Api\Actor\CliActor;
 use Kalaka\Foundation\Api\Actor\SystemActor;
 use Kalaka\Foundation\Api\Actor\UserActor;
@@ -20,14 +23,19 @@ use Kalaka\Foundation\Api\Money\Money;
 use Kalaka\Foundation\Api\UseCase\Context;
 use Kalaka\Ledger\Api\Ledger;
 use Kalaka\Ledger\Api\Payer;
+use Kalaka\Pricing\Api\ComposedFee;
+use Kalaka\Pricing\Api\DraftFee;
+use Kalaka\Pricing\Api\FeeComponentInput;
 use Kalaka\Pricing\Api\FeeComposition;
 use Kalaka\Pricing\Api\FeeStage;
 use Kalaka\Pricing\Api\FeeTargets;
 use Kalaka\Pricing\Api\LineNames;
 use Kalaka\Pricing\Api\PlainAmount;
 use Kalaka\Pricing\Api\ProposedMoneySettings;
+use Kalaka\Pricing\Api\StageTotals;
 use Kalaka\Registrations\Api\AidAbovePrice;
 use Kalaka\Registrations\Api\Answer;
+use Kalaka\Registrations\Api\RegistrationFacts;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\RegistrationStatus;
 use Kalaka\Registrations\Api\Registrations;
@@ -60,6 +68,167 @@ final class AidTest extends AidTestCase
         self::assertSame([], $this->aidLines($key));
         self::assertSame('30000', $this->balance($key));
         self::assertArrayNotHasKey('aid_award', (new Registrations())->values($key));
+    }
+
+    /**
+     * A draft composed as if granted (the price preview, owner clarification 2026-12-15): a pending aid request
+     * shows as if granted — the line carries the amount asked for (the participant's part before the aid stage
+     * less what they stated they can pay), the total is the as-if-granted total, and the line is one an answer
+     * moves. An asked amount of zero (the stated amount covers the part), a larger stated amount, and no stated
+     * amount at all compose no line, because nothing is reduced.
+     */
+    public function testADraftComposedAsIfGrantedShowsAPendingAidRequestAsGranted(): void
+    {
+        self::assertSame([], $this->applyAid()->failed());
+
+        $fee = $this->draftFee(['aid_can_pay' => '10000']);
+        self::assertNotNull($fee);
+        self::assertSame(
+            '-20000.00000000',
+            ($fee->byComponent['aid:award'][Payer::PARTICIPANT] ?? throw new \LogicException())->amount()
+        );
+        self::assertSame('10000.00000000', $fee->targets()[Payer::PARTICIPANT]->amount());
+        self::assertContains('aid:award', $fee->linesDependOnAnswer);
+        self::assertContains(Payer::PARTICIPANT, $fee->dependsOnAnswer);
+
+        foreach (['30000', '40000'] as $canPay) {
+            $covered = $this->draftFee(['aid_can_pay' => $canPay]);
+            self::assertNotNull($covered);
+            self::assertArrayNotHasKey('aid:award', $covered->byComponent);
+            self::assertSame('30000.00000000', $covered->targets()[Payer::PARTICIPANT]->amount());
+            self::assertSame([], $covered->linesDependOnAnswer);
+        }
+
+        $noRequest = $this->draftFee([]);
+        self::assertNotNull($noRequest);
+        self::assertArrayNotHasKey('aid:award', $noRequest->byComponent);
+        self::assertSame('30000.00000000', $noRequest->targets()[Payer::PARTICIPANT]->amount());
+        self::assertSame([], $noRequest->linesDependOnAnswer);
+    }
+
+    /** An event without aid composes no aid line in a draft either, whatever the answers state. */
+    public function testADraftComposedAsIfGrantedShowsNoAidLineWhenTheEventHasNoAid(): void
+    {
+        $this->applyAid(null);
+
+        $fee = $this->draftFee(['aid_can_pay' => '10000']);
+        self::assertNotNull($fee);
+        self::assertArrayNotHasKey('aid:award', $fee->byComponent);
+        self::assertSame('30000.00000000', $fee->targets()[Payer::PARTICIPANT]->amount());
+        self::assertSame([], $fee->linesDependOnAnswer);
+    }
+
+    /**
+     * Only a draft composed as if granted derives an award from `aid_can_pay`: a real composition (and a draft
+     * without the as-if-granted composition) still reduces nothing while the request awaits; an award already
+     * held (0 included, the answer "no") is never derived over; the stated amount is read with the award's own
+     * number shape.
+     */
+    public function testOnlyADraftComposedAsIfGrantedDerivesTheAskedAward(): void
+    {
+        $this->applyAid();
+        $component = new AidComponent();
+        $asked = ['aid_can_pay' => '10000'];
+
+        self::assertSame([], $component->targets($this->aidInput($asked, false, true))->items);
+        self::assertSame([], $component->targets($this->aidInput($asked, true, false))->items);
+        $derived = $component->targets($this->aidInput($asked, true, true));
+        self::assertSame(
+            '-20000.00000000',
+            ($derived->items[AidComponent::ITEM][Payer::PARTICIPANT] ?? throw new \LogicException())->amount()
+        );
+        // What they can pay nothing of asks for the whole part.
+        $whole = $component->targets($this->aidInput(['aid_can_pay' => '0'], true, true));
+        self::assertSame(
+            '-30000.00000000',
+            ($whole->items[AidComponent::ITEM][Payer::PARTICIPANT] ?? throw new \LogicException())->amount()
+        );
+
+        self::assertSame([], $component->targets($this->aidInput(
+            ['aid_can_pay' => '10000', 'aid_award' => '0'],
+            true,
+            true
+        ))->items);
+        $held = $component->targets($this->aidInput(
+            ['aid_can_pay' => '10000', 'aid_award' => '5000'],
+            true,
+            true
+        ));
+        self::assertSame(
+            '-5000.00000000',
+            ($held->items[AidComponent::ITEM][Payer::PARTICIPANT] ?? throw new \LogicException())->amount()
+        );
+
+        self::assertSame([], $component->targets($this->aidInput(
+            ['aid_can_pay' => '10000.123456789'],
+            true,
+            true
+        ))->items);
+    }
+
+    /**
+     * The draft composition over number answers as a form holds them, on this event (a 30 000 Ft fixed price).
+     *
+     * @param array<string, string> $values field key → the number it holds
+     */
+    private function draftFee(array $values): ?ComposedFee
+    {
+        $fieldValues = [];
+        foreach ($values as $key => $value) {
+            $fieldValues[$key] = Value::number($value, $value);
+        }
+        $kinds = [
+            AidRequests::CAN_PAY_FIELD => new FieldKind(FieldKind::NUMBER),
+            AidComponent::AWARD_FIELD => new FieldKind(FieldKind::NUMBER),
+        ];
+
+        return (new DraftFee())->of($this->event, $fieldValues, $kinds, $this->utc($this->now));
+    }
+
+    /**
+     * One component input over number answers as a form holds them, the participant's part before the aid stage
+     * being this event's 30 000 Ft.
+     *
+     * @param array<string, string> $values field key → the number it holds
+     */
+    private function aidInput(array $values, bool $draft, bool $assumeGranted): FeeComponentInput
+    {
+        $event = (new Events())->find($this->event) ?? throw new \LogicException();
+        $now = $this->utc($this->now);
+        $fieldValues = [];
+        foreach ($values as $key => $value) {
+            $fieldValues[$key] = Value::number($value, $value);
+        }
+        $kinds = [
+            AidRequests::CAN_PAY_FIELD => new FieldKind(FieldKind::NUMBER),
+            AidComponent::AWARD_FIELD => new FieldKind(FieldKind::NUMBER),
+        ];
+        $facts = new RegistrationFacts(
+            new RegistrationKey($this->event, '00A0'),
+            RegistrationStatus::Registered,
+            $now,
+            $event,
+            $now,
+            $fieldValues,
+            [],
+            $kinds,
+            false,
+            null
+        );
+        $before = (new StageTotals(Currency::HUF))
+            ->with(FeeStage::Tier, [Payer::PARTICIPANT => Money::of('30000', Currency::HUF)]);
+
+        return new FeeComponentInput(
+            $facts->registration,
+            RegistrationStatus::Registered,
+            $facts,
+            $before,
+            Currency::HUF,
+            $now,
+            Money::zero(Currency::HUF),
+            draft: $draft,
+            assumeGranted: $assumeGranted
+        );
     }
 
     public function testNoStatedAmountOrNoAidOnTheEventIsNoRequest(): void

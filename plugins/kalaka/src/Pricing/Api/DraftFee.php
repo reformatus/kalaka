@@ -20,8 +20,9 @@ use Kalaka\Registrations\Api\RegistrationStatus;
  * calls no materializer and reads no ledger line for an amount; the blocked check reads which components have a
  * charge line. A component gets `draft: true`, so it reads nothing a real
  * registration stored (the manual fees, the seats it holds). The registration is a placeholder with a fixed
- * valid code, `registered` from now, no answer awaited. An aid request shows nothing special: its award is not
- * a form answer. A full event is still composed as `registered`; a limited offer reads the form's places left,
+ * valid code, `registered` from now, no answer awaited. A pending aid request is composed as if granted, like
+ * a selected offer awaiting its request: the amount asked for, with the line it moves noted and the total as
+ * if granted. A full event is still composed as `registered`; a limited offer reads the form's places left,
  * which read 0 while the event is full.
  *
  * A selected request nobody answered yet is composed as if it were granted, and a second composition without it

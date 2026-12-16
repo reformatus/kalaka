@@ -247,8 +247,15 @@ built yet.
   and the total the payer would owe if the form were submitted now, from the
   current answers — the participant's group always, the congregation's only when
   it has a line — and renders nothing until a tier is chosen. [UNAPPROVED R480]
-  It is re-fetched with the form; one per page, registration forms only. Forms may hold
-  `core/columns` and `core/column` as they hold `core/group`.
+  When only one payer's group shows it carries no heading; with two groups both
+  are headed with their payer kind's label (owner, 2026-12-14). A pending aid
+  request shows as if granted, like a selected offer awaiting its request: its
+  line carries the amount it would reduce by and the note „(elbírálástól függ)”
+  in its label, and the total is the as-if-granted total; an asked amount of
+  zero shows no line because nothing is reduced. [R630] It is re-fetched with
+  the form; one per page,
+  registration forms only. Forms may hold `core/columns` and `core/column` as
+  they hold `core/group`.
 - **After a successful submit** the form is replaced by its **after-submit
   section** (the thank-you message), one top-level block of the form with no
   fields, rendered with the event's values and the new registration's code and
