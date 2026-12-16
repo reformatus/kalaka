@@ -12,7 +12,9 @@ use Kalaka\Forms\Api\FormDefinition;
 use Kalaka\Forms\Api\InvalidAnswers;
 use Kalaka\Forms\Api\Value;
 use Kalaka\Forms\Api\ValueContext;
+use Kalaka\Forms\Api\StatusLinkButton;
 use Kalaka\Forms\Api\ValueType;
+use Kalaka\Forms\StatusLinkMarkup;
 use Kalaka\Forms\Engine\Value\RenderStack;
 use Kalaka\Foundation\Api\Error\SystemFailure;
 use Kalaka\Foundation\Api\Money\Currency;
@@ -301,6 +303,62 @@ final class FormRulesTest extends FormsTestCase
         $page = implode('', array_map('render_block', $this->forms->blocks($form)));
         self::assertStringNotContainsString('Bent vagy', $page);
         self::assertStringNotContainsString('Kód', $page);
+    }
+
+    /** The status-link button block as the build registers it (`Blocks/status-link-button/render.php`). */
+    private function registerStatusLinkBlock(): void
+    {
+        if (\WP_Block_Type_Registry::get_instance()->is_registered(StatusLinkButton::BLOCK)) {
+            return;
+        }
+        register_block_type(StatusLinkButton::BLOCK, [
+            'render_callback' => static fn (): string => StatusLinkMarkup::render(),
+        ]);
+    }
+
+    public function testTheAfterSubmitSectionRendersTheStatusLinkButtonWithTheRegistrationsLink(): void
+    {
+        $this->registerStatusLinkBlock();
+        $section = '<!-- wp:kalaka/after-submit -->'
+            . '<!-- wp:kalaka/status-link-button /-->'
+            . '<!-- wp:paragraph --><p>{{registration.link}}</p><!-- /wp:paragraph -->'
+            . '<!-- /wp:kalaka/after-submit -->';
+        $form = $this->readForm($this->slotForm($section));
+        $link = 'https://example.org/?kalaka_link=7.00A5.titok';
+        $now = new \DateTimeImmutable();
+
+        self::assertSame(ValueType::Text, AfterSubmit::TYPES[AfterSubmit::LINK]);
+        $html = $this->forms->afterSubmit(
+            $form,
+            $form->version,
+            AfterSubmit::context($this->event(), '00A5', 'registered', $now, $link)
+        );
+
+        self::assertIsString($html);
+        self::assertMatchesRegularExpression(
+            '/<a href="' . preg_quote($link, '/') . '" class="wp-element-button[^"]*">Tovább a jelentkezésemre<\/a>/',
+            $html
+        );
+        self::assertStringContainsString($link, $html);
+
+        // Without a link the key is none, as a mail's empty link reads, and the button renders nothing.
+        $without = $this->forms->afterSubmit(
+            $form,
+            $form->version,
+            AfterSubmit::context($this->event(), '00A5', 'registered', $now)
+        );
+
+        self::assertIsString($without);
+        self::assertStringNotContainsString('Tovább a jelentkezésemre', $without);
+        self::assertStringNotContainsString($link, $without);
+    }
+
+    public function testTheStatusLinkButtonInTheFormItselfMakesTheFormUnusable(): void
+    {
+        $this->expectException(SystemFailure::class);
+        $this->expectExceptionMessage('status_link_button_in_form kalaka/status-link-button');
+
+        $this->definition('<!-- wp:kalaka/status-link-button /-->');
     }
 
     public function testAFormWithoutTheSectionHasNoAfterSubmitContent(): void

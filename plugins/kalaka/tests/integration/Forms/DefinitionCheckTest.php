@@ -184,6 +184,30 @@ final class DefinitionCheckTest extends FormsTestCase
     }
 
     /**
+     * The status-link button works only in the after-submit section (#416): publishing a form that
+     * holds it in the form itself is refused, with the definition check's generic message naming the
+     * problem code.
+     */
+    public function testAStatusLinkButtonOutsideTheAfterSubmitSectionIsRefusedOnPublish(): void
+    {
+        $response = $this->rest('/wp/v2/kalaka_form', [
+            'title' => 'Regisztráció',
+            'status' => 'publish',
+            'content' => $this->slotFields() . '<!-- wp:kalaka/status-link-button /-->',
+            'meta' => ['kalaka_event_id' => 7, 'kalaka_placement' => 'registration'],
+        ]);
+
+        self::assertSame(400, $response->get_status());
+        $error = $response->as_error();
+        self::assertInstanceOf(\WP_Error::class, $error);
+        self::assertSame('kalaka_form_definition', $error->get_error_code());
+        self::assertStringContainsString(
+            'status_link_button_in_form („kalaka/status-link-button”)',
+            $error->get_error_message()
+        );
+    }
+
+    /**
      * The placeholder check is the definition check's own, so a stored form holding one is found by the
      * broken-form pass, closed and named, like any other definition problem. [UNAPPROVED N1182]
      */

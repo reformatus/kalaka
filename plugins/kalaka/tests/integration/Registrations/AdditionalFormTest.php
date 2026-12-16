@@ -35,6 +35,8 @@ use Kalaka\Registrations\Api\SeatAct;
 use Kalaka\Registrations\Api\SeatClaims;
 use Kalaka\Registrations\Api\SeatsFull;
 use Kalaka\Forms\Api\InvalidAnswers;
+use Kalaka\Forms\Api\StatusLinkButton;
+use Kalaka\Forms\StatusLinkMarkup;
 use Kalaka\Assignments\SetOptionClaimSource;
 use Kalaka\Registrations\Api\SubmitRequest;
 use Kalaka\Registrations\Api\SubmitToken;
@@ -218,6 +220,28 @@ final class AdditionalFormTest extends FormsTestCase
         self::assertSame('harmadik', $this->values()['note']);
         self::assertSame(3, $this->rowCount('kalaka_submissions'));
         self::assertCount(2, $this->entriesOf('kalaka-portal/submit-additional-form'));
+    }
+
+    public function testAnAdditionalFormsAfterSubmitButtonCarriesTheTargetRegistrationsLink(): void
+    {
+        if (!\WP_Block_Type_Registry::get_instance()->is_registered(StatusLinkButton::BLOCK)) {
+            register_block_type(StatusLinkButton::BLOCK, [
+                'render_callback' => static fn (): string => StatusLinkMarkup::render(),
+            ]);
+        }
+        $form = $this->additional(
+            $this->field('text', 'note')
+            . '<!-- wp:kalaka/after-submit --><!-- wp:kalaka/status-link-button /--><!-- /wp:kalaka/after-submit -->'
+        );
+
+        $answer = $this->send($form, ['note' => 'kiegészítés']);
+
+        self::assertSame($this->registration->code, $answer['code']);
+        self::assertMatchesRegularExpression(
+            '/kalaka_link=' . $this->registration->eventId . '\.' . $this->registration->code
+                . '\.[A-Za-z0-9_-]{22}"[^>]*>Tovább a jelentkezésemre<\/a>/',
+            $answer['after_submit']
+        );
     }
 
     /**
