@@ -39,6 +39,7 @@ final class EventRecord
         public ?int $paymentDueDays = null,
         public AccountMode $accountMode = AccountMode::Off,
         public ?int $loginRedirectPageId = null,
+        public ?int $statusPagePostId = null,
     ) {
     }
 
@@ -69,6 +70,7 @@ final class EventRecord
             isset($row['payment_due_days']) ? (int) $row['payment_due_days'] : null,
             AccountMode::from((string) ($row['account_mode'] ?? AccountMode::Off->value)),
             isset($row['login_redirect_page_id']) ? (int) $row['login_redirect_page_id'] : null,
+            isset($row['status_page_post_id']) ? (int) $row['status_page_post_id'] : null,
         );
     }
 
@@ -98,6 +100,7 @@ final class EventRecord
             $this->paymentDueDays,
             $this->accountMode,
             $this->loginRedirectPageId,
+            $this->statusPagePostId,
         );
     }
 

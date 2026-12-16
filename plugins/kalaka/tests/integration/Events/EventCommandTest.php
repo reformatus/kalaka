@@ -260,6 +260,47 @@ final class EventCommandTest extends FormsTestCase
         self::assertNull($this->shown($id)['login_redirect_page_id']);
     }
 
+    public function testTheStatusPageSlotMustBeAPublishedPageAndRoundTrips(): void
+    {
+        $id = $this->newId();
+        $page = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish']);
+        \WP_CLI::reset();
+
+        $this->command()->update([(string) $id], ['file' => $this->file(['status_page_post_id' => $page])]);
+
+        self::assertContains('success: The event is saved (version 2).', $this->lines());
+        self::assertSame($page, $this->shown($id)['status_page_post_id']);
+        $event = $this->events->find($id);
+        self::assertNotNull($event);
+        self::assertSame($page, $event->statusPagePostId);
+
+        $post = self::factory()->post->create(['post_type' => 'post', 'post_status' => 'publish']);
+        $draft = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'draft']);
+        $version = $this->versionOf($id);
+        foreach ([$post, $draft] as $target) {
+            $file = $this->file(['status_page_post_id' => $target]);
+            $error = $this->fails(
+                fn () => $this->command()->update([(string) $id], ['file' => $file])
+            );
+            self::assertSame(self::INVALID, $error);
+            self::assertSame($version, $this->versionOf($id));
+        }
+
+        // A slot trashed meanwhile does not block an unrelated edit; null clears it.
+        wp_trash_post($page);
+        $document = $this->shown($id);
+        $document['capacity'] = 42;
+        \WP_CLI::reset();
+        $this->command()->update([(string) $id], ['file' => $this->file($document)]);
+        self::assertContains('success: The event is saved (version 3).', $this->lines());
+        $document = $this->shown($id);
+        $document['status_page_post_id'] = null;
+        \WP_CLI::reset();
+        $this->command()->update([(string) $id], ['file' => $this->file($document)]);
+        self::assertContains('success: The event is saved (version 4).', $this->lines());
+        self::assertNull($this->shown($id)['status_page_post_id']);
+    }
+
     public function testADryRunSavesNothing(): void
     {
         $id = $this->newId();

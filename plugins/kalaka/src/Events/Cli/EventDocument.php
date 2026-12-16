@@ -10,7 +10,8 @@ use Kalaka\Foundation\Api\Entry\CommandFailure;
 /**
  * The event as one JSON document, what `wp kalaka event show --format=json` prints and `update --file` reads: the
  * editable record (name, capacity, the four core points, the custom points, the payment and account settings,
- * the login landing's target) and, read-only, the id, version, state, full latch and currency. Points are local
+ * the login landing's target, the status-page slot) and, read-only, the id, version, state, full latch and
+ * currency. Points are local
  * `YYYY-MM-DD HH:MM` in the site time zone, as the use case takes them. What `show` prints, `update` reads back
  * unchanged. The document is shape only: no value is checked here, the use case's schema and rules do that and
  * the command prints their refusal.
@@ -27,7 +28,7 @@ final class EventDocument
 
     private const SETTINGS = [
         'account_mode', 'payment_due_days', 'transfer_beneficiary', 'transfer_account', 'transfer_reference_prefix',
-        'login_redirect_page_id',
+        'login_redirect_page_id', 'status_page_post_id',
     ];
 
     /** @return array<string, mixed> */
@@ -58,6 +59,7 @@ final class EventDocument
             'transfer_account' => $event->transferAccount,
             'transfer_reference_prefix' => $event->transferReferencePrefix,
             'login_redirect_page_id' => $event->loginRedirectPageId,
+            'status_page_post_id' => $event->statusPagePostId,
         ];
     }
 

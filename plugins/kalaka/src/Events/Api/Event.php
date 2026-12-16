@@ -11,7 +11,8 @@ use Kalaka\Foundation\Api\Money\Currency;
  * A read of an event. The points are UTC instants. The payment settings are null until set: the
  * bank-transfer beneficiary and account number as entered (SB-1), the prefix of the transfer reference
  * (SB-2) and the payment-due N in days (money.md, "Core money scope"). The account mode (S15) is `Off` until
- * set. The login landing's target is the ID of a published page, null for none.
+ * set. The login landing's target is the ID of a published page, null for none, as is the status-page
+ * slot (`statusPagePostId`), the page `registration.link` opens.
  */
 final readonly class Event
 {
@@ -35,7 +36,28 @@ final readonly class Event
         public ?int $paymentDueDays = null,
         public AccountMode $accountMode = AccountMode::Off,
         public ?int $loginRedirectPageId = null,
+        public ?int $statusPagePostId = null,
     ) {
+    }
+
+    /**
+     * The page a registration's secret link opens: the slot's permalink when it is set and a published
+     * page, else the site's home address, so an event with no status page (or one since unpublished)
+     * keeps the link it had.
+     */
+    public function statusPageUrl(): string
+    {
+        if ($this->statusPagePostId !== null) {
+            $post = get_post($this->statusPagePostId);
+            if ($post instanceof \WP_Post && $post->post_type === 'page' && $post->post_status === 'publish') {
+                $permalink = (string) get_permalink($post);
+                if ($permalink !== '') {
+                    return $permalink;
+                }
+            }
+        }
+
+        return home_url('/');
     }
 
     /** The state as seen: a published event reads as unpublished while the site is closed. */

@@ -299,8 +299,7 @@ final class MailValues
         ?int $reminderDays = null,
     ): ValueContext {
         $record = $this->read($key);
-        $link = $this->links->url($key, home_url('/'));
-        if ($record === null || $link === null) {
+        if ($record === null) {
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a key, never output
             throw new SystemFailure('no_registration ' . $key->eventId . ' ' . $key->code);
         }
@@ -308,6 +307,12 @@ final class MailValues
         if ($event === null) {
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and an ID, never output
             throw new SystemFailure('no_event ' . $key->eventId);
+        }
+        // `registration.link` opens the event's status page (home when it has none that is published).
+        $link = $this->links->url($key, $event->statusPageUrl());
+        if ($link === null) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a key, never output
+            throw new SystemFailure('no_registration ' . $key->eventId . ' ' . $key->code);
         }
         // The registration's own facts (code, status and its word, awaits_answer) come from the one builder.
         $facts = $this->registrations->factsOf($key, $event, $now);

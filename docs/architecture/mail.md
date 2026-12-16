@@ -160,7 +160,9 @@ activated.**
   whose template went stale fails at send — also a template still holding a
   removed key, which loads and saves (once the dead block is out) as any
   other.
-- **Links:** besides `registration.link`, a template may place a **page link**
+- **Links:** `registration.link` is the registrant's own secret link to the
+  event's status page (the home page when the event has no status-page slot or
+  its page is not published); besides it, a template may place a **page link**
   `page_<ID>.link`, the registrant's own secret link to that published page.
   The link is never stored on a delivery, logged or audited.
 - **The money table and the transfer block** are blocks only a template's

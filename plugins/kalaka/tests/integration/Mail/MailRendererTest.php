@@ -260,6 +260,54 @@ final class MailRendererTest extends MailBodyTestCase
         self::assertSame(['kalaka_link' => $event . '.12A3.' . self::SECRET], $query);
     }
 
+    /** Sets the event's status-page slot through the event update, as an operator would. */
+    private function setStatusPage(int $event, ?int $page): void
+    {
+        $this->events->update(
+            ['status_page_post_id' => $page] + $this->updateInput($event, $this->versionOf($event)),
+            $this->admin
+        );
+    }
+
+    public function testTheLinkOpensTheEventsStatusPageWhenItHasOne(): void
+    {
+        $event = $this->create();
+        $key = $this->registration($event);
+        $page = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish']);
+        $this->setStatusPage($event, $page);
+        $body = $this->document($event, $this->paragraph('<span data-kalaka-value="registration.link">link</span>'));
+        $this->switchOn($event, 'registered', $body);
+
+        $html = (new MailRenderer())->render($event, 'registered', $key, self::now())->html;
+
+        self::assertSame(1, preg_match('/<span\s*>([^<]+)<\/span>/', $html, $match));
+        $url = html_entity_decode($match[1], ENT_QUOTES | ENT_HTML5);
+        self::assertStringStartsWith(rtrim((string) get_permalink($page), '?'), $url);
+        parse_str((string) wp_parse_url($url, PHP_URL_QUERY), $query);
+        self::assertSame($event . '.12A3.' . self::SECRET, $query['kalaka_link'] ?? null);
+        // The context carries the same link.
+        $context = (new MailValues())->context($key, self::now());
+        self::assertSame($url, $context->get(MailValues::LINK)->text);
+    }
+
+    public function testTheLinkFallsBackToHomeWhenTheStatusPageIsNotPublished(): void
+    {
+        $event = $this->create();
+        $key = $this->registration($event);
+        $page = self::factory()->post->create(['post_type' => 'page', 'post_status' => 'publish']);
+        $this->setStatusPage($event, $page);
+        $body = $this->document($event, $this->paragraph('<span data-kalaka-value="registration.link">link</span>'));
+        $this->switchOn($event, 'registered', $body);
+        wp_trash_post($page);
+
+        $html = (new MailRenderer())->render($event, 'registered', $key, self::now())->html;
+
+        self::assertSame(1, preg_match('/<span\s*>([^<]+)<\/span>/', $html, $match));
+        $url = html_entity_decode($match[1], ENT_QUOTES | ENT_HTML5);
+        self::assertStringStartsWith(home_url('/'), $url);
+        self::assertStringNotContainsString((string) get_post_field('post_name', $page), $url);
+    }
+
     public function testTheLayoutWrapsTheRenderedBodyAsWritten(): void
     {
         $event = $this->create();

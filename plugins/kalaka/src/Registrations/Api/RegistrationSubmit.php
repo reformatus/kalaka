@@ -308,8 +308,9 @@ final class RegistrationSubmit
             $now
         ): void {
             // The registration's secret link, as a mail's `registration.link` is made (#416): the one
-            // builder, on the site's home address; null (no such registration) reads as none there.
-            $link = $this->links->url($result->registration, home_url('/'));
+            // builder, on the event's status page (home when it has none that is published); null (no
+            // such registration) reads as none there.
+            $link = $this->links->url($result->registration, $event->statusPageUrl());
             $context = AfterSubmit::context(
                 $event,
                 $result->registration->code,
