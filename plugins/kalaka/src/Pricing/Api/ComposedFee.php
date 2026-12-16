@@ -17,12 +17,12 @@ final readonly class ComposedFee
     /**
      * @param array<string, array<string, Money>> $byComponent line source key (a component's ID, or `<ID>:<item>`)
      *                                                         → payer → amount owed
-     * @param list<string> $dependsOnAnswer the payers whose target a selected request nobody answered yet moves (a
-     *     draft's read only; S75); nothing shows it now: the preview notes the lines (`$linesDependOnAnswer`), and
-     *     the composition itself is as granted
-     * @param list<string> $linesDependOnAnswer the sources (`byComponent`'s keys) whose amount for any payer a
-     *     selected request nobody answered yet moves (a draft's read only; S75): the price preview notes those
-     *     lines, and the composition itself is as granted. [UNAPPROVED N1757]
+     * @param list<string> $dependsOnAnswer the payers whose target an unanswered request (a selected offer, an aid
+     *     request) moves (a draft's read only; S75); nothing shows it now: the preview notes the lines
+     *     (`$linesDependOnAnswer`), and the composition itself is as granted
+     * @param list<string> $linesDependOnAnswer the sources (`byComponent`'s keys) whose amount for any payer an
+     *     unanswered request (a selected offer, an aid request) moves (a draft's read only; S75): the price preview
+     *     notes those lines, and the composition itself is as granted. [UNAPPROVED N1757]
      * @param list<FeeComponent> $components the components the fee was composed from (a decision that reuses a
      *     confirmation check reads its thresholds); empty means the registered ones
      */

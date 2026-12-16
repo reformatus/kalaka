@@ -363,8 +363,9 @@ flowchart LR
   adding a field breaks no one. A point never receives repositories, entities,
   the runner or database access, and returns a defined value. A fee component's
   input carries `draft` (a read-only composition of a form's answers) and
-  `assumeGranted` (meaningful only with `draft`: a selected request nobody
-  answered yet is composed as if granted); both are additive. **With `draft`,
+  `assumeGranted` (meaningful only with `draft`: an unanswered request — a
+  selected offer or an aid request — is composed as if granted); both are
+  additive. **With `draft`,
   a component reads nothing a real registration stored** (its manual fees, the
   seats it holds, its answers to requests): the placeholder registration is
   never a key to read by.

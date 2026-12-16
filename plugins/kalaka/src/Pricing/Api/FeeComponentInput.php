@@ -19,8 +19,8 @@ use Kalaka\Registrations\Api\RegistrationStatus;
  * `draft` is true only for the price preview's read-only composition of a form's answers (S75): the
  * registration is a placeholder, so a component must not read anything stored by a real registration (the
  * manual fees, the seats it holds); it reads the answers as if submitted now. `assumeGranted` is meaningful only
- * with `draft`: a selected request nobody answered yet is composed as if it were granted, so the preview shows
- * what it would take.
+ * with `draft`: an unanswered request — a selected offer or an aid request — is composed as if it were granted,
+ * so the preview shows what it would take.
  */
 final readonly class FeeComponentInput
 {

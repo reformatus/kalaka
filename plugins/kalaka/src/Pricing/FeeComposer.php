@@ -32,8 +32,8 @@ final class FeeComposer
      * Retention (money.md, "Withdrawal, removal and substitution") is not a step here: a withdrawn or removed
      * registration composes nothing, and `FeeComposition::withRetention()` adds its retention line on top.
      *
-     * A draft (`$draft`) composes the same stages over a form's answers; with `$assumeGranted` a selected request
-     * nobody answered yet is composed as if it were granted (S75).
+     * A draft (`$draft`) composes the same stages over a form's answers; with `$assumeGranted` an unanswered
+     * request (a selected offer, an aid request) is composed as if it were granted (S75).
      *
      * @param list<FeeComponent> $components
      * @return array<string, array<string, Money>> line source key → payer → amount owed: the component's ID, or
