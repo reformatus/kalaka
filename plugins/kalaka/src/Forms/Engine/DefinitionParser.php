@@ -18,6 +18,7 @@ use Kalaka\Forms\Api\RequestOptions;
 use Kalaka\Forms\Api\ValueType;
 use Kalaka\Forms\Api\PageDefinition;
 use Kalaka\Forms\Api\PricePreview;
+use Kalaka\Forms\Api\StatusLinkButton;
 use Kalaka\Forms\Engine\Condition\Chain;
 use Kalaka\Forms\Engine\Condition\ChainMarks;
 use Kalaka\Forms\Engine\Condition\Chains;
@@ -78,7 +79,7 @@ final class DefinitionParser
     /**
      * The placeholders typed as `{{key}}` in a form's content that the part they sit in cannot fill, as typed and
      * each once, in document order: what sits in the after-submit section names one of that section's own keys
-     * (`FormHost::afterSubmitTypes()`: the event's and the new registration's code and status), everything else
+     * (`FormHost::afterSubmitTypes()`: the event's and the new registration's code, status and link), everything else
      * the form page's (`FormHost::factTypes()`). A form page fills every block of the form outside that section,
      * not only Kaláka blocks, so all of it is read. One rule for the definition check, which refuses these
      * (`parse()`), and the save's own refusal `DefinitionCheck::unknown()`, which asks for the keys as typed.
@@ -459,6 +460,13 @@ final class DefinitionParser
         }
         if ($name === PricePreview::BLOCK) {
             $this->pricePreviewBlock();
+        }
+        if ($name === StatusLinkButton::BLOCK) {
+            // The status-link button (#416) works only in the after-submit section, whose content is
+            // not walked here; in the form itself it is a definition problem, like a field block in
+            // the section (`field_in_after_submit`).
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a block name, never output
+            throw new SystemFailure('status_link_button_in_form ' . $name);
         }
         if ($name === SignUp::BLOCK) {
             // The account block (S15): only where it sits; its block is `multiple: false`, so the first counts.

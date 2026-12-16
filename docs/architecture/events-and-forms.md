@@ -251,9 +251,11 @@ built yet.
   `core/columns` and `core/column` as they hold `core/group`.
 - **After a successful submit** the form is replaced by its **after-submit
   section** (the thank-you message), one top-level block of the form with no
-  fields, rendered with the event's values and the new registration's code and
-  status, which its conditions read. Without it, a short default per status
-  shows.
+  fields, rendered with the event's values and the new registration's code,
+  status and secret link, which its conditions read; the section may hold the
+  status-link button block (`kalaka/status-link-button`), a link styled as the
+  form's button to the registration's status page with that link, and the block
+  works nowhere else. Without the section, a short default per status shows.
 - **Required fields** show a bold asterisk after the title, in the error
   colour. The look follows the site's theme
   ([Engineering](engineering.md#wordpress-surfaces)).

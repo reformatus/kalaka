@@ -13,7 +13,8 @@ use Kalaka\Foundation\Api\Entry\SaveVeto;
 /**
  * An ordinary post's typed placeholders are checked when it is saved (owner 2026-11-27, walkthrough 8.11 a):
  * every `{{key}}` inside a Kaláka block must be a key the participant side declares for a page today — the
- * event's keys and `registration.code` and `registration.status` (`Api\AfterSubmit::TYPES`); a `{{` outside
+ * event's keys and `registration.code`, `registration.status` and `registration.link`
+ * (`Api\AfterSubmit::TYPES`); a `{{` outside
  * Kaláka blocks is ordinary text and is left alone (an advisor's reading, not the owner's). The refusal is
  * `kalaka_unknown_placeholder` with T990's text and the keys as typed.
  *
