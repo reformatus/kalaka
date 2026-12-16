@@ -57,11 +57,26 @@ final readonly class RegistrationStatusView
     }
 
     /**
-     * Whether the money table shows: the one rule of the page and of the mail's money block. An open event's
-     * registered, withdrawn or removed registration shows it; a waitlisted one shows none (nothing is payable
-     * until it is in), and a closed or archived event shows nothing of the registration (SB-11).
+     * Whether the money table shows on the status page: the page's rule. An open event's registered, withdrawn
+     * or removed registration shows it, except while a request awaits an answer (`payment` is set only while
+     * registered): then the page shows no money table, confirmed or not (owner ruling 2026-12-16, #419). A
+     * waitlisted registration shows none (nothing is payable until it is in), and a closed or archived event
+     * shows nothing of the registration (SB-11).
      */
     public function showsMoney(): bool
+    {
+        return $this->availability === Availability::Open
+            && $this->status !== RegistrationStatus::Waitlisted
+            && ($this->payment === null || !$this->payment->awaitsAnswer);
+    }
+
+    /**
+     * Whether the mail's money block shows its table: the mail's own rule, unchanged by #419. An open event's
+     * registered, withdrawn or removed registration shows it, a waitlisted one none, and a closed or archived
+     * event nothing; a request awaiting an answer does not hide it — whether the block is placed is the
+     * template's choice (owner ruling 2026-12-16, #419).
+     */
+    public function showsMoneyInMail(): bool
     {
         return $this->availability === Availability::Open && $this->status !== RegistrationStatus::Waitlisted;
     }
@@ -69,7 +84,8 @@ final readonly class RegistrationStatusView
     /**
      * The payment deadline as the status page shows it: the due day of `payment->paymentDue`, a calendar day in
      * the site time zone; null wherever the page shows no deadline line. The guards are the line's: the money
-     * table must show (an open event, not a waitlisted registration), the payment read must exist, something must
+     * table must show on the page (`showsMoney()`: an open event, not waitlisted, no request awaiting an answer),
+     * the payment read must exist, something must
      * be due, no request may await an answer and the event must have a payment-due N (`paymentDue` is already null
      * while an answer is awaited). The one rule of the page's line and of the mail key
      * `registration.payment_due`. On an event with a deposit a confirmed registration shows no

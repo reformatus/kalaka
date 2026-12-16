@@ -14,6 +14,7 @@ use Kalaka\Mail\Body\MailValues;
 use Kalaka\Portal\Api\MailMoney;
 use Kalaka\Portal\Api\StatusRead;
 use Kalaka\Registrations\Api\RegistrationKey;
+use Kalaka\Tests\Integration\Registrations\TestRequestSource;
 
 /**
  * The mail value `registration.paid_in_full` (N2080 to N2083): a yes/no choice with no display text, the
@@ -112,6 +113,54 @@ final class PaidInFullMailTest extends MailBodyTestCase
             $values->context($key, self::now(), paidInFull: true)->get(MailValues::PAID_IN_FULL)->isEmpty()
         );
         self::assertNull((new MailMoney())->paidInFull($key));
+    }
+
+    /**
+     * Owner ruling 2026-12-16 (#419): the status page shows no money table while a request awaits an answer,
+     * but the mail side is unchanged — `registration.paid_in_full` still reads yes/no from the tables, through
+     * the mail's own rule (`showsMoneyInMail()`), not the page's. Page and mail differ here on purpose.
+     */
+    public function testWhileARequestAwaitsAnAnswerItStillReadsYesOrNo(): void
+    {
+        $this->contributeRequestSource();
+        $key = $this->key();
+        $this->charge($key, '60000');
+        $this->fieldValue($key, 'support', 'church');
+
+        $view = (new StatusRead())->of($key);
+        self::assertTrue($view?->payment?->awaitsAnswer);
+        self::assertFalse($view?->showsMoney(), 'the page hides the money table while awaiting (#419)');
+        self::assertTrue($view?->showsMoneyInMail(), 'the mail keeps its own rule');
+
+        self::assertSame(['no'], $this->paidInFull($key));
+        self::assertFalse((new MailMoney())->paidInFull($key));
+
+        $this->payment($key, '60000');
+
+        self::assertSame(['yes'], $this->paidInFull($key));
+        self::assertTrue((new MailMoney())->paidInFull($key));
+    }
+
+    /** Contributes the test request source for this test only; the contributions guard restores them afterwards. */
+    private function contributeRequestSource(): void
+    {
+        $with = clone Contributions::current();
+        $with->requestSource(new TestRequestSource());
+        Contributions::record($with);
+    }
+
+    /** A field value, written behind the repositories. */
+    private function fieldValue(RegistrationKey $key, string $field, string $value): void
+    {
+        global $wpdb;
+        $wpdb->insert($wpdb->prefix . 'kalaka_field_values', [
+            'event_id' => $key->eventId,
+            'code' => $key->code,
+            'field_key' => $field,
+            'version' => 1,
+            'value' => $value,
+        ]);
+        ObjectCache::clear();
     }
 
     public function testAWithdrawnRegistrationReadsFromItsMoneyTable(): void

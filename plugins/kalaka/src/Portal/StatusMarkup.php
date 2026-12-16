@@ -491,6 +491,12 @@ final class StatusMarkup
      */
     private static function cardError(RegistrationStatusView $view): string
     {
+        // While a request awaits an answer the status page shows nothing more than the state line (and the
+        // confirmed box when confirmed, plus withdrawal/leave): a stale card refusal adds no line then
+        // (owner ruling 2026-12-16, #419).
+        if ($view->payment !== null && $view->payment->awaitsAnswer) {
+            return '';
+        }
         $text = $view->cardRefusal === null ? null : self::cardRefusalText($view->cardRefusal);
         if ($text === null) {
             return '';

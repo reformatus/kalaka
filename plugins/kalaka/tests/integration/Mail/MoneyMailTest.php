@@ -27,6 +27,7 @@ use Kalaka\Mail\Sender;
 use Kalaka\Portal\Api\MailMoney;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Tests\Integration\Foundation\AdminProbe;
+use Kalaka\Tests\Integration\Registrations\TestRequestSource;
 
 /**
  * Money in a mail (owner topic 15, G2 and G7): the `payment.*` keys of a "payment recorded" mail, and the money
@@ -248,6 +249,67 @@ final class MoneyMailTest extends MailBodyTestCase
         self::assertNotNull($view);
         self::assertFalse($view->showsMoney());
         self::assertStringNotContainsString('Pénzügyek', \Kalaka\Portal\StatusMarkup::status($view, false));
+    }
+
+    /**
+     * Owner ruling 2026-12-16 (#419): the status page shows no money table while a request awaits an answer,
+     * but the mail side is unchanged — a mail that places the money table (block or typed `{{money_table}}`)
+     * still renders it, because whether the block is placed is the template's choice. `{{transfer_details}}`
+     * stays empty while awaiting (the transfer read is null then), and the amount needed and the payment due
+     * stay none. Page and mail differ here on purpose.
+     */
+    public function testWhileARequestAwaitsAnAnswerTheMailStillRendersTheMoneyTableButNoTransfer(): void
+    {
+        $this->contributeRequestSource();
+        $this->key();
+        $this->fieldValue('support', 'church');
+
+        $view = (new \Kalaka\Portal\Api\StatusRead())->of($this->key());
+        self::assertNotNull($view);
+        self::assertTrue($view->payment?->awaitsAnswer);
+        self::assertFalse($view->showsMoney(), 'the page hides the money table while awaiting (#419)');
+        self::assertTrue($view->showsMoneyInMail(), 'the mail keeps its own rule');
+        self::assertStringNotContainsString(
+            'Pénzügyek',
+            \Kalaka\Portal\StatusMarkup::status($view, false)
+        );
+
+        $block = $this->render('<!-- wp:kalaka/mail-money /-->', 'confirmed');
+        self::assertStringContainsString('<table', $block);
+        self::assertStringContainsString('Még fizetendő 60 000 Ft', self::text($block));
+        self::assertSame($block, $this->render(self::alone('{{money_table}}'), 'confirmed'));
+
+        // The transfer block stays empty while awaiting, as before: the transfer read is null then.
+        self::assertSame('', trim(self::text($this->render('<!-- wp:kalaka/mail-transfer /-->', 'confirmed'))));
+        self::assertSame('', trim(self::text($this->render(self::alone('{{transfer_details}}'), 'confirmed'))));
+
+        // Still none, as before.
+        $money = new MailMoney();
+        self::assertNull($money->amountNeeded($this->key()));
+        self::assertNull($money->paymentDeadlineDay($this->key()));
+    }
+
+    /** Contributes the test request source for this test only; the contributions guard restores them afterwards. */
+    private function contributeRequestSource(): void
+    {
+        $with = clone Contributions::current();
+        $with->requestSource(new TestRequestSource());
+        Contributions::record($with);
+    }
+
+    /** A field value of the registration under test, written behind the repositories. */
+    private function fieldValue(string $field, string $value): void
+    {
+        global $wpdb;
+        $key = $this->key();
+        $wpdb->insert($wpdb->prefix . 'kalaka_field_values', [
+            'event_id' => $key->eventId,
+            'code' => $key->code,
+            'field_key' => $field,
+            'version' => 1,
+            'value' => $value,
+        ]);
+        ObjectCache::clear();
     }
 
     public function testAWithdrawnRegistrationsMailKeepsTheTableAsItsPageDoes(): void

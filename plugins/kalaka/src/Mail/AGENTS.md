@@ -115,7 +115,11 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
 - A mail body places the money table and the transfer block as the blocks `kalaka/mail-money` and
   `kalaka/mail-transfer` (`Body\MailBlocks`). They render the registration whose mail is rendering
   (`Body\MailInProgress`), through `Portal\Api\MailMoney` (the status page's own read), in mail markup, and nothing
-  outside a mail's render, and none for a waitlisted registration, as its page shows none. Only a mail body's
+  outside a mail's render, and none for a waitlisted registration, as its page shows none. The mail reads its
+  own rule, `RegistrationStatusView::showsMoneyInMail()`: unchanged by #419, it still renders the money table
+  while a request awaits an answer, although the status page shows none then (owner ruling 2026-12-16, #419) —
+  whether the block is placed is the template's choice; the transfer block is empty while awaiting, as no
+  transfer details are read then. Only a mail body's
   editor offers them (`Module::OWN_BLOCKS`, the mail `BlockHost`'s `hostOnly`). A mail is HTML only:
   no plain-text twin.
 - The payment deadline is the mail value `registration.payment_due`: a date, the due day the status page shows
@@ -140,8 +144,9 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   `registration.amount_needed`: that is also none once the registration is confirmed, so a deposit alone on an
   event where the deposit confirms would read as paid in full. It looks at every payer of the registration,
   not the participant's alone, so a congregation share still owed reads `no`. It is none
-  wherever the page shows no money table (`RegistrationStatusView::showsMoney()`: a waitlisted registration, a
-  closed or archived event, no view); a withdrawn or removed registration on an open event
+  wherever the mail's rule shows no money table (`RegistrationStatusView::showsMoneyInMail()`: a waitlisted registration, a
+  closed or archived event, no view), and it still reads yes/no while a request awaits an answer, although
+  the status page shows no money table then (owner ruling 2026-12-16, #419); a withdrawn or removed registration on an open event
   keeps its tables on the page and reads `yes`/`no` from them. A registration with no charges at all has a
   zero `due` everywhere and reads `yes`. Like the deadline and the amount needed, it is
   read only for a body or its layout that mentions the key (an inline value or a condition), so a mail that

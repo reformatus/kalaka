@@ -46,7 +46,10 @@ page, and the account area
   same two rows say „(te fizeted)” when another payer owes too. While a request
   awaits an answer the state says „Elbírálás alatt.” — under the confirmed box
   when confirmed, replacing the waiting line when unconfirmed — and the card
-  payment, transfer and deadline lines are already hidden by their own rules.
+  payment, transfer and deadline lines are already hidden by their own rules;
+  since 2026-12-16 (#419) no money table and no „Pénzügyek” section shows
+  either, confirmed or not: only the state (and the confirmed box) and the
+  withdrawal/leave as today.
   A balance below zero shows as an overpayment,
   never as a negative amount to pay. Only the last row is bold:
   „Még fizetendő”, or „Túlfizetés” when overpaid, whether or not anything is payable now. [R530]
@@ -56,8 +59,12 @@ page, and the account area
   the price ladder's chosen tier, from the registration's current answer, so a changed choice relabels the row
   too), else the status page's word „Részvételi díj”, which core's fixed price keeps;
   every other row reads its component's name or „Díj”. [UNAPPROVED R486] The page's movement details (type, method, day, the whole note) are the native `title` tooltip of the info
-  mark and of a shortened note, never a popover. Whether a money table shows is one rule, `RegistrationStatusView::showsMoney()`, read by the page
-  and by the mail's money block: none for a waitlisted registration. The deadline line is one rule too,
+  mark and of a shortened note, never a popover. Whether a money table shows on the page is one rule,
+  `RegistrationStatusView::showsMoney()` — none for a waitlisted registration and none while a request
+  awaits an answer (#419); the mail's money block reads its own rule,
+  `RegistrationStatusView::showsMoneyInMail()`, unchanged: none for a waitlisted registration, but still
+  the table while a request awaits an answer, because whether the block is placed is the template's
+  choice. The deadline line is one rule too,
   `RegistrationStatusView::paymentDeadlineDay()`, read by the page and by the mail's `registration.payment_due`
   key, so the deadline line and the mail cannot diverge; on an event with a deposit a confirmed registration shows
   no deadline.
@@ -77,7 +84,8 @@ page, and the account area
   (`latestOf()`: state and since). A provider is an outside point: one that throws is reported and read as absent,
   so the page never breaks on it. The status block links to the card payment route only while `can.payCard`
   (a bare form, no look; the button is the owner's to approve). A refused card payment shows its text on the
-  status block where the card buttons stand, and alone where there is none.
+  status block where the card buttons stand, and alone where there is none; while a request awaits an
+  answer it adds no line (#419).
 - `POST kalaka-portal/v1/card-payment` (`Rest\CardPaymentRoute`) starts a card payment for the active registration
   through `Payments\Api\CardPayments::start()` and nothing else. It needs a WordPress nonce, `kalaka_card_payment`
   (the server-rendered form's hidden `kalaka_card_nonce`, or the `X-WP-Nonce` header or `kalaka_card_nonce` field of

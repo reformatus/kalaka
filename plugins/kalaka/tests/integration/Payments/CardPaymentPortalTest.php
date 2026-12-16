@@ -17,11 +17,15 @@ use Kalaka\Portal\CardRefusalCookie;
 use Kalaka\Portal\CardRefusalState;
 use Kalaka\Portal\Rest\CardPaymentRoute;
 use Kalaka\Portal\StatusMarkup;
+use Kalaka\Pricing\Api\ConfirmationRule;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\RegistrationStatus;
+use Kalaka\Registrations\Api\Registrations;
+use Kalaka\Registrations\Api\Requests;
 use Kalaka\Tests\Integration\Forms\TestThemeAdapter;
 use Kalaka\Tests\Integration\Portal\PortalTestCase;
 use Kalaka\Tests\Integration\Portal\RecordingResponse;
+use Kalaka\Tests\Integration\Registrations\TestRequestSource;
 
 /** The status read's card state, the route that starts a card payment and the bare link to it. */
 final class CardPaymentPortalTest extends PortalTestCase
@@ -160,6 +164,111 @@ final class CardPaymentPortalTest extends PortalTestCase
 
         $this->pay($key, '5000');
         self::assertStringNotContainsString('Fizetés bankkártyával', $this->statusBlock());
+    }
+
+    /**
+     * Owner ruling 2026-12-16 (#419): while a request awaits an answer there is no card payment on the status
+     * page, confirmed or not — `can.payCard` is false and no button or form shows — and after the answer the
+     * button comes back. A stale card-refusal flash adds no line while awaiting (nothing more than the state
+     * line, the confirmed box and withdrawal/leave stands then); it shows again once the answer is in.
+     */
+    public function testNoCardPaymentWhileARequestAwaitsAnAnswerConfirmedOrNotAndItReturnsAfterTheAnswer(): void
+    {
+        // Unconfirmed and owing: payable before the request, not while it awaits.
+        $key = $this->owing();
+        self::assertTrue((new StatusRead())->forActive()?->can->payCard);
+        $read = $this->askingForAnAnswer($key);
+
+        $view = $read->forActive();
+        self::assertTrue($view?->payment?->awaitsAnswer);
+        self::assertFalse($view?->can->payCard);
+        self::assertNull($view?->cardAmounts);
+        $html = $this->statusBlock($read);
+        self::assertStringNotContainsString('Fizetés bankkártyával', $html);
+        self::assertStringNotContainsString('kalaka-pay-card', $html);
+
+        // A stale refusal cookie adds no line while awaiting.
+        CardRefusalState::set('kalaka_card_payment_unavailable');
+        $html = $this->statusBlock($read);
+        self::assertStringNotContainsString(StatusMarkup::CARD_UNAVAILABLE, $html);
+        self::assertStringNotContainsString('kalaka-card-error', $html);
+        CardRefusalState::set(null);
+
+        // Confirmed and still owing (a later charge): the green box and the awaiting line, nothing more.
+        $confirmed = $this->stored('12A6');
+        $this->charge($confirmed, '5000');
+        $this->pay($confirmed, '5000');
+        $this->decide($confirmed, ConfirmationRule::KIND, 'confirmed');
+        $this->charge($confirmed, '3000');
+        $readConfirmed = $this->askingForAnAnswer($confirmed);
+        $this->activate($confirmed);
+
+        $viewConfirmed = $readConfirmed->forActive();
+        self::assertTrue($viewConfirmed?->payment?->awaitsAnswer);
+        self::assertTrue($viewConfirmed?->confirmation?->confirmed);
+        self::assertFalse($viewConfirmed?->can->payCard);
+        self::assertNull($viewConfirmed?->cardAmounts);
+        $html = $this->statusBlock($readConfirmed);
+        self::assertStringContainsString('<strong>Visszaigazolva.</strong>', $html);
+        self::assertStringContainsString('<strong>Elbírálás alatt.</strong>', $html);
+        self::assertStringNotContainsString('Pénzügyek', $html);
+        self::assertStringNotContainsString('Fizetés bankkártyával', $html);
+        self::assertStringNotContainsString('kalaka-pay-card', $html);
+
+        CardRefusalState::set('kalaka_card_payment_unavailable');
+        $html = $this->statusBlock($readConfirmed);
+        self::assertStringNotContainsString(StatusMarkup::CARD_UNAVAILABLE, $html);
+        self::assertStringNotContainsString('kalaka-card-error', $html);
+
+        // After the answer both can pay by card again (and a refusal shows its text as before).
+        $this->answered($key, TestRequestSource::OFFER);
+        $this->activate($key);
+        self::assertTrue($read->forActive()?->can->payCard);
+        $html = $this->statusBlock($read);
+        self::assertStringContainsString(StatusMarkup::CARD_UNAVAILABLE, $html);
+        self::assertStringNotContainsString('Elbírálás alatt', $html);
+        CardRefusalState::set(null);
+
+        $this->answered($confirmed, TestRequestSource::OFFER);
+        $this->activate($confirmed);
+        self::assertTrue($readConfirmed->forActive()?->can->payCard);
+        self::assertStringContainsString('Fizetés bankkártyával', $this->statusBlock($readConfirmed));
+    }
+
+    /** A request on the registration (a test source), and the read that sees it. */
+    private function askingForAnAnswer(RegistrationKey $key): StatusRead
+    {
+        global $wpdb;
+        $wpdb->insert($wpdb->prefix . 'kalaka_field_values', [
+            'event_id' => $key->eventId,
+            'code' => $key->code,
+            'field_key' => 'support',
+            'version' => 1,
+            'value' => 'church',
+        ]);
+
+        return new StatusRead(registrations: new Registrations(requests: new Requests([new TestRequestSource()])));
+    }
+
+    /** An answering act's record, written behind the use case. */
+    private function answered(RegistrationKey $key, string $request): void
+    {
+        global $wpdb;
+        $wpdb->insert($wpdb->prefix . 'kalaka_answers', [
+            'event_id' => $key->eventId,
+            'code' => $key->code,
+            'request' => $request,
+            'approved' => 1,
+            'answered_at' => '2026-11-30 12:00:00.000000',
+        ]);
+        // The source's answer field is the truth: the act writes it beside the record.
+        $wpdb->replace($wpdb->prefix . 'kalaka_field_values', [
+            'event_id' => $key->eventId,
+            'code' => $key->code,
+            'field_key' => $request === TestRequestSource::AID ? 'aid_award' : 'support_answer',
+            'version' => 1,
+            'value' => $request === TestRequestSource::AID ? '9000' : 'approved',
+        ]);
     }
 
     public function testTheBareLinkIsAPostFormCarryingThePagesAddressAsTheReturnUrlOnASingularPageOnly(): void
