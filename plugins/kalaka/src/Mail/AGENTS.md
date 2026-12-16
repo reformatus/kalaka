@@ -43,9 +43,14 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   edited in the block editor by full access only; its blocks are content and
   the condition blocks, never a field block or a form-only block (refused
   at save, `field_in_document`, `form_block_in_document`). An event's layout is raw HTML
-  with `{{content}}` exactly once and no other `{{…}}` (exactly `{{content}}`
-  until set; any other save is refused), stored verbatim (full access is trusted
-  like `unfiltered_html`) and never escaped. The per-event settings and the
+  with `{{content}}` exactly once and otherwise only typed `{{key}}` placeholders of the values
+  present in every mail's context (`MailValues::layoutTypes()`: `recipient.*`,
+  `registration.*`, `event.*`, `time.now` included; the participant fields,
+  `payment.*`, `page_<ID>.link` and `reminder.days_before` stay body-only), any
+  other typed placeholder refused at save (exactly `{{content}}` until set) [UNAPPROVED R641],
+  stored verbatim (full access is trusted
+  like `unfiltered_html`) and never escaped. Inline value spans, bindings and chains are not read in
+  the layout and stay verbatim, inert. The per-event settings and the
   layout live in Mail's tables (`kalaka_action_mails`, `kalaka_mail_layouts`),
   never in post meta, with one exception: whether the layout (the levélkeret)
   wraps a mail is a property of its template, the post meta `kalaka_uses_frame`
@@ -119,13 +124,13 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   registration with a fee still due, a waitlisted registration, a closed event, or a confirmed registration on an
   event with a deposit). It is the page's one rule,
   `RegistrationStatusView::paymentDeadlineDay()`, read through `Portal\Api\MailMoney` at send time, never
-  re-derived in Mail, and read only for a body that mentions the key (an inline value or a condition), so a mail
-  that never reads it costs no status read. [UNAPPROVED N1800]
+  re-derived in Mail, and read only for a body or its layout that mentions the key (an inline value or a
+  condition), so a mail that never reads it costs no status read. [UNAPPROVED N1800, R641]
 - The amount still needed is the mail value `registration.amount_needed`: a number with its money text
   (`MoneyText`), the missing deposit on an event with a deposit and otherwise the participant's balance rounded up
   to the payable unit, or none wherever the page offers nothing (not `registered`, confirmed, an answer awaited, a
   closed event, nothing to pay). It is the page's own read, `Portal\Api\MailMoney::amountNeeded()`, and read only
-  for a body that mentions it, like the deadline.
+  for a body or its layout that mentions it, like the deadline. [UNAPPROVED R641]
 - Whether the registration is paid in full is the mail value `registration.paid_in_full`:
   a choice of `yes` or `no` with no display text, like `registration.from_waitlist`,
   for a condition (the "payment recorded" mail's optional part). It is the status page's own last money row
@@ -139,8 +144,8 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   closed or archived event, no view); a withdrawn or removed registration on an open event
   keeps its tables on the page and reads `yes`/`no` from them. A registration with no charges at all has a
   zero `due` everywhere and reads `yes`. Like the deadline and the amount needed, it is
-  read only for a body that mentions the key (an inline value or a condition), so a mail that never reads it
-  costs no status read.
+  read only for a body or its layout that mentions the key (an inline value or a condition), so a mail that
+  never reads it costs no status read. [UNAPPROVED R641]
 - The same two blocks typed by hand: a paragraph or an HTML block that holds only `{{money_table}}` or
   `{{transfer_details}}` is the matching block (`Body\MailBlocks::expand()`, at any depth, in a condition's branch
   too). Both readers of a body, `Body\BodyCheck` and `Body\MailRenderer`, read the body through it; the stored body
@@ -150,8 +155,13 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   block render through `MailBlocks` and `MailMoney`.
 - A mail is rendered at send time by `Body\MailRenderer`, through
   `Forms\Api\Values::render()` with the mail's context and no evaluator of
-  its own; the rendered body then replaces the layout's `{{content}}`, and
-  nothing else in the layout is replaced.
+  its own; the rendered body is put back in place of the layout's `{{content}}`
+  without being rendered again, and the layout's own typed `{{key}}` placeholders
+  are filled by `Forms\Api\Values::fillPlaceholders()` in its two parts around
+  `{{content}}` with the same context, after checking the whole layout against
+  the layout's allowed keys (`MailValues::layoutTypes()`, `Values::unknownPlaceholders()`),
+  so a layout key gone stale fails the delivery as an invalid layout does. The layout is never
+  rendered as a document: spans, bindings and chains in it stay verbatim. [UNAPPROVED R641]
 - No mail key makes a set-password link (owner ruling 2026-12-14, R620):
   `account.password_link` and `account.unverified` are gone, and Kaláka never
   creates a password reset key. A template stored before the change still

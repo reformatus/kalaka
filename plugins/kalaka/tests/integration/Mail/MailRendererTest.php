@@ -7,6 +7,7 @@ namespace Kalaka\Tests\Integration\Mail;
 use Kalaka\Forms\Api\Forms;
 use Kalaka\Forms\Api\ValueType;
 use Kalaka\Foundation\Api\Error\SystemFailure;
+use Kalaka\Mail\Api\ActionMailSettings;
 use Kalaka\Mail\Body\MailRenderer;
 use Kalaka\Mail\BodyUnusable;
 use Kalaka\Mail\Body\MailValues;
@@ -278,6 +279,103 @@ final class MailRendererTest extends MailBodyTestCase
         $revision = wp_get_latest_revision_id_and_total_count($body);
         self::assertIsArray($revision);
         self::assertSame('b' . $revision['latest_id'] . '-l1', $mail->version);
+    }
+
+    public function testTheLayoutRendersItsOwnPlaceholdersWithTheMailsContextAtSendTime(): void
+    {
+        $event = $this->create();
+        $key = $this->registration($event);
+        $body = $this->document($event, $this->paragraph('Kedves {{recipient.name}}!'));
+        $this->setLayout($event, '<div class="keret"><a href="{{registration.link}}">'
+            . '{{registration.code}}</a> {{registration.link}} {{content}}</div>');
+        $this->switchOn($event, 'registered', $body);
+
+        $html = (new MailRenderer())->render($event, 'registered', $key, self::now())->html;
+
+        self::assertStringContainsString('Kedves Teszt Elek!', $html);
+        self::assertSame(1, preg_match('/<a href="([^"]+)">12A3<\/a>/', $html, $match));
+        $url = html_entity_decode($match[1], ENT_QUOTES | ENT_HTML5);
+        self::assertStringStartsWith(home_url('/'), $url);
+        parse_str((string) wp_parse_url($url, PHP_URL_QUERY), $query);
+        self::assertSame(['kalaka_link' => $event . '.12A3.' . self::SECRET], $query);
+        self::assertStringContainsString(self::SECRET, $html);
+        self::assertStringNotContainsString('{{', $html);
+    }
+
+    public function testTheRenderedBodyIsNotRenderedAgainThroughTheLayout(): void
+    {
+        $event = $this->create();
+        $key = $this->registration($event, values: [
+            'name' => '{{registration.code}}',
+            'email' => 'teszt@example.test',
+            'camps' => '["ff"]',
+        ]);
+        $body = $this->document($event, $this->paragraph('{{recipient.name}}'));
+        $this->setLayout($event, '{{registration.code}}|{{content}}');
+        $this->switchOn($event, 'registered', $body);
+
+        $html = (new MailRenderer())->render($event, 'registered', $key, self::now())->html;
+
+        self::assertStringStartsWith('12A3|', $html);
+        self::assertStringContainsString('>{{registration.code}}<', $html);
+        self::assertStringNotContainsString('>12A3<', $html);
+    }
+    public function testAnInlineValueSpanInTheLayoutSavesAndStaysVerbatimInert(): void
+    {
+        $event = $this->create();
+        $key = $this->registration($event);
+        $body = $this->document($event, $this->paragraph('Kedves {{recipient.name}}!'));
+        $span = '<span data-kalaka-value="payment.amount">x</span>';
+        $layout = '<div class="keret">' . $span . '{{content}}</div>';
+        $this->setLayout($event, $layout);
+        self::assertSame($layout, (new ActionMailSettings())->ofEvent($event)->layoutHtml);
+        $this->switchOn($event, 'registered', $body);
+
+        $html = (new MailRenderer())->render($event, 'registered', $key, self::now())->html;
+
+        self::assertStringStartsWith('<div class="keret">' . $span, $html);
+        self::assertStringContainsString('Kedves Teszt Elek!', $html);
+    }
+
+    public function testAValueEqualToTheOldSentinelDoesNotDuplicateTheBody(): void
+    {
+        $event = $this->create();
+        $key = $this->registration($event, values: [
+            'name' => 'kalaka-content-sentinel',
+            'email' => 'teszt@example.test',
+            'camps' => '["ff"]',
+        ]);
+        $body = $this->document($event, $this->paragraph('Tartalom'));
+        $this->setLayout($event, '{{recipient.name}}|{{content}}');
+        $this->switchOn($event, 'registered', $body);
+
+        $html = (new MailRenderer())->render($event, 'registered', $key, self::now())->html;
+
+        self::assertStringStartsWith('kalaka-content-sentinel|', $html);
+        self::assertSame(1, substr_count($html, 'Tartalom'));
+    }
+
+
+    public function testAStoredLayoutThatSplitsAPlaceholderFailsAsALayout(): void
+    {
+        global $wpdb;
+        $event = $this->create();
+        $key = $this->registration($event);
+        $body = $this->document($event, $this->paragraph('Tartalom'));
+        $this->switchOn($event, 'registered', $body);
+        // Written around SetEventMailLayout: each part holds an unclosed `{{`, never the token it spells.
+        $wpdb->insert($wpdb->prefix . 'kalaka_mail_layouts', [
+            'event_id' => $event,
+            'version' => 1,
+            'html' => '<p>{{registration.{{content}}link}}</p>',
+        ]);
+
+        try {
+            (new MailRenderer())->render($event, 'registered', $key, self::now());
+            self::fail('Expected a layout failure.');
+        } catch (SystemFailure $e) {
+            self::assertSame((new SystemFailure())->getMessage() . ' layout ' . $event, $e->getMessage());
+        }
     }
 
     public function testATemplateThatDoesNotUseTheFrameIsNotWrapped(): void

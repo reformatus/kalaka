@@ -316,15 +316,25 @@ final class ActionMailCatalogueTest extends MailBodyTestCase
     public function testALayoutWithAnotherPlaceholderIsRefused(): void
     {
         $event = $this->create();
+        $this->slotForm($event);
 
-        foreach (['{{content}} {{name}}', '<p>{{ nev }}</p>{{content}}', "{{content}}{{\n}}"] as $html) {
+        foreach (
+            [
+                '{{content}} {{name}}',
+                '{{content}}{{payment.amount}}',
+                '<p>{{ nev }}</p>{{content}}',
+                "{{content}}{{\n}}",
+                '<p>{{registration.{{content}}link}}</p>',
+                '{{payment.am{{content}}ount}}',
+            ] as $html
+        ) {
             try {
                 $this->exec(new SetEventMailLayout(), ['event_id' => $event, 'html' => $html]);
                 self::fail('Expected a refusal.');
             } catch (RuleViolation $e) {
+                self::assertSame('kalaka_mail_layout_other_placeholder', $e->errorCode());
                 self::assertSame(
-                    'A művelet nem hajtható végre. A levélkeretben a {{content}} jelölőn kívül más jelölő nem'
-                        . ' szerepelhet.',
+                    'A művelet nem hajtható végre. ' . SetEventMailLayout::OTHER_PLACEHOLDER,
                     $e->getMessage()
                 );
             }
@@ -334,6 +344,18 @@ final class ActionMailCatalogueTest extends MailBodyTestCase
         // Braces that are not a placeholder are kept as written.
         $html = '<style>a{color:red}</style>{{content}}';
         $this->exec(new SetEventMailLayout(), ['event_id' => $event, 'html' => $html]);
+        self::assertSame($html, (new ActionMailSettings())->ofEvent($event)->layoutHtml);
+    }
+
+    public function testALayoutSavesTheKeysEveryMailHas(): void
+    {
+        $event = $this->create();
+        $this->slotForm($event);
+        $html = '<div><a href="{{registration.link}}">{{registration.code}}</a>'
+            . ' {{recipient.name}} {{event.name}} {{registration.payment_due}} {{time.now}}{{content}}</div>';
+
+        $this->setLayout($event, $html);
+
         self::assertSame($html, (new ActionMailSettings())->ofEvent($event)->layoutHtml);
     }
 

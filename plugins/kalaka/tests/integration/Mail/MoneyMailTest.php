@@ -330,6 +330,8 @@ final class MoneyMailTest extends MailBodyTestCase
     public function testTheTransferBlockRendersWhileSomethingIsDueAndNothingAfter(): void
     {
         $due = $this->render('<!-- wp:kalaka/mail-transfer /-->', 'confirmed');
+        self::assertStringStartsWith('<div class="kalaka-transfer-box"><p ', $due);
+        self::assertStringEndsWith('</tbody></table></div>', $due);
         self::assertSame(
             'Az átutaláshoz szükséges adatok: Kedvezményezett Példa Egyesület'
             . ' Számlaszám 11111111-22222222-33333333 Összeg 60 000 Ft Közlemény TAB27 12A3',

@@ -237,6 +237,19 @@ final class PaymentDueMailTest extends MailBodyTestCase
         self::assertStringNotContainsString('Nincs határidő.', $html);
     }
 
+    public function testALayoutMentioningTheKeyReadsTheDate(): void
+    {
+        $key = $this->key();
+        $this->charge($key);
+        $body = $this->document($this->event, $this->paragraph('Szia'));
+        $this->setLayout($this->event, 'Határidő: {{registration.payment_due}}{{content}}');
+        $this->switchOn($this->event, 'registered', $body);
+
+        $html = (new MailRenderer())->render($this->event, 'registered', $key, self::now())->html;
+
+        self::assertStringContainsString('Határidő: 2026. december 7.', self::text($html));
+    }
+
     public function testTheDueDayIsTheSiteZonesDayNearMidnight(): void
     {
         // 23:30 UTC on 22 November is 00:30 on 23 November in Budapest: seven days due is 30 November.
