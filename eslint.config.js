@@ -3,6 +3,7 @@
 const js = require('@eslint/js');
 
 const browser = {
+	BroadcastChannel: 'readonly',
 	console: 'readonly',
 	clearTimeout: 'readonly',
 	crypto: 'readonly',
