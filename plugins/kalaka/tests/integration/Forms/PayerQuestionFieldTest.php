@@ -425,7 +425,6 @@ final class PayerQuestionFieldTest extends FormsTestCase
             self::assertStringContainsString('payer_question_missing csomag', $failure->getMessage());
         }
 
-        (new Forms())->refreshBrokenList();
         self::assertNotSame([], array_filter(
             \Kalaka\Forms\BrokenForms::stored(),
             static fn (string $line): bool => str_contains($line, '#' . $id)
