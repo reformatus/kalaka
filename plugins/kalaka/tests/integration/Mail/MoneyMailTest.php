@@ -380,6 +380,48 @@ final class MoneyMailTest extends MailBodyTestCase
         );
     }
 
+    /**
+     * AC6 (#430): the `registered` mail's money table shows a payer-question charge's line under the
+     * payer its answer names — here the congregation's table, under its label, named by the charge's
+     * label as a fixed-payer charge's line is; with no such line it shows no row for the charge.
+     */
+    public function testTheRegisteredMailsMoneyTableShowsAPayerQuestionChargeUnderItsPayer(): void
+    {
+        $this->declareKind('congregation', 'Gyülekezet');
+        $this->exec(new SetExtraCharges(), [
+            'event_id' => $this->event,
+            'currency' => 'HUF',
+            'charges' => [[
+                'key' => 'csomag',
+                'label' => 'Csomag',
+                'amount' => '5000',
+                'payer_field' => [
+                    'key' => 'ki_fizet',
+                    'label' => 'Ki fizeti a csomagot?',
+                    'options' => [
+                        ['value' => 'en', 'label' => 'Én', 'payer' => 'participant'],
+                        ['value' => 'gyul', 'label' => 'A gyülekezetem', 'payer' => 'congregation'],
+                    ],
+                ],
+            ]],
+        ]);
+        $this->key();
+
+        // The read the `registered` mail's money block renders through (`MailBlocks`), at send time.
+        $before = (new MailMoney())->table($this->key());
+        self::assertStringNotContainsString('Csomag', self::text($before));
+
+        $this->line('charge', '5000', source: 'extras:csomag', payer: 'congregation');
+        $html = (new MailMoney())->table($this->key());
+        $text = self::text($html);
+
+        self::assertStringContainsString('Csomag + 5 000 Ft', $text);
+        $label = strpos($text, 'Gyülekezet');
+        self::assertIsInt($label);
+        self::assertStringNotContainsString('Csomag', substr($text, 0, $label));
+        self::assertTrue($label < strpos($text, 'Csomag + 5 000 Ft'));
+    }
+
     public function testTheTableOfAPaidAndOverpaidMailEndsInTheRightLastRow(): void
     {
         $this->line('manual_payment', '-70000', 'cash', '2026-11-29');

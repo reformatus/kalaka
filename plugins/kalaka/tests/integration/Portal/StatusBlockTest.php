@@ -7,7 +7,11 @@ namespace Kalaka\Tests\Integration\Portal;
 use Kalaka\Events\Api\Phase;
 use Kalaka\Extras\Charges\SetExtraCharges;
 use Kalaka\Foundation\Api\Actor\CliActor;
+use Kalaka\Foundation\Api\Module\Contributions;
 use Kalaka\Ledger\Api\LineKind;
+use Kalaka\Ledger\Api\PayerKind;
+use Kalaka\Ledger\Api\PayerKindInput;
+use Kalaka\Ledger\Api\PayerKindSource;
 use Kalaka\Portal\Api\StatusRead;
 use Kalaka\Pricing\Api\ConfirmationRule;
 use Kalaka\Portal\StatusMarkup;
@@ -123,6 +127,83 @@ final class StatusBlockTest extends PortalTestCase
             self::text($html)
         );
         self::assertStringNotContainsString('Díj + 20 000 Ft', self::text($html));
+    }
+
+    /**
+     * AC6 (#430): a payer-question charge's line shows on the status page under the payer its answer
+     * names — in the participant's table for the participant's option, in the congregation's own table
+     * for theirs — named by the charge's label as a fixed-payer charge's line is; no line, no row.
+     */
+    public function testTheMoneyTableShowsAPayerQuestionChargeUnderThePayerItsAnswerNames(): void
+    {
+        $with = clone Contributions::current();
+        $with->payerKindSource(new class () implements PayerKindSource {
+            public function kind(): PayerKind
+            {
+                return new PayerKind('congregation', 'Gyülekezet');
+            }
+
+            public function appliesTo(PayerKindInput $input): bool
+            {
+                return true;
+            }
+        });
+        Contributions::record($with);
+        $this->runner->run(new SetExtraCharges(), [
+            'event_id' => self::EVENT,
+            'currency' => 'HUF',
+            'charges' => [[
+                'key' => 'csomag',
+                'label' => 'Csomag',
+                'amount' => '5000',
+                'payer_field' => [
+                    'key' => 'ki_fizet',
+                    'label' => 'Ki fizeti a csomagot?',
+                    'options' => [
+                        ['value' => 'en', 'label' => 'Én', 'payer' => 'participant'],
+                        ['value' => 'gyul', 'label' => 'A gyülekezetem', 'payer' => 'congregation'],
+                    ],
+                ],
+            ]],
+        ], new CliActor(null));
+
+        $mine = $this->stored('12A3');
+        $this->charge($mine, '44500');
+        $this->record($this->line(
+            $mine,
+            LineKind::Charge,
+            '5000',
+            'p1',
+            payer: 'participant',
+            source: 'extras:csomag'
+        ));
+        $this->activate($mine);
+        $html = $this->statusBlock();
+        self::assertStringContainsString('Csomag + 5 000 Ft', self::text($html));
+        self::assertStringNotContainsString('<h4>Gyülekezet</h4>', $html);
+
+        $theirs = $this->stored('00A0');
+        $this->charge($theirs, '44500');
+        $this->record($this->line(
+            $theirs,
+            LineKind::Charge,
+            '5000',
+            'p2',
+            payer: 'congregation',
+            source: 'extras:csomag'
+        ));
+        $this->activate($theirs);
+        $html = $this->statusBlock();
+        self::assertStringContainsString('<h4>Gyülekezet</h4>', $html);
+        $heading = strpos($html, '<h4>Gyülekezet</h4>');
+        self::assertIsInt($heading);
+        self::assertStringNotContainsString('Csomag', substr($html, 0, $heading));
+        self::assertStringContainsString('Csomag + 5 000 Ft', self::text(substr($html, $heading)));
+
+        $none = $this->stored('00A2');
+        $this->charge($none, '44500');
+        $this->activate($none);
+        self::assertStringNotContainsString('Csomag', $this->statusBlock());
     }
 
     public function testOverdueShowsThePinkBoxAndThePastDeadline(): void

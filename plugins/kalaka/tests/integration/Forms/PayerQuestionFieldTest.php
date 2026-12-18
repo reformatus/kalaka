@@ -5,10 +5,30 @@ declare(strict_types=1);
 namespace Kalaka\Tests\Integration\Forms;
 
 use Kalaka\Admin\Api\AdminAccess;
+use Kalaka\Events\PublishEvent;
+use Kalaka\Extras\Api\Extras;
+use Kalaka\Extras\Charges\SetExtraCharges;
 use Kalaka\Forms\DefinitionCheck;
 use Kalaka\Forms\Module;
+use Kalaka\Foundation\Api\Actor\GuestActor;
 use Kalaka\Foundation\Api\Error\SystemFailure;
 use Kalaka\Forms\Api\Forms;
+use Kalaka\Foundation\Api\Module\Contributions;
+use Kalaka\Foundation\Api\UseCase\Runner;
+use Kalaka\Foundation\Decision\DecisionRules;
+use Kalaka\Foundation\Evaluation\Evaluation;
+use Kalaka\Ledger\Api\PayerKind;
+use Kalaka\Ledger\Api\PayerKindInput;
+use Kalaka\Ledger\Api\PayerKindSource;
+use Kalaka\Pricing\Api\ConfirmationRule;
+use Kalaka\Pricing\Api\Materializer;
+use Kalaka\Pricing\Api\MoneySettings;
+use Kalaka\Pricing\Api\ProposedMoneySettings;
+use Kalaka\Pricing\CoreFeeComponents;
+use Kalaka\Registrations\Api\RegistrationKey;
+use Kalaka\Registrations\Api\RegistrationSubmit;
+use Kalaka\Registrations\Api\SubmitRequest;
+use Kalaka\Registrations\Api\SubmitToken;
 
 /**
  * A form holding a charge's field without that charge's payer question, or holding the payer question as a
@@ -238,6 +258,166 @@ final class PayerQuestionFieldTest extends FormsTestCase
         // The stored definition (a mail's read) is not checked.
         self::assertNotNull($this->forms->definition($form));
 
+        try {
+            $this->forms->definition($form, serving: true);
+            self::fail('The served form without the payer question should be closed.');
+        } catch (SystemFailure $failure) {
+            self::assertStringContainsString('payer_question_missing csomag', $failure->getMessage());
+        }
+
+        (new Forms())->refreshBrokenList();
+        self::assertNotSame([], array_filter(
+            \Kalaka\Forms\BrokenForms::stored(),
+            static fn (string $line): bool => str_contains($line, '#' . $id)
+        ), 'The broken-form warning names the closed form.');
+    }
+
+    /** Whether this test has declared the congregation payer kind (a test may submit several times). */
+    private bool $congregationDeclared = false;
+
+    /** Declares the congregation payer kind for this test only; the contributions guard restores it after. */
+    private function declareCongregation(): void
+    {
+        if ($this->congregationDeclared) {
+            return;
+        }
+        $this->congregationDeclared = true;
+        $with = clone Contributions::current();
+        $with->payerKindSource(new class () implements PayerKindSource {
+            public function kind(): PayerKind
+            {
+                return new PayerKind('congregation', 'Gyülekezet');
+            }
+
+            public function appliesTo(PayerKindInput $input): bool
+            {
+                return true;
+            }
+        });
+        Contributions::record($with);
+    }
+
+    /** @return array<string, mixed> the `csomag` charge, with or without its payer question */
+    private static function payerChargeItem(bool $question = true): array
+    {
+        $item = ['key' => 'csomag', 'label' => 'Csomag', 'amount' => '5000'];
+
+        return $question ? $item + ['payer_field' => [
+            'key' => 'ki_fizet',
+            'label' => 'Ki fizeti a csomagot?',
+            'options' => [
+                ['value' => 'en', 'label' => 'Én', 'payer' => 'participant'],
+                ['value' => 'gyul', 'label' => 'A gyülekezetem', 'payer' => 'congregation'],
+            ],
+        ]] : $item;
+    }
+
+    /** A runner whose evaluation composes the money, as a submit in production runs. */
+    private function moneyRunner(): Runner
+    {
+        $money = new Materializer(new CoreFeeComponents());
+        $rules = new DecisionRules();
+        $rules->add(new ConfirmationRule($money->composition()), true);
+
+        return new Runner($this->runner->clock(), true, new Evaluation($rules, money: $money));
+    }
+
+    /** @param array<string, mixed> $answers */
+    private function submitAnswers(int $form, array $answers): RegistrationKey
+    {
+        return (new RegistrationSubmit($this->moneyRunner()))->submit(
+            new SubmitRequest($form, $this->readForm($form)->version, $answers, SubmitToken::generate()),
+            new GuestActor()
+        )->registration;
+    }
+
+    /** @return list<string> the charge's ledger lines as "payer amount", oldest first */
+    private function payerLines(RegistrationKey $key): array
+    {
+        global $wpdb;
+        $rows = $wpdb->get_results($wpdb->prepare(
+            'SELECT payer, amount FROM %i'
+            . " WHERE event_id = %d AND code = %s AND kind = 'charge' AND source_key = 'extras:csomag' ORDER BY id",
+            $wpdb->prefix . 'kalaka_ledger_lines',
+            $key->eventId,
+            $key->code
+        ), ARRAY_A);
+        self::assertIsArray($rows);
+
+        return array_map(
+            static fn (array $row): string => $row['payer'] . ' '
+                . (str_contains((string) $row['amount'], '.')
+                    ? rtrim(rtrim((string) $row['amount'], '0'), '.')
+                    : $row['amount']),
+            $rows
+        );
+    }
+
+    /**
+     * AC3 through a real submit: the charge called with each payer answer writes that payer's line and
+     * nothing else; called with no payer answer, and not called at all, it writes no line.
+     */
+    public function testASubmitWithTheChargeAndEachPayerAnswerWritesOnlyThatPayersLine(): void
+    {
+        $this->declareCongregation();
+        $event = $this->create();
+        $this->update($event);
+        $this->transition(new PublishEvent(), $event);
+        $this->runner->run(new SetExtraCharges(), [
+            'event_id' => $event,
+            'currency' => 'HUF',
+            'charges' => [self::payerChargeItem()],
+        ], $this->admin);
+        $form = $this->insertForm(
+            $this->slotFields() . $this->chargeField() . $this->payerQuestionField(),
+            ['kalaka_event_id' => $event]
+        );
+        $base = ['name' => 'Teszt Elek', 'email' => 'teszt@example.org'];
+
+        $mine = $this->submitAnswers($form, $base + ['csomag' => true, 'ki_fizet' => 'en']);
+        $theirs = $this->submitAnswers($form, $base + ['csomag' => true, 'ki_fizet' => 'gyul']);
+        $unanswered = $this->submitAnswers($form, $base + ['csomag' => true]);
+        $uncalled = $this->submitAnswers($form, $base + ['csomag' => false, 'ki_fizet' => 'en']);
+
+        self::assertSame(['participant 5000'], $this->payerLines($mine));
+        self::assertSame(['congregation 5000'], $this->payerLines($theirs));
+        self::assertSame([], $this->payerLines($unanswered), 'Called with no payer answer owes nothing on nobody.');
+        self::assertSame([], $this->payerLines($uncalled), 'Not called writes nothing from the charge.');
+    }
+
+    /**
+     * AC7's later-apply case through a real money settings apply: a published form holding the charge's
+     * field serves while the charge has no payer question; an apply that gives the charge one closes it
+     * on serve and names it in the broken-form warning.
+     */
+    public function testAMoneySettingsApplyGivingTheChargeItsPayerQuestionClosesThePublishedForm(): void
+    {
+        $this->declareCongregation();
+        $event = $this->create();
+        $settings = new MoneySettings($this->runner, new CoreFeeComponents());
+        $apply = function (array $charge) use ($settings, $event): void {
+            $report = $settings->apply(
+                $event,
+                new ProposedMoneySettings(components: [(new Extras())->propose($event, [$charge])]),
+                $this->admin
+            );
+            self::assertSame([], $report->failed());
+        };
+
+        $apply(self::payerChargeItem(false));
+        $id = $this->insertForm(
+            $this->slotFields() . $this->chargeField(),
+            ['kalaka_event_id' => $event, 'kalaka_placement' => 'registration']
+        );
+        self::assertNotNull(
+            $this->forms->definition($this->readForm($id), serving: true),
+            'The published form serves while the charge has no payer question.'
+        );
+
+        $apply(self::payerChargeItem(true));
+
+        $form = $this->readForm($id);
+        self::assertNotNull($this->forms->definition($form), 'The stored definition still reads.');
         try {
             $this->forms->definition($form, serving: true);
             self::fail('The served form without the payer question should be closed.');
