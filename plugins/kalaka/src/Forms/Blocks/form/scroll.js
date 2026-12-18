@@ -29,7 +29,7 @@
 /** How long after the scroll into view the second measurement runs (ms). */
 export const REVEAL_DELAY = 350;
 
-/** The room left above the form's top when a page change scrolls it into view (px). [UNAPPROVED N1350] */
+/** The room left above the form's top when a page change scrolls it into view (px). */
 export const FORM_TOP_PADDING = 24;
 
 /** How long to wait for `scrollend` after a smooth scroll before measuring anyway (ms). */
@@ -243,8 +243,8 @@ export function coveredHeight(form, doc = document, view = doc.defaultView) {
 /**
  * On a page change, brings the form's top into view: nothing when the top edge is already in view
  * (with the padding allowance), otherwise a scroll to where the top sits the padding below the
- * viewport top — smooth, or instant where the person prefers reduced motion. [UNAPPROVED N1350]
- * (24px padding), [UNAPPROVED N1351] (reduced motion: instant, not animated).
+ * viewport top — smooth, or instant where the person prefers reduced motion.
+ * The padding is 24px; under reduced motion the scroll is instant, not animated.
  *
  * @param {Element} form
  * @param {Document} doc
