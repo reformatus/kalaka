@@ -15,7 +15,7 @@
 		"./plugins/kalaka-late-fee"
 	],
 	"config": {
-		"WP_MEMORY_LIMIT": "256M"
+		"WP_MEMORY_LIMIT": "512M"
 	},
 	"mappings": {
 		"wp-content/kalaka-dev-vendor": "./vendor"
