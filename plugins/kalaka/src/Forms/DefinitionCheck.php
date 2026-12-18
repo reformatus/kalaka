@@ -129,6 +129,12 @@ final class DefinitionCheck
         SlotRules::POINTED_CHARGE_FIELD => 'Az űrlapot így nem lehet menteni: az egyik mezője a késedelmi díjnak'
             . ' megadott díjtételt állítja be („%s”). A késedelmi díjat a rendszer számítja fel, űrlapon nem'
             . ' választható.',
+        // A charge with a payer question: the question must be on the form, with one answer.
+        SlotRules::PAYER_QUESTION_MISSING => 'Az űrlapot így nem lehet menteni: az egyik mezője olyan díjtételt'
+            . ' állít be („%s”), amelyhez kérdés tartozik arról, ki fizeti, de ez a kérdés nincs az űrlapon.',
+        SlotRules::PAYER_QUESTION_MULTIPLE => 'Az űrlapot így nem lehet menteni: az egyik mezője olyan díjtételt'
+            . ' állít be („%s”), amelyhez kérdés tartozik arról, ki fizeti, és ezen a kérdésen be van kapcsolva a'
+            . ' „Több válasz”. Erre a kérdésre csak egy válasz adható.',
     ];
 
     /** The refusal's text for a problem. */
@@ -406,6 +412,13 @@ final class DefinitionCheck
         $pointed = (new SlotRules())->pointedFieldProblem($definition, $host->pointedChargeKeys($formRef));
         if ($pointed !== null) {
             return $pointed;
+        }
+
+        // A charge with a payer question: a form holding the charge's field holds its payer question too, and
+        // not as a multi-select choice.
+        $payer = (new SlotRules())->payerQuestionProblem($definition, $host->payerQuestions($formRef));
+        if ($payer !== null) {
+            return $payer;
         }
 
         // An extension's requirement (the owner's ruling 2026-11-19): a registration form of an event with a

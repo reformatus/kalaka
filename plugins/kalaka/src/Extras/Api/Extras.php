@@ -58,6 +58,7 @@ final class Extras
                 ChargeField::typeOf($fields, $record->key),
                 $record->shareable,
                 $record->payer,
+                $record->payerField,
             ),
             $this->charges->forEvent($eventId)
         );
@@ -77,9 +78,12 @@ final class Extras
 
     /**
      * Proposed charges, the whole list in order (an empty list removes them), each
-     * `{key, label, amount, type?, shareable?, payer?}`: `amount` a decimal string in the event's currency, `type`
-     * `consent` (the default) or `number`, `shareable` false when left out, `payer` the participant when left out;
-     * the charge declares the participant field with its key and type when it is saved.
+     * `{key, label, amount, type?, shareable?, payer?, payer_field?}`: `amount` a decimal string in the event's
+     * currency, `type` `consent` (the default) or `number`, `shareable` false when left out, `payer` the
+     * participant when left out,
+     * `payer_field` (`{key, label, options: [{value, label, payer}]}`) none when left out;
+     * the charge declares the participant field with its key and type when it is saved, and its payer question's
+     * choice field beside it.
      *
      * @param list<array<string, mixed>> $charges
      * @throws NotFound when there is no such event
@@ -115,8 +119,11 @@ final class Extras
         $proposed = $this->input->charges($event, $charges);
         $this->guard->check(
             $eventId,
-            array_map(static fn (ChargeRecord $record): string => $record->key, $this->charges->forEvent($eventId)),
-            array_map(static fn (Charge $charge): string => $charge->key, $proposed)
+            array_map(
+                static fn (ChargeRecord $record): Charge => $record->charge(),
+                $this->charges->forEvent($eventId)
+            ),
+            $proposed
         );
 
         return new ProposedExtras($proposed, $input);

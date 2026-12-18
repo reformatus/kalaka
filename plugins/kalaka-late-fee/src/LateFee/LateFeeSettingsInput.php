@@ -51,8 +51,9 @@ final class LateFeeSettingsInput
                 }
             }
             // The late fee adds an ordinary consent-type extra charge (D1, D2): no other charge is a late fee.
-            // The charge must already be saved: one apply cannot add it and point at it.
-            if ($found === null || $found->type !== Charge::CONSENT) {
+            // The charge must already be saved: one apply cannot add it and point at it. A charge with a payer
+            // question is last: nobody may answer who pays a charge the system sets.
+            if ($found === null || $found->type !== Charge::CONSENT || $found->payerField !== null) {
                 throw new InvalidInput();
             }
         }

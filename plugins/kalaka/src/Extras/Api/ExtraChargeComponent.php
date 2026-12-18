@@ -131,7 +131,9 @@ final class ExtraChargeComponent implements
         $lines = [];
         foreach ($this->ownedKeys($facts->registration->eventId, $facts) as $key) {
             $charge = $charges[$key] ?? null;
-            if ($charge === null) {
+            // A caller cannot point at a charge with a payer question (both saves refuse it); such a charge
+            // written around the saves is no caller's line.
+            if ($charge === null || $charge->payerField !== null) {
                 continue;
             }
             $lines[$key] = [$charge->amount, $charge->shareable, $charge->payer];
