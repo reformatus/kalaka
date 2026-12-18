@@ -74,10 +74,7 @@ plugin. It holds two fee components at the extras stage and is core money
   leaves its declared field in place, as every kind of item does, but a charge an open (`registered` or
   `waitlisted`) registration chose is not taken out: the preview and the save refuse it (`ChargeRemovalGuard`, through
   `Registrations::openChose()`: a consent's `1` or a quantity of one or more; the save takes the event row
-  first, as a submit does, before it reads) [UNAPPROVED N302]. The same guard holds a payer question's
-  answers: while an open registration holds one, the preview and the save refuse removing that option,
-  removing the question or changing its key (`refuseRemovingChosen()` per held option value); changing an
-  option's payer is allowed. The
+  first, as a submit does, before it reads) [UNAPPROVED N302]. The
   participant field whose key equals the charge's key calls it, **by the field's type**: a consent counts the
   amount once (a `1`), a number field whose stored decimals are 0 counts it a
   positive whole `n` times, and every other type charges nobody. A charge key
@@ -108,7 +105,12 @@ plugin. It holds two fee components at the extras stage and is core money
   per item and payer, `FeeTargets::ofItems()`); a charge key holds at most 40
   characters, the most an item key takes. Removing a charge, or a registration
   that no longer owes it, reverses that charge's line alone; changing the
-  charge's payer reverses the old payer's line and writes the new payer's. The component names
+  charge's payer reverses the old payer's line and writes the new payer's, and
+  changing or clearing a payer answer does the same. While an open registration
+  holds a payer answer, the preview and the save refuse removing that option,
+  removing the payer question or changing its key (`ChargeRemovalGuard`,
+  `refuseRemovingChosen()` per held option value); changing an option's payer
+  is allowed. The component names
   the line with the charge's label (`Pricing\Api\NamedFeeComponent`), found by
   its source key; a removed charge's lines carry no name at all. [UNAPPROVED R485]
 - The donation is the value of the event's number field with the fixed key
