@@ -2,8 +2,17 @@
 // where the form's top edge is, and the page scrolls back by that much — stacked bars add up, a
 // cover of more than half the viewport is ignored, and a person who scrolls meanwhile cancels it.
 import {
+	afterScrollSettles,
 	coveredHeight,
+	FORM_TOP_PADDING,
+	formTopPadding,
+	isFormTopInView,
+	paddingPx,
+	prefersReducedMotion,
 	REVEAL_DELAY,
+	SCROLL_END_FALLBACK,
+	scrollFormTopIntoView,
+	scrollTargetY,
 	uncoverFormTop,
 } from '../../src/Forms/Blocks/form/scroll';
 
@@ -69,6 +78,8 @@ beforeEach(() => {
 afterEach(() => {
 	jest.useRealTimers();
 	delete document.elementFromPoint;
+	delete window.matchMedia;
+	delete window.scrollTo;
 });
 
 describe('how much of the form top a bar covers', () => {
@@ -234,5 +245,245 @@ describe('scrolling back by the covered height', () => {
 		jest.runAllTimers();
 
 		expect(window.scrollBy).not.toHaveBeenCalled();
+	});
+
+	test('with a smooth scroll running, the measurement waits for the scroll to settle', () => {
+		jest.useFakeTimers();
+		const form = scene({
+			bars: [{ id: 'bar', position: 'fixed', top: 0, bottom: 80 }],
+		});
+
+		const cancel = uncoverFormTop(form, document, window, {
+			waitForScrollEnd: true,
+		});
+		// Neither the frame nor the reveal delay measures mid-animation.
+		jest.advanceTimersByTime(REVEAL_DELAY);
+		expect(window.scrollBy).not.toHaveBeenCalled();
+
+		window.dispatchEvent(new Event('scrollend'));
+		expect(window.scrollBy).toHaveBeenCalledWith({
+			top: -80,
+			left: 0,
+			behavior: 'instant',
+		});
+		jest.advanceTimersByTime(REVEAL_DELAY);
+		expect(window.scrollBy).toHaveBeenCalledTimes(2);
+		cancel();
+	});
+
+	test('with a smooth scroll running, the timeout fallback measures when no scrollend comes', () => {
+		jest.useFakeTimers();
+		const form = scene({
+			bars: [{ id: 'bar', position: 'fixed', top: 0, bottom: 80 }],
+		});
+
+		uncoverFormTop(form, document, window, { waitForScrollEnd: true });
+		jest.advanceTimersByTime(SCROLL_END_FALLBACK);
+
+		expect(window.scrollBy).toHaveBeenCalledWith({
+			top: -80,
+			left: 0,
+			behavior: 'instant',
+		});
+	});
+
+	test('a person who scrolls during the smooth scroll cancels the correction', () => {
+		jest.useFakeTimers();
+		const form = scene({
+			bars: [{ id: 'bar', position: 'fixed', top: 0, bottom: 80 }],
+		});
+
+		uncoverFormTop(form, document, window, { waitForScrollEnd: true });
+		window.dispatchEvent(new Event('wheel'));
+		window.dispatchEvent(new Event('scrollend'));
+		jest.advanceTimersByTime(SCROLL_END_FALLBACK + REVEAL_DELAY);
+
+		expect(window.scrollBy).not.toHaveBeenCalled();
+	});
+});
+
+describe('the in-view decision and the padding', () => {
+	test('a top at or below the padding and above the viewport bottom is in view', () => {
+		expect(isFormTopInView(FORM_TOP_PADDING, 800, FORM_TOP_PADDING)).toBe(true);
+		expect(isFormTopInView(400, 800, FORM_TOP_PADDING)).toBe(true);
+		expect(isFormTopInView(799, 800, FORM_TOP_PADDING)).toBe(true);
+	});
+
+	test('a top above the padding, at the viewport bottom or out of it is not in view', () => {
+		expect(isFormTopInView(0, 800, FORM_TOP_PADDING)).toBe(false);
+		expect(isFormTopInView(FORM_TOP_PADDING - 1, 800, FORM_TOP_PADDING)).toBe(false);
+		expect(isFormTopInView(-50, 800, FORM_TOP_PADDING)).toBe(false);
+		expect(isFormTopInView(800, 800, FORM_TOP_PADDING)).toBe(false);
+		expect(isFormTopInView(900, 800, FORM_TOP_PADDING)).toBe(false);
+	});
+
+	test('the target puts the top the padding below the viewport top, never above the page', () => {
+		expect(scrollTargetY(500, -200, FORM_TOP_PADDING)).toBe(276);
+		expect(scrollTargetY(500, 900, FORM_TOP_PADDING)).toBe(1376);
+		expect(scrollTargetY(10, -500, FORM_TOP_PADDING)).toBe(0);
+	});
+
+	test('a CSS length reads in px; a keyword or nothing reads as no padding', () => {
+		expect(paddingPx('80px')).toBe(80);
+		expect(paddingPx('auto')).toBeNull();
+		expect(paddingPx('')).toBeNull();
+		expect(paddingPx(undefined)).toBeNull();
+		expect(paddingPx('2em')).toBeNull();
+	});
+
+	test('the padding is the larger of 24px, the form scroll-margin and the page scroll-padding', () => {
+		const form = {};
+		const html = {};
+		const body = {};
+		const doc = { documentElement: html, body };
+		const viewWith = (styles) => ({
+			getComputedStyle: (element) => styles.get(element) ?? {},
+		});
+
+		expect(formTopPadding(form, doc, viewWith(new Map()))).toBe(24);
+		expect(
+			formTopPadding(
+				form,
+				doc,
+				viewWith(new Map([[form, { scrollMarginTop: '80px' }]]))
+			)
+		).toBe(80);
+		expect(
+			formTopPadding(
+				form,
+				doc,
+				viewWith(
+					new Map([
+						[form, { scrollMarginTop: '10px' }],
+						[html, { scrollPaddingTop: '64px' }],
+					])
+				)
+			)
+		).toBe(64);
+	});
+});
+
+describe('bringing the form top into view on a page change', () => {
+	const atScrollY = (value) => {
+		Object.defineProperty(window, 'scrollY', {
+			value,
+			configurable: true,
+		});
+	};
+	const motion = (reduced) => {
+		window.matchMedia = jest.fn(() => ({ matches: reduced }));
+	};
+
+	beforeEach(() => {
+		window.scrollTo = jest.fn();
+		motion(false);
+	});
+
+	test('no scroll at all when the top is already in view', () => {
+		atScrollY(500);
+		const form = scene({ top: 100 });
+
+		scrollFormTopIntoView(form);
+
+		expect(window.scrollTo).not.toHaveBeenCalled();
+	});
+
+	test('a top above the viewport scrolls smoothly to the padding below the viewport top', () => {
+		atScrollY(500);
+		const form = scene({ top: -200 });
+
+		scrollFormTopIntoView(form);
+
+		expect(window.scrollTo).toHaveBeenCalledWith({
+			top: 276,
+			left: 0,
+			behavior: 'smooth',
+		});
+	});
+
+	test('a top below the viewport scrolls smoothly down to it', () => {
+		atScrollY(500);
+		const form = scene({ top: 900 });
+
+		scrollFormTopIntoView(form);
+
+		expect(window.scrollTo).toHaveBeenCalledWith({
+			top: 1376,
+			left: 0,
+			behavior: 'smooth',
+		});
+	});
+
+	test('reduced motion scrolls to the same place instantly', () => {
+		motion(true);
+		atScrollY(500);
+		const form = scene({ top: -200 });
+
+		expect(prefersReducedMotion(window)).toBe(true);
+		scrollFormTopIntoView(form);
+
+		expect(window.scrollTo).toHaveBeenCalledWith({
+			top: 276,
+			left: 0,
+			behavior: 'instant',
+		});
+	});
+
+	test('without a media query nothing counts as reduced motion', () => {
+		delete window.matchMedia;
+
+		expect(prefersReducedMotion(window)).toBe(false);
+		expect(prefersReducedMotion(null)).toBe(false);
+	});
+
+	test('the form scroll-margin widens the padding of the scroll target', () => {
+		atScrollY(500);
+		const form = scene({ top: -200 });
+		form.style.scrollMarginTop = '80px';
+
+		scrollFormTopIntoView(form);
+
+		expect(window.scrollTo).toHaveBeenCalledWith({
+			top: 220,
+			left: 0,
+			behavior: 'smooth',
+		});
+	});
+});
+
+describe('waiting for the scroll to settle', () => {
+	test('scrollend runs it once, before the fallback', () => {
+		jest.useFakeTimers();
+		const done = jest.fn();
+
+		afterScrollSettles(window, done, 500);
+		window.dispatchEvent(new Event('scrollend'));
+		jest.advanceTimersByTime(500);
+
+		expect(done).toHaveBeenCalledTimes(1);
+	});
+
+	test('the fallback runs it when no scrollend comes', () => {
+		jest.useFakeTimers();
+		const done = jest.fn();
+
+		afterScrollSettles(window, done, 500);
+		jest.advanceTimersByTime(499);
+		expect(done).not.toHaveBeenCalled();
+		jest.advanceTimersByTime(1);
+
+		expect(done).toHaveBeenCalledTimes(1);
+	});
+
+	test('a cancelled wait never runs it', () => {
+		jest.useFakeTimers();
+		const done = jest.fn();
+
+		const cancel = afterScrollSettles(window, done, 500);
+		cancel();
+		window.dispatchEvent(new Event('scrollend'));
+		jest.advanceTimersByTime(500);
+
+		expect(done).not.toHaveBeenCalled();
 	});
 });
