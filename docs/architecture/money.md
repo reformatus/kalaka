@@ -48,7 +48,11 @@ targets and the payments.
   (charged once) or a whole number (charged that many times), and one fixed
   **payer** (the participant unless set) whose line it is; whether it is
   **shareable** (no unless set) says the congregation share may cover the
-  participant's amount, so only the participant's charge can be shareable. Each
+  participant's amount, so only the participant's charge can be shareable. A
+  charge may instead carry an optional payer question: a choice field of its
+  own whose options each fix a payer, so the participant decides whose line it
+  is; called with no answer, or none of its options, it owes nothing on nobody.
+  A charge with a payer question is never shareable. Each
   declares the field with its key, and a key no field uses charges nobody. Each
   charge owed is its own line. **The donation** is the
   value of the event's number field with the fixed key `adomany`, charged

@@ -24,7 +24,8 @@ public API ([Packaging](../../../../docs/architecture/modules-and-extensions.md#
   late fee for the next evaluation: a registration never judged gets no record
   or line; turning it off leaves the judgements and the grid column, and only
   the line reverses. The pointed key is one of the
-  event's consent-type extra charges; taking that charge out is refused
+  event's consent-type extra charges, without a payer question (nobody may
+  answer who pays a charge the system sets); taking that charge out is refused
   (`ChargeRemovalGuard`), and a file that points at nothing valid is refused
   before any write.
 - `LateFeeCaller` is the second caller of that extra charge
