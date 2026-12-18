@@ -89,7 +89,8 @@ and presets, or not at all.
   its own. Logging in or signing up returns to the form in place, keeping what
   was typed, except that a page holding a guest draft reloads once, so the
   claim of the answers typed before the login can be asked; logging in after
-  setting the password lands as any other login does
+  setting the password lands as any other login does, except in the form's own
+  window, which returns to the form as a login there does
   ([Access](#access)). Any WordPress
   user counts. Mandatory: no send without an account. Optional: sending logged
   out lands a guest registration. Off: no accounts. Additional forms never ask

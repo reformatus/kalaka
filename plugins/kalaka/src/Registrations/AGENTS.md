@@ -190,15 +190,22 @@ the waitlist and reference codes
   registration links, `registration_redirect` and `login_redirect`, each
   through the return page (`Account\SignUpPage::returnPage()`, on
   `login_form_kalaka_account`) to the form's page found on the server
-  (`Forms\Api\SignUp::page()`), never an address from the request. Without
-  the popup marker the return page prints no text; it tells only a window opener of its own
-  origin, and otherwise goes to the form's page. With the marker
+  (`Forms\Api\SignUp::page()`), never an address from the request. The return page tells
+  a window opener of its own origin; a provider page's `Cross-Origin-Opener-Policy` can sever that
+  opener, so it also tells the form's page on a same-origin channel named for the form
+  (`BroadcastChannel`, with a `localStorage` fallback) [UNAPPROVED N2201]. A signed, short-lived
+  login-flow cookie (`kalaka_login_flow`, 15 minutes, naming the form and the popup flag) is set on a
+  marked login-screen render, cleared on a plain one and consumed on the return page; only behind a
+  live cookie naming the same form is a return address a provider hands on as the requested redirect
+  honoured at `login_redirect` [UNAPPROVED N2200]. Without
+  the popup marker the return page prints no text; otherwise it goes to the form's page. With the marker
   `popup=1` (`SignUp::POPUP`, exactly `1`; carried through every path
-  above) it never goes anywhere:
+  above, the lost-password and reset screens' links and hidden fields included) it never goes anywhere:
   it is drawn in WordPress's login frame, tries to close the window, and
   after 300 ms shows a line and a close button if the window is still open.
   Without it, the "Log in" link after a password reset stays WordPress's
-  own, so that login lands as any other does (R627).
+  own, so that login lands as any other does (R627); in the popup window it returns to the form, as a
+  login there does.
 - `kalaka_unverified` is cleared only on `password_reset` and
   `after_password_reset`; it limits only what Kaláka does with the account.
   A reset link lasts 7 days only for such an account.

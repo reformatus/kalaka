@@ -125,6 +125,73 @@ describe('the login window', () => {
 		expect(calls).toEqual([]);
 	});
 
+	test('a message naming another form is ignored', async () => {
+		const calls = server();
+		await load(form(block() + text('name'), { account }));
+
+		message(window.location.origin, { kalaka: 'account', form: 99 });
+		await settle();
+
+		expect(calls).toEqual([]);
+	});
+
+	// [UNAPPROVED N2201] When the provider page severed window.opener, the return page tells this page
+	// on its BroadcastChannel (named for this form) or by localStorage, heard exactly like the message.
+	test('the opener-less BroadcastChannel telling refreshes the form in place, for this form only', async () => {
+		const channels = [];
+		globalThis.BroadcastChannel = class {
+			constructor(name) {
+				this.name = name;
+				channels.push(this);
+			}
+
+			postMessage() {}
+
+			close() {}
+		};
+		const calls = server();
+		await load(form(block() + text('name'), { account }));
+		delete globalThis.BroadcastChannel;
+
+		expect(channels.map((channel) => channel.name)).toEqual(['kalaka-account-12']);
+		channels[0].onmessage({ data: { kalaka: 'account', form: 99 } });
+		await settle();
+		expect(calls).toEqual([]);
+
+		channels[0].onmessage({ data: { kalaka: 'account', form: 12 } });
+		await settle();
+		await settle();
+
+		expect(calls[0].url).toBe(NONCE_URL);
+		expect(accountBlock().getAttribute('data-kalaka-account')).toBe('in');
+	});
+
+	test('the localStorage fallback telling refreshes the form in place, for this form only', async () => {
+		const calls = server();
+		await load(form(block() + text('name'), { account }));
+
+		const tell = (key, value) => {
+			const event = new Event('storage');
+			Object.assign(event, { key, newValue: value });
+			window.dispatchEvent(event);
+		};
+		tell('kalaka-account-99', JSON.stringify({ kalaka: 'account', form: 99, at: 1 }));
+		tell('kalaka-account-12', 'nem-json');
+		tell('kalaka-account-12', JSON.stringify({ kalaka: 'account', form: 99, at: 2 }));
+		await settle();
+		expect(calls).toEqual([]);
+
+		tell(
+			'kalaka-account-12',
+			JSON.stringify({ kalaka: 'account', form: 12, at: 3 })
+		);
+		await settle();
+		await settle();
+
+		expect(calls[0].url).toBe(NONCE_URL);
+		expect(accountBlock().getAttribute('data-kalaka-account')).toBe('in');
+	});
+
 	test('with no message, the form checks again on focus only while it waits for a login', async () => {
 		const calls = server({ nonce: null });
 		await load(form(block() + text('name'), { account }));

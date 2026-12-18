@@ -22,7 +22,9 @@ page, and the account area
   stores a secret. Being logged in without the cookie gives no active
   registration; a login (at WordPress's own screen, or through My Account's own
   form) may redirect through a registration's secret link, which sets the
-  cookie as any followed link does.
+  cookie as any followed link does. A form's return-page address carried only as the requested
+  redirect (a social provider's stale session entry) is no explicit return and never holds the
+  landing back; one `SignUpPage` has claimed for this login is kept [UNAPPROVED N2200].
 - A secret link is handled at `init`, before any output, and always answered
   with a 302 to the same URL without the token, never cached. A link that
   does not match clears the cookie and sets the one-shot bad-link flag.

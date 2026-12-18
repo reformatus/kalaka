@@ -48,7 +48,11 @@
  *
  * The account block (S15, owner ruling 2026-11-18; `Engine\AccountMarkup`) opens WordPress's login page in a
  * window of its own (`window.open` in the click; a new tab on phones). A login or sign-up there lands on the
- * return page, which tells this page (`postMessage`, same origin only) and closes itself. The form then reads
+ * return page, which tells this page (`postMessage`, same origin only) and closes itself. A provider page's
+ * `Cross-Origin-Opener-Policy` can sever `window.opener` on the way ([UNAPPROVED N2201]), so the return
+ * page also tells this page on a same-origin `BroadcastChannel` named for this form (with a `localStorage`
+ * `storage`-event fallback, the same channel name as its key; only this form's channel is heard, the
+ * message carries only the form ID, and the form reads its state as after any message). The form then reads
  * its new REST nonce from WordPress (`admin-ajax.php?action=rest-nonce`, which answers only someone logged in)
  * and re-fetches with the block re-rendered: the block shows who is logged in, and an empty contact email
  * gets the account's address. Nothing typed is lost or overwritten. A page opened as a guest that holds a
@@ -2172,12 +2176,49 @@ store('kalaka/form', {
 			guardSingleChoiceClearing(form);
 			if (started.account) {
 				// The return page's message, same origin only; or, with no opener, focus and visibility.
+				// [UNAPPROVED N2201] The opener-less channel: a `BroadcastChannel` named for this form,
+				// and the `storage` event of the same name as a key where that is missing. Either carries
+				// only the form ID, and only this form's channel is heard.
 				window.addEventListener('message', (event) => {
 					if (
 						event.origin === window.location.origin &&
-						event.data?.kalaka === ACCOUNT_MESSAGE
+						event.data?.kalaka === ACCOUNT_MESSAGE &&
+						(event.data.form === undefined ||
+							event.data.form === started.formId)
 					) {
 						afterLogin(form);
+					}
+				});
+				const channel = `kalaka-account-${started.formId}`;
+				if (typeof BroadcastChannel !== 'undefined') {
+					try {
+						const accountChannel = new BroadcastChannel(channel);
+						accountChannel.onmessage = (event) => {
+							if (
+								event.data?.kalaka === ACCOUNT_MESSAGE &&
+								event.data.form === started.formId
+							) {
+								afterLogin(form);
+							}
+						};
+					} catch {
+						// Heard through the storage fallback below, or on focus.
+					}
+				}
+				window.addEventListener('storage', (event) => {
+					if (event.key !== channel || !event.newValue) {
+						return;
+					}
+					try {
+						const data = JSON.parse(event.newValue);
+						if (
+							data?.kalaka === ACCOUNT_MESSAGE &&
+							data.form === started.formId
+						) {
+							afterLogin(form);
+						}
+					} catch {
+						// Another writer's value under this key: not a login telling.
 					}
 				});
 				const wake = () => {

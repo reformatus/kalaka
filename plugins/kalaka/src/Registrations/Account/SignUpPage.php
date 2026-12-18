@@ -28,14 +28,17 @@ use Kalaka\Forms\Api\SignUp;
  *   to `redirect_to`), and suppresses WordPress's own new-user mail to the site admin only; the mail to
  *   the new user is WordPress's own, with its set-password link (owner ruling 2026-12-14, R622).
  * - **The marker** (`SignUp::MARKER`, a published registration form whose published event has accounts): it
- *   keeps itself across every POST of the login, registration and reset screens as a hidden field, names the
- *   event on the login and registration pages (OP5), and makes WordPress's links and redirects return to the
- *   form: the "Log in" and "Register" links, the registration's own redirect and the login's
- *   (`login_redirect`) through the return page (`returnPage()`, `SignUp::returnUrl()`), which tells the
- *   form's window opener and closes itself (in the window the form block opened, marked `popup=1`, which
- *   every one of these keeps, it never goes to the form's page: if the window stays open it offers a close
- *   button). The way back is always the form's page resolved on the server (`SignUp::page()`), never an
- *   address from the request.
+ *   keeps itself across every POST of the login, registration, lost-password and reset screens as a hidden
+ *   field, names the event on the login and registration pages (OP5), and makes WordPress's links and
+ *   redirects return to the form: the "Log in", "Register" and "Lost password" links, the registration's
+ *   own redirect and the login's (`login_redirect`) through the return page (`returnPage()`,
+ *   `SignUp::returnUrl()`), which tells the form's window opener — or, severed by a provider page's
+ *   `Cross-Origin-Opener-Policy`, the same-origin channel named for the form (`SignUp::ACCOUNT_CHANNEL`) —
+ *   and closes itself (in the window the form block opened, marked `popup=1`, which every one of these
+ *   keeps, it never goes to the form's page: if the window stays open it offers a close button). A signed
+ *   login-flow cookie (`SignUp::FLOW_COOKIE`, [UNAPPROVED N2200]) bridges the callbacks that land back
+ *   without the marker. The way back is always the form's page resolved on the server (`SignUp::page()`),
+ *   never an address from the request.
  *
  * `kalaka_unverified` stays until the password is set through a reset link (WordPress's or WooCommerce's
  * reset, both fire `password_reset` and `after_password_reset`). It limits only what Kaláka does with the
@@ -62,14 +65,19 @@ final class SignUpPage
     public const EXPIRATION = 7 * DAY_IN_SECONDS;
 
     /**
-     * The return page's script, `%s` the form's page as JSON: it tells the page that opened
-     * the window (same origin only) that someone logged in, and closes the window; with no such page (a tab
-     * whose opener is gone), or when the window stays open, it goes to the form's page. The message carries
-     * nothing: the form reads its new REST nonce itself.
+     * The return page's script, `%s` the form's page as JSON and `%d` the form ID: it tells the page that
+     * opened the window (same origin only) that someone logged in, and closes the window. A provider page's
+     * `Cross-Origin-Opener-Policy` can sever `window.opener` ([UNAPPROVED N2201]), so it also says so on a
+     * same-origin `BroadcastChannel` and in `localStorage` under the form's channel name, which need no
+     * opener; with no such page, or when the window stays open, it goes to the form's page. The message
+     * carries only the form ID: the form reads its new REST nonce itself.
      */
-    public const RETURN_SCRIPT = '(function(p){var o=window.opener;try{if(o&&o!==window'
-        . '&&o.location.origin===location.origin){o.postMessage({kalaka:"account"},location.origin);'
-        . 'window.close();}}catch(e){}setTimeout(function(){location.replace(p);},500);})(%s);';
+    public const RETURN_SCRIPT = '(function(p,f){var m={kalaka:"account",form:f};var o=window.opener;'
+        . 'try{if(o&&o!==window&&o.location.origin===location.origin){o.postMessage(m,location.origin);'
+        . 'window.close();}}catch(e){}'
+        . 'try{var c=new BroadcastChannel("kalaka-account-"+f);c.postMessage(m);c.close();}catch(e){}'
+        . 'try{localStorage.setItem("kalaka-account-"+f,JSON.stringify({kalaka:"account",form:f,at:Date.now()}));}'
+        . 'catch(e){}setTimeout(function(){location.replace(p);},500);})(%s,%d);';
 
     /**
      * The popup return page's style: `hidden` hides the line and the button. WordPress's login CSS gives
@@ -79,17 +87,39 @@ final class SignUpPage
         . '{display:none!important}';
 
     /**
-     * The popup return page's script (the return page with `popup=1`, no `%s`): it tells the page that opened
-     * the window (same origin only) that someone logged in and tries to close the window; it never goes to
-     * another page. After 300 ms, if the window is still open, it shows the line and the close button.
+     * The popup return page's script (the return page with `popup=1`, `%d` the form ID): it tells the page
+     * that opened the window (same origin only) that someone logged in, says so on the opener-less channel
+     * too ([UNAPPROVED N2201], see `RETURN_SCRIPT`) and tries to close the window; it never goes to another
+     * page. After 300 ms, if the window is still open, it shows the line and the close button.
      */
-    public const POPUP_RETURN_SCRIPT = '(function(){var o=window.opener;try{if(o&&o!==window'
-        . '&&o.location.origin===location.origin){o.postMessage({kalaka:"account"},location.origin);}}'
+    public const POPUP_RETURN_SCRIPT = '(function(f){var m={kalaka:"account",form:f};var o=window.opener;'
+        . 'try{if(o&&o!==window&&o.location.origin===location.origin){o.postMessage(m,location.origin);}}'
+        . 'catch(e){}'
+        . 'try{var c=new BroadcastChannel("kalaka-account-"+f);c.postMessage(m);c.close();}catch(e){}'
+        . 'try{localStorage.setItem("kalaka-account-"+f,JSON.stringify({kalaka:"account",form:f,at:Date.now()}));}'
         . 'catch(e){}try{window.close();}catch(e){}'
         . 'var l=document.querySelector("[data-kalaka-return-line]"),'
         . 'b=document.querySelector("[data-kalaka-return-close]");'
         . 'if(b){b.addEventListener("click",function(){window.close();});}'
-        . 'setTimeout(function(){if(!window.closed){if(l){l.hidden=false;}if(b){b.hidden=false;}}},300);})();';
+        . 'setTimeout(function(){if(!window.closed){if(l){l.hidden=false;}if(b){b.hidden=false;}}},300);})(%d);';
+
+    /**
+     * [UNAPPROVED N2202] In the form's popup window, a social-login plugin must not open a second popup
+     * of its own. Its finish bounces this window through the social start address and its completion
+     * page then redirects `window.opener` — here the form's page — to the final address, which would
+     * navigate the form away and lose what was typed (verified against Nextend 3.1.27: its popup
+     * bridge hands the start address to this window, and its completion redirects the opener).
+     * Declining the plugin's popup (`NSLPopup` returning null) makes its own click handler fall back
+     * to navigating this window itself, the path a direct click on its link takes: the provider hop
+     * severs this window's opener where it carries `Cross-Origin-Opener-Policy`, the completion lands
+     * `login_redirect` here, and the return page tells the form and closes. A bridge that still hands
+     * this window an address (`nslRedirect`) sends this window there, never its opener. Assigning on
+     * `load` too: the plugin script follows this one in the page and sets its own bridge at DOM ready.
+     */
+    public const POPUP_REDIRECT_SCRIPT = '(function(){var f=function(){'
+        . 'window.NSLPopup=function(){return null;};'
+        . 'window.nslRedirect=function(u){window.location=u;};};f();'
+        . 'window.addEventListener("load",f);})();';
 
     /**
      * The close button on the popup return page. A stand-in until UX's text is approved.
@@ -124,6 +154,7 @@ final class SignUpPage
     public function register(): void
     {
         add_action('login_init', [$this, 'refuseCrossSite'], 1);
+        add_action('login_init', [$this, 'flowCookie'], 5);
         add_action('login_form_register', [$this, 'beforeRegister'], 10);
         add_action('register_form', [$this, 'markerField'], 5);
         add_action('login_enqueue_scripts', [$this, 'styles']);
@@ -133,6 +164,9 @@ final class SignUpPage
         add_action('register_new_user', [$this, 'logIn'], 20);
         add_filter('login_url', [$this, 'loginUrl'], 10, 2);
         add_filter('register_url', [$this, 'registerUrl']);
+        add_filter('lostpassword_url', [$this, 'lostPasswordUrl']);
+        add_action('lostpassword_form', [$this, 'markerField']);
+        add_action('login_footer', [$this, 'popupRedirectGuard']);
         add_filter('registration_redirect', [$this, 'back']);
         add_filter('login_redirect', [$this, 'loginRedirect'], 10, 3);
         add_filter('login_message', [$this, 'message']);
@@ -192,6 +226,73 @@ final class SignUpPage
             '',
             ['response' => 403, 'back_link' => false],
         );
+    }
+
+    /**
+     * `login_init`: the login-flow cookie ([UNAPPROVED N2200], `SignUp::FLOW_COOKIE`). A GET render of
+     * WordPress's login, registration, lost-password or reset screens with a valid marker (re)sets it,
+     * naming the form and the popup flag; the same render without a marker clears it, so a plain login
+     * visit ends any abandoned popup flow. The return page consumes it. A social callback (`loginSocial`
+     * present) and a POST touch nothing, and the check-your-email screen after a lost-password POST keeps
+     * it, so the flow survives that hop and the mailed reset link's screens in the same browser.
+     *
+     * @internal
+     */
+    public function flowCookie(): void
+    {
+        $this->flowDecision();
+    }
+
+    /** The decision `flowCookie()` acts on (`set`, `clear` or `keep`), for the tests. */
+    public function flowDecision(): string
+    {
+        if (self::input('request', 'loginSocial') !== null) {
+            return 'keep';
+        }
+        $action = self::input('request', 'action') ?? 'login';
+        if ($action === SignUp::RETURN_ACTION) {
+            SignUp::clearFlowCookie();
+
+            return 'clear';
+        }
+        $method = strtoupper(self::input('server', 'REQUEST_METHOD') ?? 'GET');
+        if ($method !== 'GET' || self::input('get', 'checkemail') !== null) {
+            return 'keep';
+        }
+        if (!in_array($action, ['login', 'register', 'lostpassword', 'retrievepassword', 'rp', 'resetpass'], true)) {
+            return 'keep';
+        }
+        $marked = $this->marked();
+        if ($marked !== null) {
+            SignUp::setFlowCookie($marked[0], $this->popup());
+
+            return 'set';
+        }
+        $flow = SignUp::flowFromCookie();
+        if ($flow !== null && in_array($action, ['lostpassword', 'retrievepassword', 'rp', 'resetpass'], true)) {
+            // The reset screens a mailed link opens carry no marker; a live flow keeps its place there.
+            SignUp::setFlowCookie($flow['form'], $flow['popup']);
+
+            return 'keep';
+        }
+        SignUp::clearFlowCookie();
+
+        return 'clear';
+    }
+
+    /**
+     * `login_footer`: in the form's popup window only, the social-popup guard ([UNAPPROVED N2202],
+     * `POPUP_REDIRECT_SCRIPT`), so a provider's finish lands this window, never the form's page.
+     *
+     * @internal
+     */
+    public function popupRedirectGuard(): void
+    {
+        if ($this->marked() === null || !$this->popup()) {
+            return;
+        }
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- a constant script
+        wp_print_inline_script_tag(self::POPUP_REDIRECT_SCRIPT);
     }
 
     /** Whether this is a form_post social-login callback from the provider itself: see `refuseCrossSite()`. */
@@ -278,8 +379,11 @@ final class SignUpPage
     /** @internal What `returnPage()` prints, before it ends the request. */
     public function renderReturnPage(): void
     {
+        // The flow is consumed here: the next plain login render proves nothing anymore.
+        SignUp::clearFlowCookie();
+        $formId = SignUp::formIdOf(self::input('request', SignUp::MARKER)) ?? 0;
         if ($this->popup()) {
-            $this->popupPage();
+            $this->popupPage($formId);
             return;
         }
         $marked = $this->marked();
@@ -294,14 +398,18 @@ final class SignUpPage
                 . '<title>%s</title></head><body><script>%s</script>'
                 . '<noscript><meta http-equiv="refresh" content="0;url=%s"></noscript></body></html>',
             esc_html(get_bloginfo('name')),
-            sprintf(self::RETURN_SCRIPT, (string) wp_json_encode($page, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES)),
+            sprintf(
+                self::RETURN_SCRIPT,
+                (string) wp_json_encode($page, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES),
+                $formId
+            ),
             esc_url($page)
         );
         // phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
     }
 
     /** The return page with `popup=1`: WordPress's login frame, the script, the hidden line and button. */
-    private function popupPage(): void
+    private function popupPage(int $formId): void
     {
         nocache_headers();
         add_action('login_head', static function (): void {
@@ -322,7 +430,7 @@ final class SignUpPage
             esc_html(self::RETURN_CLOSE_LINE),
             esc_html(self::RETURN_CLOSE_BUTTON)
         );
-        wp_print_inline_script_tag(self::POPUP_RETURN_SCRIPT);
+        wp_print_inline_script_tag(sprintf(self::POPUP_RETURN_SCRIPT, $formId));
         login_footer();
         remove_filter('login_site_html_link', $noLink);
         remove_filter('the_privacy_policy_link', $noLink);
@@ -345,16 +453,49 @@ final class SignUpPage
     public function markerField(): void
     {
         $marked = $this->marked();
+        $popup = $this->popup();
+        if ($marked === null) {
+            // The reset screens a mailed link opens carry no marker; a live login flow names the form there.
+            $flow = $this->flowHere();
+            if ($flow !== null) {
+                $marked = $flow[0];
+                $popup = $flow[1];
+            }
+        }
         if ($marked !== null) {
             printf(
                 '<input type="hidden" name="%s" value="%s">',
                 esc_attr(SignUp::MARKER),
                 esc_attr((string) $marked[0])
             );
-            if ($this->popup()) {
+            if ($popup) {
                 printf('<input type="hidden" name="%s" value="1">', esc_attr(SignUp::POPUP));
             }
         }
+    }
+
+    /**
+     * The form a live login flow (the cookie) names on a screen that carries no marker of its own: the
+     * lost-password and reset screens, and the check-your-email screen's login link. A plain login screen
+     * is never one: its render clears the flow first, and trusting the cookie there would hijack it.
+     *
+     * @return array{array{int, AccountMode, string}, bool}|null the valid form triple and its popup flag
+     */
+    private function flowHere(): ?array
+    {
+        $action = self::input('get', 'checkemail') !== null
+            ? 'checkemail'
+            : (self::input('request', 'action') ?? 'login');
+        if (!in_array($action, ['lostpassword', 'retrievepassword', 'rp', 'resetpass', 'checkemail'], true)) {
+            return null;
+        }
+        $flow = SignUp::flowFromCookie();
+        if ($flow === null) {
+            return null;
+        }
+        $valid = $this->validForm($flow['form']);
+
+        return $valid === null ? null : [$valid, $flow['popup']];
     }
 
     /**
@@ -482,12 +623,18 @@ final class SignUpPage
     public function loginUrl(string $url, mixed $redirect = ''): string
     {
         $marked = $this->marked();
+        $popup = $this->popup();
+        $flow = $marked === null ? $this->flowHere() : null;
+        if ($flow !== null) {
+            [$marked, $popup] = $flow;
+        }
         if ($marked === null) {
             return $url;
         }
-        $action = self::input('request', 'action') ?? 'login';
+        $action = self::input('get', 'checkemail') !== null
+            ? 'checkemail'
+            : (self::input('request', 'action') ?? 'login');
         $reset = in_array($action, ['rp', 'resetpass'], true);
-        $popup = $this->popup();
         if ($reset && !$popup) {
             return $url;
         }
@@ -503,6 +650,36 @@ final class SignUpPage
     }
 
     /**
+     * `lostpassword_url`: with a valid marker, the login and registration pages' "lost password" link keeps
+     * the marker and the popup flag, and asks WordPress to continue to the check-your-email screen (still
+     * marked) rather than to the return page: the window must stay open until the new password is set, and
+     * core posts that address back as the lost-password form's hidden `redirect_to`. That screen's and the
+     * reset screens' own "Log in" and "Register" links then keep the flow through `loginUrl()` and
+     * `registerUrl()`, the request's marker or the login-flow cookie.
+     *
+     * @internal
+     */
+    public function lostPasswordUrl(mixed $url): string
+    {
+        $url = is_string($url) ? $url : '';
+        $marked = $this->marked();
+        if ($marked === null) {
+            return $url;
+        }
+        $popup = $this->popup();
+        $check = add_query_arg(
+            ['checkemail' => 'confirm', SignUp::MARKER => $marked[0]] + ($popup ? [SignUp::POPUP => '1'] : []),
+            site_url('wp-login.php', 'login')
+        );
+        $url = add_query_arg(SignUp::MARKER, $marked[0], $url);
+        if ($popup) {
+            $url = add_query_arg(SignUp::POPUP, '1', $url);
+        }
+
+        return add_query_arg('redirect_to', rawurlencode($check), $url);
+    }
+
+    /**
      * `register_url`: with a valid marker, the login page's links to the registration page keep the marker and
      * return to the form through the return page.
      *
@@ -512,10 +689,14 @@ final class SignUpPage
     {
         $url = is_string($url) ? $url : '';
         $marked = $this->marked();
+        $popup = $this->popup();
+        $flow = $marked === null ? $this->flowHere() : null;
+        if ($flow !== null) {
+            [$marked, $popup] = $flow;
+        }
         if ($marked === null) {
             return $url;
         }
-        $popup = $this->popup();
         $return = self::page($marked[0]);
         $url = add_query_arg(SignUp::MARKER, $marked[0], $url);
         if ($popup) {
@@ -552,13 +733,37 @@ final class SignUpPage
      * (OP5, owner 2026-11-18); any other login is left to `Portal\Api\LoginLanding`, which may send a
      * participant to their registration and keeps WordPress's landing for staff.
      *
+     * A social provider's callback lands here without the marker (`wp-login.php?loginSocial=...`), but the
+     * provider hands the login page's own `redirect_to` — the form's return page — on as `$requested`
+     * ([UNAPPROVED N2200]). It is honoured only when the login-flow cookie is live, names the same form the
+     * return address names, and that form still validates with a page found on the server; the rebuilt
+     * return address keeps the window kind the cookie names. A return address without a live flow behind
+     * it (a provider's stale session entry from an abandoned attempt, or a plain login) is left alone, so
+     * `LoginLanding` runs as it does for any login without an explicit return.
+     *
      * @internal
      */
     public function loginRedirect(mixed $redirect, mixed $requested = '', mixed $user = null): mixed
     {
-        unset($requested);
+        if (!$user instanceof \WP_User) {
+            return $redirect;
+        }
+        $to = $this->returnTo();
+        if ($to !== null) {
+            return $to;
+        }
+        $requested = is_string($requested) ? $requested : '';
+        $formId = $requested === '' ? null : SignUp::returnFormId($requested);
+        $flow = $formId === null ? null : SignUp::flowFromCookie();
+        if ($formId === null || $flow === null || $flow['form'] !== $formId) {
+            return $redirect;
+        }
+        $valid = $this->validForm($formId);
+        $page = $valid === null ? null : SignUp::page($formId, $requested);
 
-        return ($user instanceof \WP_User ? $this->returnTo() : null) ?? $redirect;
+        return $page === null
+            ? $redirect
+            : SignUp::returnUrl($formId, $page, $flow['popup'] || SignUp::returnPopup($requested));
     }
 
     /**
@@ -657,7 +862,18 @@ final class SignUpPage
     private function marked(): ?array
     {
         $formId = SignUp::formIdOf(self::input('request', SignUp::MARKER));
-        $form = $formId === null ? null : $this->forms->form($formId);
+
+        return $formId === null ? null : $this->validForm($formId);
+    }
+
+    /**
+     * The triple `marked()` returns, for a form ID given any other way (the flow cookie, a return address).
+     *
+     * @return array{int, AccountMode, string}|null
+     */
+    private function validForm(int $formId): ?array
+    {
+        $form = $this->forms->form($formId);
         if ($form === null || $form->placement !== FormPlacement::Registration) {
             return null;
         }

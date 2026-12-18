@@ -59,6 +59,25 @@ final class SignUp
     public const RETURN_ACTION = 'kalaka_account';
 
     /**
+     * The signed login-flow cookie's name ([UNAPPROVED N2200]): set while WordPress's login screens are
+     * rendered for a form, it names that form and whether the window is the form's popup, so a login that
+     * lands back on `wp-login.php` without the marker (a social provider's callback) can still be told from
+     * a plain login, and a stale return address a provider kept from an abandoned popup attempt cannot
+     * hijack one. Fifteen minutes, `HttpOnly`, `SameSite=Lax`, the registrant cookie policy's shape.
+     */
+    public const FLOW_COOKIE = 'kalaka_login_flow';
+
+    /** How long the login-flow cookie is good: 15 minutes. */
+    public const FLOW_LIFETIME = 900;
+
+    /**
+     * The prefix of the return page's opener-less notice channel ([UNAPPROVED N2201]): the
+     * `BroadcastChannel` name and the `localStorage` key are this prefix with the form ID, so only the
+     * window holding that form answers. The form page's script holds the same prefix.
+     */
+    public const ACCOUNT_CHANNEL = 'kalaka-account-';
+
+    /**
      * WordPress's login page for the form, returning through the return page to `$page` (the form's page). With
      * `$popup`, the login page and the return page carry `popup=1` (`POPUP`).
      */
@@ -110,6 +129,122 @@ final class SignUp
         $inner = $args['redirect_to'] ?? null;
 
         return ($args['action'] ?? null) === self::RETURN_ACTION && is_string($inner) ? $inner : $redirectTo;
+    }
+
+    /**
+     * The form a return-page address belongs to: its `action` and marker, or null when the address is no
+     * return page (`returnUrl()`). Shape only: whether the form may be returned to is the caller's check.
+     */
+    public static function returnFormId(string $url): ?int
+    {
+        $query = (string) wp_parse_url($url, PHP_URL_QUERY);
+        parse_str($query, $args);
+        if (($args['action'] ?? null) !== self::RETURN_ACTION) {
+            return null;
+        }
+
+        return self::formIdOf($args[self::MARKER] ?? null);
+    }
+
+    /** Whether an address is a return page (`returnUrl()`), by shape alone. */
+    public static function isReturnUrl(string $url): bool
+    {
+        return self::returnFormId($url) !== null;
+    }
+
+    /** Whether a return-page address carries the popup marker (`popup=1` exactly). */
+    public static function returnPopup(string $url): bool
+    {
+        $query = (string) wp_parse_url($url, PHP_URL_QUERY);
+        parse_str($query, $args);
+
+        return self::isPopup($args[self::POPUP] ?? null);
+    }
+
+    /**
+     * The login-flow cookie's value for a form and window kind, issued at `$issued`: `v1.<form>.<popup=0|1>.
+     * <issued>.<mac>`, the MAC under a key derived from `wp_salt('auth')`, as the active registration's is.
+     */
+    public static function flowToken(int $formId, bool $popup, int $issued): string
+    {
+        $message = 'v1|' . $formId . '|' . ($popup ? '1' : '0') . '|' . $issued;
+        $secret = hash_hmac('sha256', 'kalaka login flow', wp_salt('auth'), true);
+        $mac = hash_hmac('sha256', $message, $secret, true);
+
+        return 'v1.' . $formId . '.' . ($popup ? '1' : '0') . '.' . $issued . '.'
+            . rtrim(strtr(base64_encode($mac), '+/', '-_'), '=');
+    }
+
+    /**
+     * What a login-flow token names, when it verifies and is at most `FLOW_LIFETIME` old at `$now` (the
+     * current time by default): the form ID and the popup flag; null for anything else.
+     *
+     * @return array{form: int, popup: bool}|null
+     */
+    public static function flowForm(mixed $token, ?int $now = null): ?array
+    {
+        if (!is_string($token)) {
+            return null;
+        }
+        $parts = explode('.', $token);
+        if (count($parts) !== 5 || $parts[0] !== 'v1') {
+            return null;
+        }
+        $formId = self::formIdOf($parts[1]);
+        if (
+            $formId === null
+            || !in_array($parts[2], ['0', '1'], true)
+            || preg_match('/\A[0-9]+\z/D', $parts[3]) !== 1
+        ) {
+            return null;
+        }
+        $issued = (int) $parts[3];
+        $age = ($now ?? time()) - $issued;
+        if ($age < 0 || $age >= self::FLOW_LIFETIME) {
+            return null;
+        }
+        $expected = explode('.', self::flowToken($formId, $parts[2] === '1', $issued))[4];
+
+        return hash_equals($expected, $parts[4]) ? ['form' => $formId, 'popup' => $parts[2] === '1'] : null;
+    }
+
+    /**
+     * What this request's login-flow cookie names (`FLOW_COOKIE`), or null when it carries none that verifies.
+     *
+     * @return array{form: int, popup: bool}|null
+     */
+    public static function flowFromCookie(): ?array
+    {
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- verified as a whole by flowForm()
+        $value = $_COOKIE[self::FLOW_COOKIE] ?? null;
+
+        return self::flowForm(is_string($value) ? wp_unslash($value) : null);
+    }
+
+    /** Sets the login-flow cookie (the registrant policy: `HttpOnly`, `SameSite=Lax`, `Secure` on https). */
+    public static function setFlowCookie(int $formId, bool $popup): void
+    {
+        self::flowCookie(self::flowToken($formId, $popup, time()), time() + self::FLOW_LIFETIME);
+    }
+
+    /** Clears the login-flow cookie. */
+    public static function clearFlowCookie(): void
+    {
+        self::flowCookie('', -1);
+    }
+
+    private static function flowCookie(string $value, int $expires): void
+    {
+        if (headers_sent()) {
+            return;
+        }
+        setcookie(self::FLOW_COOKIE, $value, [
+            'expires' => $expires < 0 ? 1 : $expires,
+            'path' => '/',
+            'secure' => is_ssl(),
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
     }
 
     /**

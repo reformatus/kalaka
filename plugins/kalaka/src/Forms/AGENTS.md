@@ -508,7 +508,9 @@ values and conditions, prefill and form links
   accounts, and anywhere else it renders nothing. Its button opens
   WordPress's login page in a window of its own (`SignUp::url()`); a login
   there lands on the return page (`SignUp::returnUrl()`), which tells the
-  form's page by `postMessage` to its own origin only and closes. The
+  form's page by `postMessage` to its own origin only and closes; with the opener severed by a
+  provider page's `Cross-Origin-Opener-Policy`, by a same-origin channel named for the form
+  ([UNAPPROVED N2201]). The
   script adds `popup=1` to the address it opens with `window.open` only
   (the plain link stays the same-tab fallback), so the return page of the
   window never redirects to a second form. The page

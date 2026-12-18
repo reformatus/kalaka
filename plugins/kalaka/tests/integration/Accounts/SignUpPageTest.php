@@ -247,13 +247,16 @@ final class SignUpPageTest extends AccountsTestCase
             self::assertStringNotContainsString('#reg_passmail', $css);
             self::assertSame(SignUpPage::FOCUS_SCRIPT, $js);
         }
-        // No `login_footer` callback of Kaláka's at all: the skip block is gone.
+        // No `login_footer` callback of Kaláka's but the popup guard ([UNAPPROVED N2202]): the skip block is gone.
         global $wp_filter;
         foreach ($wp_filter['login_footer']->callbacks ?? [] as $callbacks) {
             foreach ($callbacks as $callback) {
                 $function = $callback['function'];
                 $owner = is_array($function) ? $function[0] : null;
-                self::assertFalse(is_object($owner) && str_starts_with($owner::class, 'Kalaka\\'));
+                $method = is_array($function) ? (string) ($function[1] ?? '') : '';
+                self::assertFalse(
+                    is_object($owner) && str_starts_with($owner::class, 'Kalaka\\') && $method !== 'popupRedirectGuard'
+                );
             }
         }
     }
@@ -276,7 +279,9 @@ final class SignUpPageTest extends AccountsTestCase
         self::assertNotFalse(has_action('login_form_' . SignUp::RETURN_ACTION));
         // The message goes to this site's origin only and carries nothing; the window then closes or goes on.
         $parts = [
-            'postMessage({kalaka:"account"},location.origin)',
+            'postMessage(m,location.origin)',
+            'new BroadcastChannel("kalaka-account-"+f)',
+            'localStorage.setItem("kalaka-account-"+f',
             'o.location.origin===location.origin',
             'window.close()',
             'location.replace(p)',
@@ -376,7 +381,8 @@ final class SignUpPageTest extends AccountsTestCase
         self::assertStringNotContainsString('<button', $noscript[1]);
         self::assertStringContainsString(SignUpPage::RETURN_CLOSE_LINE, $noscript[1]);
         self::assertStringContainsString('window.close()', $popup);
-        self::assertStringContainsString('postMessage({kalaka:"account"},location.origin)', $popup);
+        self::assertStringContainsString('postMessage(m,location.origin)', $popup);
+        self::assertStringContainsString('new BroadcastChannel("kalaka-account-"+f)', $popup);
         // The window cannot navigate away: core's footer links and language form are suppressed, and only here.
         self::assertStringNotContainsString('Go to site', $popup);
         self::assertStringNotContainsString('privacy', $popup);
@@ -677,5 +683,171 @@ final class SignUpPageTest extends AccountsTestCase
         $wpdb->query("UPDATE {$wpdb->prefix}kalaka_events SET account_mode = 'off'");
         \Kalaka\Foundation\ObjectCache::clear();
         self::assertNull((new SettingsWarning())->check());
+    }
+
+    /** [UNAPPROVED N2200] The login-flow cookie's token: verified, expiring, tamper-evident. */
+    public function testTheLoginFlowTokenVerifiesExpiresAndRefusesTampering(): void
+    {
+        $now = time();
+        $token = SignUp::flowToken(7, true, $now);
+
+        self::assertSame(['form' => 7, 'popup' => true], SignUp::flowForm($token, $now));
+        self::assertSame(['form' => 7, 'popup' => true], SignUp::flowForm($token, $now + SignUp::FLOW_LIFETIME - 1));
+        self::assertNull(SignUp::flowForm($token, $now + SignUp::FLOW_LIFETIME));
+        self::assertNull(SignUp::flowForm($token, $now - 1));
+        $last = $token[strlen($token) - 1];
+        self::assertNull(SignUp::flowForm(substr($token, 0, -1) . ($last === 'A' ? 'B' : 'A'), $now));
+        self::assertNull(SignUp::flowForm('v1.7.1.' . $now . '.x', $now));
+        self::assertNull(SignUp::flowForm(null, $now));
+        self::assertSame(['form' => 7, 'popup' => false], SignUp::flowForm(SignUp::flowToken(7, false, $now), $now));
+    }
+
+    /**
+     * [UNAPPROVED N2200] The flow cookie's set/clear decisions on `wp-login.php` renders: a marked render
+     * sets it, a plain one clears it, a social callback, a POST and the check-your-email screen keep it,
+     * and the return page consumes it.
+     */
+    public function testTheLoginFlowCookieIsSetClearedAndKeptWhereTheFlowNeedsIt(): void
+    {
+        $form = $this->openForm('mandatory');
+        $this->placed($form);
+        $page = new SignUpPage();
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+
+        $_REQUEST = [SignUp::MARKER => (string) $form, 'popup' => '1'];
+        self::assertSame('set', $page->flowDecision());
+
+        $_REQUEST = [];
+        self::assertSame('clear', $page->flowDecision());
+
+        $_REQUEST = [SignUp::MARKER => (string) $form, 'action' => SignUp::RETURN_ACTION];
+        self::assertSame('clear', $page->flowDecision());
+
+        $_REQUEST = ['loginSocial' => 'google'];
+        self::assertSame('keep', $page->flowDecision());
+
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_REQUEST = [SignUp::MARKER => (string) $form];
+        self::assertSame('keep', $page->flowDecision());
+
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_REQUEST = ['action' => 'rp'];
+        $_COOKIE = [SignUp::FLOW_COOKIE => SignUp::flowToken($form, true, time())];
+        self::assertSame('keep', $page->flowDecision());
+        $_COOKIE = [];
+        self::assertSame('clear', $page->flowDecision());
+
+        $_GET = ['checkemail' => 'confirm'];
+        $_COOKIE = [SignUp::FLOW_COOKIE => SignUp::flowToken($form, true, time())];
+        self::assertSame('keep', $page->flowDecision());
+    }
+
+    /**
+     * [UNAPPROVED N2200] A provider callback's requested return address is honoured only behind a live
+     * flow cookie naming the same form: valid (popup and same-tab) returns to the form; none, expired,
+     * foreign or tampered leaves the landing `LoginLanding` and WordPress had.
+     */
+    public function testASocialCallbackReturnIsHonouredOnlyBehindALiveFlowForTheSameForm(): void
+    {
+        $form = $this->openForm('mandatory');
+        $back = $this->placed($form);
+        $other = $this->openForm('mandatory');
+        $this->placed($other);
+        $user = get_userdata($this->verifiedUser());
+        $popupReturn = SignUp::returnUrl($form, $back, true);
+        $plainReturn = SignUp::returnUrl($form, $back);
+        $_REQUEST = [];
+
+        $_COOKIE = [SignUp::FLOW_COOKIE => SignUp::flowToken($form, true, time())];
+        self::assertSame($popupReturn, apply_filters('login_redirect', '', $popupReturn, $user));
+
+        $_COOKIE = [SignUp::FLOW_COOKIE => SignUp::flowToken($form, false, time())];
+        self::assertSame($plainReturn, apply_filters('login_redirect', '', $plainReturn, $user));
+        // The cookie's window kind wins over a return address that lost its popup flag.
+        $_COOKIE = [SignUp::FLOW_COOKIE => SignUp::flowToken($form, true, time())];
+        self::assertSame($popupReturn, apply_filters('login_redirect', '', $plainReturn, $user));
+
+        $_COOKIE = [];
+        self::assertSame('', apply_filters('login_redirect', '', $popupReturn, $user));
+
+        $_COOKIE = [SignUp::FLOW_COOKIE => SignUp::flowToken($form, true, time() - SignUp::FLOW_LIFETIME)];
+        self::assertSame('', apply_filters('login_redirect', '', $popupReturn, $user));
+
+        $_COOKIE = [SignUp::FLOW_COOKIE => SignUp::flowToken($other, true, time())];
+        self::assertSame('', apply_filters('login_redirect', '', $popupReturn, $user));
+
+        $tampered = SignUp::flowToken($form, true, time());
+        $_COOKIE = [SignUp::FLOW_COOKIE => substr($tampered, 0, -1) . 'x'];
+        self::assertSame('', apply_filters('login_redirect', '', $popupReturn, $user));
+    }
+
+    /**
+     * The lost-password screens keep the form's flow: the link to them carries the marker and the popup
+     * flag toward the check-your-email screen, the form keeps both as hidden fields, and the screens'
+     * own "Log in" link returns through the return page — by the request's marker, and (the reset
+     * screens a mailed link opens) by a live login flow. Without a marker or a flow, nothing changes.
+     */
+    public function testTheLostPasswordScreensKeepTheFormsWindowFlow(): void
+    {
+        $form = $this->openForm('mandatory');
+        $back = $this->placed($form);
+        $page = new SignUpPage();
+        $inner = SignUp::returnUrl($form, $back, true);
+
+        $_REQUEST = [SignUp::MARKER => (string) $form, 'popup' => '1'];
+        $lost = wp_lostpassword_url();
+        self::assertStringContainsString(SignUp::MARKER . '=' . $form, $lost);
+        self::assertStringContainsString('popup=1', $lost);
+        self::assertStringContainsString('checkemail=confirm', urldecode($lost));
+        self::assertStringContainsString(SignUp::MARKER . '=' . $form, urldecode($lost));
+
+        // The lost-password form keeps the marker and the popup flag across its POST.
+        $_REQUEST = ['action' => 'lostpassword', SignUp::MARKER => (string) $form, 'popup' => '1'];
+        self::assertSame(
+            '<input type="hidden" name="' . SignUp::MARKER . '" value="' . $form . '">'
+                . '<input type="hidden" name="popup" value="1">',
+            $this->captured($page->markerField(...))
+        );
+        // Its "Log in" link returns to the form through the return page.
+        $login = wp_login_url();
+        self::assertStringContainsString('redirect_to=' . rawurlencode($inner), $login);
+        self::assertStringContainsString('popup=1', $login);
+        self::assertStringContainsString(SignUp::MARKER . '=' . $form, $login);
+
+        // The check-your-email screen's login link, behind a live flow carrying no marker.
+        $_REQUEST = [];
+        $_GET = ['checkemail' => 'confirm'];
+        $_COOKIE = [SignUp::FLOW_COOKIE => SignUp::flowToken($form, true, time())];
+        $login = wp_login_url();
+        self::assertStringContainsString('redirect_to=' . rawurlencode($inner), $login);
+        self::assertStringContainsString('popup=1', $login);
+
+        // The reset screen a mailed link opens: hidden fields and its "Log in" link from the live flow.
+        $_GET = [];
+        $_REQUEST = ['action' => 'rp'];
+        self::assertStringContainsString(
+            'name="' . SignUp::MARKER . '" value="' . $form . '"',
+            $this->captured($page->markerField(...))
+        );
+        $login = wp_login_url();
+        self::assertStringContainsString('redirect_to=' . rawurlencode($inner), $login);
+        self::assertStringContainsString('popup=1', $login);
+        $_COOKIE = [];
+        self::assertStringNotContainsString('redirect_to', wp_login_url());
+
+        // The popup guard stands only in the form's popup window, with a valid marker.
+        $_REQUEST = [SignUp::MARKER => (string) $form, 'popup' => '1'];
+        self::assertStringContainsString(
+            'window.nslRedirect=function(u)',
+            $this->captured($page->popupRedirectGuard(...))
+        );
+        self::assertStringContainsString(
+            'window.NSLPopup=function(){return null;};',
+            $this->captured($page->popupRedirectGuard(...))
+        );
+        $_REQUEST = [SignUp::MARKER => (string) $form];
+        self::assertSame('', $this->captured($page->popupRedirectGuard(...)));
+        $_REQUEST = [];
+        self::assertSame('', $this->captured($page->popupRedirectGuard(...)));
     }
 }

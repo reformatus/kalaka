@@ -58,6 +58,7 @@ abstract class AccountsTestCase extends FormsTestCase
         $_GET = [];
         $_POST = [];
         $_REQUEST = [];
+        $_COOKIE = [];
         unset($_SERVER['REQUEST_METHOD']);
 
         parent::tear_down();

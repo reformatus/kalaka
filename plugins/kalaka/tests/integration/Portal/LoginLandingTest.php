@@ -29,6 +29,7 @@ final class LoginLandingTest extends PortalTestCase
     public function tear_down(): void
     {
         $_REQUEST = [];
+        $_COOKIE = [];
 
         parent::tear_down();
     }
@@ -319,6 +320,41 @@ final class LoginLandingTest extends PortalTestCase
 
         // A user that is no account at all is unchanged.
         self::assertSame($account, $landing->participantLanding($account, new \WP_Error(), $account));
+    }
+
+    /**
+     * [UNAPPROVED N2200] A form's return address carried only as the requested destination — a social
+     * provider's stale session entry from an abandoned popup attempt — is no explicit return: a plain
+     * login lands on the participant's registration as any other, staff keep theirs, and a real explicit
+     * destination still wins beside a live flow cookie. A landing `SignUpPage` has claimed (the return
+     * address itself) is kept, never overwritten by the secret link.
+     */
+    public function testAStaleReturnAddressDoesNotCountAsExplicitAndAClaimedReturnIsKept(): void
+    {
+        $user = $this->user();
+        $registration = $this->owned($user, '12A3', RegistrationStatus::Registered, '2026-11-30 08:00:00');
+        $page = $this->statusPage();
+        $expected = (new SecretLinks())->url($registration, $page);
+        $stale = SignUp::returnUrl(999, home_url('/jelentkezes/'), true);
+        $admin = admin_url();
+
+        $_REQUEST = [];
+        $_COOKIE = [];
+        self::assertSame($expected, apply_filters('login_redirect', $admin, $stale, get_userdata($user)));
+        self::assertSame($expected, apply_filters('login_redirect', '', $stale, get_userdata($user)));
+
+        $staff = $this->fullAccessUser();
+        self::assertSame($admin, apply_filters('login_redirect', $admin, $stale, get_userdata($staff)));
+
+        $explicit = home_url('/explicit/');
+        $_COOKIE = [SignUp::FLOW_COOKIE => SignUp::flowToken(999, true, time())];
+        self::assertSame($explicit, apply_filters('login_redirect', $explicit, $explicit, get_userdata($user)));
+
+        $_COOKIE = [];
+        self::assertSame(
+            $stale,
+            (new LoginLanding())->loginRedirect($stale, $stale, get_userdata($user))
+        );
     }
 
     private function login(int $user): mixed

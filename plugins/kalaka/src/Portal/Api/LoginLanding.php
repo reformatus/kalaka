@@ -19,7 +19,9 @@ use Kalaka\Registrations\Api\SecretLinks;
  * `registered` or `waitlisted` registration's secret link on the status page, so the link handler makes it the
  * active registration. An account with none goes to the redirect target page of the one event open for
  * registration that has one. Staff keep WordPress's landing, as does an explicit `redirect_to` or a form's
- * return marker (OP1). With no target, or several, the landing it had stays.
+ * return marker (OP1), and a login `SignUpPage` has already claimed for a form's return page. A return
+ * address carried only as `$requested` — a provider's stale session entry — is no explicit return, so a
+ * plain login lands here as any other. With no target, or several, the landing it had stays.
  *
  * WordPress's own screen is hooked through core's `login_redirect`; a login through the form of WooCommerce's My
  * Account page arrives through `participantLanding()` (the WooCommerce extension calls it, core never knows
@@ -40,11 +42,21 @@ final class LoginLanding
      */
     public function loginRedirect(mixed $redirect, mixed $requested = '', mixed $user = null): mixed
     {
-        if (self::explicit($requested) || self::formReturn()) {
+        // A redirect `Account\SignUpPage` already claimed for a form's return page (priority 10) stays:
+        // it is the form flow's own landing, never a participant's secret link to overwrite. A return
+        // address in `$requested` alone claims nothing ([UNAPPROVED N2200]): without that claim behind
+        // it, it is a social provider's stale session entry, not this login's explicit return.
+        if (self::explicit($requested) || self::formReturn() || self::formClaimed($redirect)) {
             return $redirect;
         }
 
         return $this->landing($redirect, $user);
+    }
+
+    /** Whether the landing already is a form's return page, claimed by `SignUpPage` ahead of this filter. */
+    private static function formClaimed(mixed $redirect): bool
+    {
+        return is_string($redirect) && SignUp::isReturnUrl($redirect);
     }
 
     /**
@@ -157,7 +169,10 @@ final class LoginLanding
             $value = is_string($raw) ? wp_unslash($raw) : null;
         }
 
-        return $value !== null && !self::wpLoginsDefault($value);
+        // A form's return-page address is explicit only when `SignUpPage` has claimed it for this login
+        // (then `$redirect` already is that address, kept above). On its own — a provider's `$requested`
+        // from an earlier, abandoned popup attempt — it must not stop a plain login's landing.
+        return $value !== null && !self::wpLoginsDefault($value) && !SignUp::isReturnUrl($value);
     }
 
     /**
