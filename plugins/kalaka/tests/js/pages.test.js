@@ -131,6 +131,7 @@ beforeEach(() => {
 			: submitAnswer;
 	});
 	Element.prototype.scrollIntoView = jest.fn();
+	window.scrollTo = jest.fn();
 	window.history.replaceState(null, '');
 });
 
@@ -202,7 +203,10 @@ describe('a multi-page form', () => {
 
 		expect(visible()).toEqual([1]);
 		expect(document.activeElement).toBe(pageEl(1).querySelector('h2'));
-		expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+		// jsdom puts the form's top at 0, above the padding: the page change scrolls to it.
+		expect(window.scrollTo).toHaveBeenCalledWith(
+			expect.objectContaining({ behavior: 'smooth' })
+		);
 		expect(window.history.state).toMatchObject({ kalakaForm: 12, kalakaPage: 1 });
 		expect(backButton().hidden).toBe(false);
 		expect(nextButton().hidden).toBe(false);
@@ -511,7 +515,9 @@ describe('the draft page', () => {
 		expect(visible()).toEqual([4]);
 		expect(window.history.state).toMatchObject({ kalakaForm: 12, kalakaPage: 4 });
 		expect(document.activeElement).toBe(pageEl(4).querySelector('h2'));
-		expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+		expect(window.scrollTo).toHaveBeenCalledWith(
+			expect.objectContaining({ behavior: 'smooth' })
+		);
 		expect(draftCalls()).toHaveLength(0);
 	});
 

@@ -73,7 +73,7 @@ import {
 } from './number';
 import { reloadPage } from './page';
 import { guardSingleChoiceClearing } from './clearing';
-import { uncoverFormTop } from './scroll';
+import { scrollFormTopIntoView } from './scroll';
 
 // A focused number field never changes on the mouse wheel (topic 7), and its affixes get the room they
 // need (A3).
@@ -713,10 +713,12 @@ function openingPage(form, started) {
 }
 
 /**
- * Shows a page and hides the others. With `move`, the form's top scrolls into view and the focus moves to
- * the page's title, or to the form when the page has none. Answers that wait for the autosave are saved at
- * once; a move away from the page last saved or loaded saves the draft at once with the new page, even with
- * no changed answer (`saveDraftPage`), except at start-up, where the shown page is the loaded one.
+ * Shows a page and hides the others. With `move`, the form's top comes into view when it is not there
+ * already (`scroll.js`: a short smooth scroll, instant under reduced motion, no scroll at all when the
+ * top is in view) and the focus moves to the page's title, or to the form when the page has none.
+ * Answers that wait for the autosave are saved at once; a move away from the page last saved or loaded
+ * saves the draft at once with the new page, even with no changed answer (`saveDraftPage`), except at
+ * start-up, where the shown page is the loaded one.
  */
 function showPage(form, number, move = true) {
 	const started = forms.get(form);
@@ -734,11 +736,9 @@ function showPage(form, number, move = true) {
 	}
 	showButtons(form);
 	if (move) {
-		form.scrollIntoView?.({ block: 'start' });
-		// A sticky or fixed menu bar of the site may cover the form's top now that it is in view
-		// (`scroll.js`): measured after the next frame and again shortly after, so a bar a theme
-		// script fixes or grows only on this scroll is caught too.
-		uncoverFormTop(form);
+		// Only when the form's top is out of view (`scroll.js`): a smooth scroll there, then the
+		// sticky/fixed menu-bar correction measured once the scroll has settled.
+		scrollFormTopIntoView(form);
 		const title = pageElement(form, number)?.querySelector(
 			'[data-kalaka-page-title]'
 		);
