@@ -219,7 +219,9 @@ An extension decision for REFISZ
 `"late_fee": {"charge": "<extra charge key>", "tiers": ["<tier key>", …]}`.
 It is not a charge of its own: it points at an ordinary consent-type extra
 charge of the event and adds it when it applies, with that charge's amount,
-label, payer and `shareable` rule, as its own `late_fee:<charge key>` line. An
+label, payer and `shareable` rule, as its own `late_fee:<charge key>` line. The
+charge it points at must not have a payer question: the late fee's save refuses one, and the charges' save
+cannot give a payer question to a charge it points at. An
 event that never had the setting has no record, no column and no line; turning
 it off deletes only the setting, so its judgements and the grid column stay.
 Nothing new is stored: the line's source is the caller's id, so the materializer's blocked
