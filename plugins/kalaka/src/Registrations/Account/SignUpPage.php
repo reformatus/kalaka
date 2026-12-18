@@ -198,6 +198,7 @@ final class SignUpPage
     {
         self::$flag = false;
         self::$firstPassword = null;
+        SignUp::resetReturnClaim();
     }
 
     /**
@@ -645,8 +646,10 @@ final class SignUpPage
         if ($popup) {
             $url = add_query_arg(SignUp::POPUP, '1', $url);
         }
-
-        return $reset ? $url : add_query_arg(SignUp::MARKER, $marked[0], $url);
+        // The popup reset flow returns to the form like any popup login: its login link keeps the marker
+        // too (only the non-popup reset returned above), so the marker path claims the return, the
+        // Nextend guard runs on that screen, and the login-flow cookie is not cleared by its render.
+        return add_query_arg(SignUp::MARKER, $marked[0], $url);
     }
 
     /**
@@ -739,17 +742,25 @@ final class SignUpPage
      * return address names, and that form still validates with a page found on the server; the rebuilt
      * return address keeps the window kind the cookie names. A return address without a live flow behind
      * it (a provider's stale session entry from an abandoned attempt, or a plain login) is left alone, so
-     * `LoginLanding` runs as it does for any login without an explicit return.
+     * `LoginLanding` runs as it does for any login without an explicit return. Either claimed return is
+     * recorded (`SignUp::claimReturn()`, reset at the start of this decision) for `LoginLanding`, which
+     * keeps a claimed return and only a claimed one. A popup return rebuilt here is honoured only on a
+     * provider callback (`loginSocial` present): the popup's own logins carry the marker and never reach
+     * this path, and a plain tab's login must not be rebuilt into the popup's dead-end return page by
+     * another tab's live popup flow.
      *
      * @internal
      */
     public function loginRedirect(mixed $redirect, mixed $requested = '', mixed $user = null): mixed
     {
+        SignUp::resetReturnClaim();
         if (!$user instanceof \WP_User) {
             return $redirect;
         }
         $to = $this->returnTo();
         if ($to !== null) {
+            SignUp::claimReturn();
+
             return $to;
         }
         $requested = is_string($requested) ? $requested : '';
@@ -760,10 +771,19 @@ final class SignUpPage
         }
         $valid = $this->validForm($formId);
         $page = $valid === null ? null : SignUp::page($formId, $requested);
+        if ($page === null) {
+            return $redirect;
+        }
+        $claimed = SignUp::returnUrl($formId, $page, $flow['popup'] || SignUp::returnPopup($requested));
+        // A rebuilt popup return is a provider callback's alone (see the docblock): without `loginSocial`
+        // this is a plain tab's login carrying a stale popup return address beside another tab's live
+        // popup flow, and the popup return page is a dead end there.
+        if (SignUp::returnPopup($claimed) && self::input('request', 'loginSocial') === null) {
+            return $redirect;
+        }
+        SignUp::claimReturn();
 
-        return $page === null
-            ? $redirect
-            : SignUp::returnUrl($formId, $page, $flow['popup'] || SignUp::returnPopup($requested));
+        return $claimed;
     }
 
     /**

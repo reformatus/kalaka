@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Kalaka\Tests\Integration\Accounts;
 
 use Kalaka\Forms\Api\SignUp;
+use Kalaka\Portal\Api\LoginLanding;
 use Kalaka\Registrations\Account\LoginName;
+use Kalaka\Registrations\Api\RegistrationKey;
+use Kalaka\Registrations\Api\SecretLinks;
 use Kalaka\Registrations\Account\SettingsWarning;
 use Kalaka\Registrations\Account\SignUpPage;
 
@@ -756,7 +759,7 @@ final class SignUpPageTest extends AccountsTestCase
         $user = get_userdata($this->verifiedUser());
         $popupReturn = SignUp::returnUrl($form, $back, true);
         $plainReturn = SignUp::returnUrl($form, $back);
-        $_REQUEST = [];
+        $_REQUEST = ['loginSocial' => 'google'];
 
         $_COOKIE = [SignUp::FLOW_COOKIE => SignUp::flowToken($form, true, time())];
         self::assertSame($popupReturn, apply_filters('login_redirect', '', $popupReturn, $user));
@@ -779,6 +782,80 @@ final class SignUpPageTest extends AccountsTestCase
         $tampered = SignUp::flowToken($form, true, time());
         $_COOKIE = [SignUp::FLOW_COOKIE => substr($tampered, 0, -1) . 'x'];
         self::assertSame('', apply_filters('login_redirect', '', $popupReturn, $user));
+
+        // A rebuilt popup return is a provider callback's alone: a plain tab's login (no `loginSocial`)
+        // carrying a stale popup return address beside another tab's live popup flow is not rebuilt
+        // into the popup's dead-end return page; a same-tab (non-popup) flow return still is honoured.
+        $_REQUEST = [];
+        $_COOKIE = [SignUp::FLOW_COOKIE => SignUp::flowToken($form, true, time())];
+        self::assertSame('', apply_filters('login_redirect', '', $popupReturn, $user));
+        self::assertFalse(SignUp::returnClaimed());
+
+        $_COOKIE = [SignUp::FLOW_COOKIE => SignUp::flowToken($form, false, time())];
+        self::assertSame($plainReturn, apply_filters('login_redirect', '', $plainReturn, $user));
+        self::assertTrue(SignUp::returnClaimed());
+    }
+
+    /**
+     * [UNAPPROVED N2200] `LoginLanding` keeps a form's return page only when `SignUpPage` claimed it for
+     * this login — by the marker, or by the login-flow cookie on a provider callback — never for a
+     * return-address shape alone: an unclaimed popup return address, marker and cookie gone, lands the
+     * participant on their registration as any plain login does.
+     */
+    public function testOnlyAClaimedFormReturnIsKeptByTheParticipantLanding(): void
+    {
+        $form = $this->openForm('mandatory');
+        $back = $this->placed($form);
+        $user = $this->verifiedUser();
+        $event = (int) get_post_meta($form, 'kalaka_event_id', true);
+        global $wpdb;
+        $wpdb->insert($wpdb->prefix . 'kalaka_registrations', [
+            'event_id' => $event,
+            'code' => '12A3',
+            'version' => 1,
+            'status' => 'registered',
+            'secret' => str_repeat('a', 22),
+            'created_at' => '2026-11-30 08:00:00.000000',
+            'registered_at' => '2026-11-30 08:00:00.000000',
+            'owner_user_id' => $user,
+        ]);
+        $statusPage = self::factory()->post->create([
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_content' => '<!-- wp:kalaka/status /-->',
+        ]);
+        $expected = (new SecretLinks())->url(
+            new RegistrationKey($event, '12A3'),
+            (string) get_permalink($statusPage)
+        );
+        $page = new SignUpPage();
+        $account = get_userdata($user);
+        $landing = new LoginLanding();
+
+        // The marker path claims it; with the marker gone the claim alone keeps the return page.
+        $_REQUEST = [SignUp::MARKER => (string) $form, 'popup' => '1'];
+        $_COOKIE = [];
+        $claimed = $page->loginRedirect(admin_url(), '', $account);
+        self::assertSame(SignUp::returnUrl($form, $back, true), $claimed);
+        self::assertTrue(SignUp::returnClaimed());
+        $_REQUEST = [];
+        self::assertSame($claimed, $landing->loginRedirect($claimed, $claimed, $account));
+
+        // The flow-cookie path claims it on a provider callback; with the request gone the claim alone
+        // keeps the return page.
+        $_REQUEST = ['loginSocial' => 'google'];
+        $_COOKIE = [SignUp::FLOW_COOKIE => SignUp::flowToken($form, true, time())];
+        $claimed = $page->loginRedirect('', $claimed, $account);
+        self::assertTrue(SignUp::returnClaimed());
+        $_REQUEST = [];
+        $_COOKIE = [];
+        self::assertSame($claimed, $landing->loginRedirect($claimed, $claimed, $account));
+
+        // Nobody claimed it: the same address, no marker and no cookie, is no form return at all here.
+        $unclaimed = $page->loginRedirect($claimed, $claimed, $account);
+        self::assertSame($claimed, $unclaimed);
+        self::assertFalse(SignUp::returnClaimed());
+        self::assertSame($expected, $landing->loginRedirect($unclaimed, $unclaimed, $account));
     }
 
     /**
@@ -832,6 +909,9 @@ final class SignUpPageTest extends AccountsTestCase
         $login = wp_login_url();
         self::assertStringContainsString('redirect_to=' . rawurlencode($inner), $login);
         self::assertStringContainsString('popup=1', $login);
+        // The popup reset flow returns to the form like any popup login: the marker rides along, so its
+        // login comes back through the marker path (and the flow cookie survives that screen's render).
+        self::assertStringContainsString(SignUp::MARKER . '=' . $form, $login);
         $_COOKIE = [];
         self::assertStringNotContainsString('redirect_to', wp_login_url());
 

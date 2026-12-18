@@ -30,6 +30,7 @@ final class LoginLandingTest extends PortalTestCase
     {
         $_REQUEST = [];
         $_COOKIE = [];
+        SignUp::resetReturnClaim();
 
         parent::tear_down();
     }
@@ -326,8 +327,9 @@ final class LoginLandingTest extends PortalTestCase
      * [UNAPPROVED N2200] A form's return address carried only as the requested destination — a social
      * provider's stale session entry from an abandoned popup attempt — is no explicit return: a plain
      * login lands on the participant's registration as any other, staff keep theirs, and a real explicit
-     * destination still wins beside a live flow cookie. A landing `SignUpPage` has claimed (the return
-     * address itself) is kept, never overwritten by the secret link.
+     * destination still wins beside a live flow cookie. A return address nobody claimed — as the landing
+     * itself (`$redirect` = `$requested`), no marker and no live flow cookie — is no kept landing either:
+     * only a claim `SignUpPage` recorded for this login keeps it (see `SignUpPageTest`).
      */
     public function testAStaleReturnAddressDoesNotCountAsExplicitAndAClaimedReturnIsKept(): void
     {
@@ -351,8 +353,11 @@ final class LoginLandingTest extends PortalTestCase
         self::assertSame($explicit, apply_filters('login_redirect', $explicit, $explicit, get_userdata($user)));
 
         $_COOKIE = [];
+        // The return address as the landing itself, unclaimed (no marker, no live flow): the participant
+        // landing runs, through the whole filter chain and at `LoginLanding` alone.
+        self::assertSame($expected, apply_filters('login_redirect', $stale, $stale, get_userdata($user)));
         self::assertSame(
-            $stale,
+            $expected,
             (new LoginLanding())->loginRedirect($stale, $stale, get_userdata($user))
         );
     }

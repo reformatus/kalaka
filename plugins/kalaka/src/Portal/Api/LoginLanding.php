@@ -42,21 +42,16 @@ final class LoginLanding
      */
     public function loginRedirect(mixed $redirect, mixed $requested = '', mixed $user = null): mixed
     {
-        // A redirect `Account\SignUpPage` already claimed for a form's return page (priority 10) stays:
-        // it is the form flow's own landing, never a participant's secret link to overwrite. A return
-        // address in `$requested` alone claims nothing ([UNAPPROVED N2200]): without that claim behind
-        // it, it is a social provider's stale session entry, not this login's explicit return.
-        if (self::explicit($requested) || self::formReturn() || self::formClaimed($redirect)) {
+        // A redirect `Account\SignUpPage` has claimed for a form's return page (priority 10, recorded as
+        // `SignUp::returnClaimed()`) stays: it is the form flow's own landing, never a participant's secret
+        // link to overwrite. A return address that nobody claimed — in `$redirect` or `$requested` alone,
+        // a plain login whose `redirect_to` carries one with no marker and no live login-flow cookie
+        // behind it ([UNAPPROVED N2200]) — claims nothing, so the participant landing below runs.
+        if (self::explicit($requested) || self::formReturn() || SignUp::returnClaimed()) {
             return $redirect;
         }
 
         return $this->landing($redirect, $user);
-    }
-
-    /** Whether the landing already is a form's return page, claimed by `SignUpPage` ahead of this filter. */
-    private static function formClaimed(mixed $redirect): bool
-    {
-        return is_string($redirect) && SignUp::isReturnUrl($redirect);
     }
 
     /**

@@ -78,6 +78,15 @@ final class SignUp
     public const ACCOUNT_CHANNEL = 'kalaka-account-';
 
     /**
+     * Whether `Registrations\Account\SignUpPage`'s `login_redirect` (priority 10) has claimed a form's
+     * return address for the login now being decided ([UNAPPROVED N2200]): reset at the start of that
+     * decision, set only when it returns a claimed return address, and read by `Portal\Api\LoginLanding`
+     * (priority 20), so a return address nobody claimed — a plain login whose `redirect_to` carries one,
+     * with no marker and no live login-flow cookie behind it — never holds the participant landing back.
+     */
+    private static bool $returnClaimed = false;
+
+    /**
      * WordPress's login page for the form, returning through the return page to `$page` (the form's page). With
      * `$popup`, the login page and the return page carry `popup=1` (`POPUP`).
      */
@@ -231,6 +240,24 @@ final class SignUp
     public static function clearFlowCookie(): void
     {
         self::flowCookie('', -1);
+    }
+
+    /** Forgets any return address claimed for a login being decided. */
+    public static function resetReturnClaim(): void
+    {
+        self::$returnClaimed = false;
+    }
+
+    /** Records that the login now being decided was claimed for a form's return page. */
+    public static function claimReturn(): void
+    {
+        self::$returnClaimed = true;
+    }
+
+    /** Whether the login now being decided was claimed for a form's return page. */
+    public static function returnClaimed(): bool
+    {
+        return self::$returnClaimed;
     }
 
     private static function flowCookie(string $value, int $expires): void
