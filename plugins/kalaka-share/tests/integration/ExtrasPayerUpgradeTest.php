@@ -141,7 +141,7 @@ final class ExtrasPayerUpgradeTest extends WP_UnitTestCase
 
         $upgrader->upgrade($module);
 
-        self::assertSame(4, (int) get_option($option));
+        self::assertSame(5, (int) get_option($option));
         $charges = (new Extras())->charges($this->event);
         self::assertCount(2, $charges);
         foreach ($charges as $charge) {

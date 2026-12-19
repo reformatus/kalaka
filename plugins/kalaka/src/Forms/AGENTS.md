@@ -211,6 +211,15 @@ values and conditions, prefill and form links
   version; a draft save stays allowed. A money settings apply that points a
   caller at such a key closes the form and its `refreshBrokenList()` names it;
   turning the caller off reopens it.
+- A form holding an extra charge's field holds that charge's payer question
+  too, not as a multi-select choice (`FormHost::payerQuestions()`:
+  `Engine\SlotRules::payerQuestionProblem()`, `payer_question_missing`,
+  `payer_question_multiple`): who pays the charge is asked with it, so a form
+  that asks for the charge must ask it, for one answer. Like the account block
+  it is event-dependent, so it is checked when a form is served and when it is
+  saved live, never on an earlier version; a draft save stays allowed. A money
+  settings apply that gives a held charge a payer question closes the form and
+  its `refreshBrokenList()` names it.
 - An additional form writes only to the active registration
   (`Portal\Api\ActiveRegistration`) of its own event, while that registration
   is `registered` and the form is within its open period

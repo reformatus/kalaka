@@ -23,6 +23,12 @@ final class SlotRules
     /** The problem code of a field whose key an extra-charge caller points at (the late fee's charge). */
     public const POINTED_CHARGE_FIELD = 'pointed_charge_field';
 
+    /** The problem code of a charge's field held without its payer question. */
+    public const PAYER_QUESTION_MISSING = 'payer_question_missing';
+
+    /** The problem code of a payer question held as a multi-select choice. */
+    public const PAYER_QUESTION_MULTIPLE = 'payer_question_multiple';
+
     /**
      * A field of the form, anywhere in it (a conditional page, a branch, hidden), whose key is one an
      * extra-charge caller points at for the event (`FormHost::pointedChargeKeys()`, the late fee's charge): a
@@ -37,6 +43,34 @@ final class SlotRules
         foreach ($keys as $key) {
             if ($definition->field($key) !== null) {
                 return [self::POINTED_CHARGE_FIELD, $key];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * A form holding a charge's field (anywhere in it) without that charge's payer question, or holding the
+     * payer question as a multi-select choice (`FormHost::payerQuestions()`, the event's extra charges with
+     * one): the question decides whose line the charge is, so a form that asks for the charge must ask it, and
+     * ask it for one answer. Event-dependent, so it is not part of `check()`: it applies to the form as served
+     * and as saved live, like the pointed charge.
+     *
+     * @param list<array{charge: string, payer: string}> $pairs
+     * @return array{string, string}|null the problem code and the charge's key
+     */
+    public function payerQuestionProblem(FormDefinition $definition, array $pairs): ?array
+    {
+        foreach ($pairs as $pair) {
+            if ($definition->field($pair['charge']) === null) {
+                continue;
+            }
+            $question = $definition->field($pair['payer']);
+            if ($question === null) {
+                return [self::PAYER_QUESTION_MISSING, $pair['charge']];
+            }
+            if (($question->attributes['multiple'] ?? false) === true) {
+                return [self::PAYER_QUESTION_MULTIPLE, $pair['charge']];
             }
         }
 

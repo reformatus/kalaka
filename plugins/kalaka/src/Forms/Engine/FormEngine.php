@@ -65,8 +65,10 @@ final class FormEngine
      * any other broken form. So does an extension's requirement of the registration form's fields
      * (`FormHost::slotRequiredKeys()`: an event with a price ladder needs `price_tier`), and must not hold a field
      * whose key an extra-charge caller points at (`FormHost::pointedChargeKeys()`: the late fee's charge, set by the
-     * system, not answered). A stored submission's definition (a mail's recipient and context) is read without
-     * these: a mode, ladder or late-fee change never costs an existing registration its mail.
+     * system, not answered), and must hold an extra charge's payer question with its charge's field, not as a
+     * multi-select (`FormHost::payerQuestions()`). A stored submission's definition (a mail's recipient and
+     * context) is read without these: a mode, ladder or late-fee change never costs an existing registration
+     * its mail.
      *
      * @throws SystemFailure when the version is not a revision of the form or the definition has a problem
      */
@@ -104,6 +106,13 @@ final class FormEngine
             if ($pointed !== null) {
                 // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a field key
                 throw new SystemFailure($pointed[0] . ' ' . $pointed[1]);
+            }
+            $payer = $serving
+                ? (new SlotRules())->payerQuestionProblem($definition, $this->host->payerQuestions($form))
+                : null;
+            if ($payer !== null) {
+                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a problem code and a field key
+                throw new SystemFailure($payer[0] . ' ' . $payer[1]);
             }
         }
 

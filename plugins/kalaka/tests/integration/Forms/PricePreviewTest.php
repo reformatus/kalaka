@@ -39,6 +39,7 @@ use Kalaka\Pricing\ManualFees;
 use Kalaka\Registrations\Api\RegistrationFacts;
 use Kalaka\Registrations\Api\RegistrationKey;
 use Kalaka\Registrations\Api\RegistrationStatus;
+use Kalaka\Tests\Integration\Extras\TestPayerKindSource;
 use Kalaka\Tests\Integration\Foundation\AdminProbe;
 use Kalaka\Tests\Integration\Pricing\TierComponent;
 use WP_REST_Response;
@@ -324,6 +325,82 @@ final class PricePreviewTest extends FormsTestCase
             DonationComponent::KEY,
             $this->forms->definition($this->readForm($form))->triggers
         );
+    }
+
+    /**
+     * AC6 (#430): the preview shows a payer-question charge's line under the payer its answer names, the
+     * keys it refreshes on include the payer question's key, and no payer answer shows no line.
+     */
+    public function testThePreviewShowsAPayerQuestionChargeUnderThePayerItsAnswerNames(): void
+    {
+        $with = clone Contributions::current();
+        $with->payerKindSource(new TestPayerKindSource());
+        Contributions::record($with);
+
+        $eventId = $this->published();
+        $this->runner->run(new SetExtraCharges(), [
+            'event_id' => $eventId,
+            'currency' => 'HUF',
+            'charges' => [[
+                'key' => 'csomag',
+                'label' => 'Csomag',
+                'amount' => '5000',
+                'payer_field' => [
+                    'key' => 'ki_fizet',
+                    'label' => 'Ki fizeti a csomagot?',
+                    'options' => [
+                        ['value' => 'en', 'label' => 'Én', 'payer' => 'participant'],
+                        ['value' => 'gyul', 'label' => 'A gyülekezetem', 'payer' => 'congregation'],
+                    ],
+                ],
+            ]],
+        ], $this->admin);
+        $form = $this->insertForm(
+            $this->slotFields()
+                . $this->field('consent', 'csomag')
+                . $this->field('choice', 'ki_fizet', ['options' => [
+                    ['value' => 'en', 'label' => 'Én'],
+                    ['value' => 'gyul', 'label' => 'A gyülekezetem'],
+                ]])
+                . self::PREVIEW,
+            ['kalaka_event_id' => $eventId]
+        );
+
+        $triggers = $this->forms->definition($this->readForm($form))->triggers;
+        self::assertContains('csomag', $triggers);
+        self::assertContains('ki_fizet', $triggers, 'The preview refreshes when the payer answer changes.');
+
+        $line = ['Csomag', '5' . "\u{00A0}" . '000' . "\u{00A0}" . 'Ft'];
+        $base = ['name' => 'Teszt Elek', 'email' => 'teszt@example.org'];
+
+        $mine = $this->payerPreview($form, $base + ['csomag' => true, 'ki_fizet' => 'en']);
+        self::assertContains($line, $this->linesOf($this->groupOf($mine, 'participant')));
+        self::assertStringNotContainsString('kalaka-money-payer--congregation', $mine);
+
+        $theirs = $this->payerPreview($form, $base + ['csomag' => true, 'ki_fizet' => 'gyul']);
+        self::assertStringNotContainsString('Csomag', $this->groupOf($theirs, 'participant'));
+        self::assertContains($line, $this->linesOf($this->groupOf($theirs, 'congregation')));
+        self::assertStringContainsString(
+            '<h3 class="kalaka-money-payer-heading">Gyülekezet</h3>',
+            $theirs
+        );
+
+        $unanswered = $this->payerPreview($form, $base + ['csomag' => true]);
+        self::assertStringNotContainsString('Csomag', $unanswered);
+    }
+
+    /** @param array<string, mixed> $answers */
+    private function payerPreview(int $formId, array $answers): string
+    {
+        $form = $this->readForm($formId);
+        $host = new EventFormHost();
+        $now = $this->runner->clock()->now();
+        $facts = $host->facts($form, $now);
+        self::assertNotNull($facts);
+        $preview = $host->pricePreview($form, $this->forms->definition($form), $answers, $facts, $now);
+        self::assertNotNull($preview);
+
+        return $preview;
     }
 
     /**

@@ -19,6 +19,10 @@ use Kalaka\Ledger\Api\Payer;
  * (`extension` source,
  * form-writable, the charge's label as its title) when the charges are saved: a consent or a number field by
  * `type`, consent when none is given; a form field joins it by taking its key and never creates it.
+ *
+ * A charge may instead carry an optional payer question (`$payerField`): a choice field whose options each fix
+ * a payer, so the participant decides whose line the charge is. When it is set, the amount goes on the payer
+ * the answer names, the fixed `payer` decides nothing, and the charge is never `shareable`.
  */
 final readonly class Charge
 {
@@ -30,7 +34,9 @@ final readonly class Charge
 
     /**
      * @param string $type `consent` or `number`: the type of the participant field the charge declares
-     * @param string $payer the payer-kind ID whose line this charge is; `participant` unless set
+     * @param string $payer the payer-kind ID whose line this charge is; `participant` unless set; the fixed
+     *     payer of a charge with a payer question decides nothing
+     * @param ?PayerField $payerField the charge's optional "who pays" question; none for a fixed-payer charge
      */
     public function __construct(
         public string $key,
@@ -39,6 +45,7 @@ final readonly class Charge
         public string $type = self::CONSENT,
         public bool $shareable = false,
         public string $payer = Payer::PARTICIPANT,
+        public ?PayerField $payerField = null,
     ) {
     }
 }

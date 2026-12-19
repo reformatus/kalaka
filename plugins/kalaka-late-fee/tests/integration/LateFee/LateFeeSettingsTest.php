@@ -120,6 +120,31 @@ final class LateFeeSettingsTest extends LateFeeTestCase
         self::assertNotNull((new \Kalaka\Forms\Api\Forms())->definition($form, serving: true));
     }
 
+    public function testAChargeWithAPayerQuestionIsRefused(): void
+    {
+        $this->charge('keses');
+        global $wpdb;
+        $wpdb->update(
+            $wpdb->prefix . 'kalaka_extras_charges',
+            ['payer_field' => wp_json_encode([
+                'key' => 'ki_fizet',
+                'label' => 'Ki fizeti?',
+                'options' => [
+                    ['value' => 'en', 'label' => 'Én', 'payer' => 'participant'],
+                    ['value' => 'gyul', 'label' => 'A gyülekezetem', 'payer' => 'congregation'],
+                ],
+            ])],
+            ['event_id' => $this->event, 'charge_key' => 'keses']
+        );
+
+        try {
+            $this->lateFee->propose($this->event, ['charge' => 'keses']);
+            self::fail('The late fee took a charge with a payer question.');
+        } catch (InvalidInput) {
+            self::assertNull($this->lateFee->setting($this->event));
+        }
+    }
+
     public function testAChargeThatIsNoConsentChargeIsRefused(): void
     {
         $this->declareField('ar', 'kalaka/number-field', ['decimals' => 0]);

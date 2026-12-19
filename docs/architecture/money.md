@@ -48,7 +48,11 @@ targets and the payments.
   (charged once) or a whole number (charged that many times), and one fixed
   **payer** (the participant unless set) whose line it is; whether it is
   **shareable** (no unless set) says the congregation share may cover the
-  participant's amount, so only the participant's charge can be shareable. Each
+  participant's amount, so only the participant's charge can be shareable. A
+  charge may instead carry an optional payer question: a choice field of its
+  own whose options each fix a payer, so the participant decides whose line it
+  is; called with no answer, or none of its options, it owes nothing on nobody.
+  A charge with a payer question is never shareable. Each
   declares the field with its key, and a key no field uses charges nobody. Each
   charge owed is its own line. **The donation** is the
   value of the event's number field with the fixed key `adomany`, charged
@@ -215,7 +219,9 @@ An extension decision for REFISZ
 `"late_fee": {"charge": "<extra charge key>", "tiers": ["<tier key>", …]}`.
 It is not a charge of its own: it points at an ordinary consent-type extra
 charge of the event and adds it when it applies, with that charge's amount,
-label, payer and `shareable` rule, as its own `late_fee:<charge key>` line. An
+label, payer and `shareable` rule, as its own `late_fee:<charge key>` line. The
+charge it points at must not have a payer question: the late fee's save refuses one, and the charges' save
+cannot give a payer question to a charge it points at. An
 event that never had the setting has no record, no column and no line; turning
 it off deletes only the setting, so its judgements and the grid column stay.
 Nothing new is stored: the line's source is the caller's id, so the materializer's blocked

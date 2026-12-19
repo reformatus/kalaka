@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Kalaka\Tests\Integration\Extras;
 
+use Kalaka\Foundation\Api\Module\Contributions;
 use Kalaka\Pricing\Cli\MoneySettingsCommand;
 use Kalaka\Pricing\Cli\SettingsDocument;
 
@@ -162,5 +163,106 @@ final class MoneySettingsCommandTest extends ExtrasTestCase
 
         self::assertContains(['line', 'Re-evaluated: 0. Failed: 0.'], \WP_CLI::$calls);
         self::assertContains(['success', 'The settings are applied.'], \WP_CLI::$calls);
+    }
+
+    /** @return array<string, mixed> a charge with a payer question, as the document sends it */
+    private static function payerCharge(): array
+    {
+        return [
+            'key' => 'csomag',
+            'label' => 'Csomag',
+            'amount' => '5000',
+            'payer_field' => [
+                'key' => 'ki_fizet',
+                'label' => 'Ki fizeti a csomagot?',
+                'options' => [
+                    ['value' => 'en', 'label' => 'Én', 'payer' => 'participant'],
+                    ['value' => 'gyul', 'label' => 'A gyülekezetem', 'payer' => 'congregation'],
+                ],
+            ],
+        ];
+    }
+
+    /** Applies the document through the command and returns the one English error line it prints. */
+    private function applyFails(array $document): string
+    {
+        \WP_CLI::reset();
+        try {
+            $this->command()->apply([(string) $this->event], ['file' => $this->file($document), 'yes' => true]);
+            self::fail('The apply should have ended in an error.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('WP_CLI::error', $e->getMessage());
+        }
+        $calls = array_values(array_filter(
+            \WP_CLI::$calls,
+            static fn (array $call): bool => $call[0] === 'error'
+        ));
+        self::assertCount(1, $calls);
+
+        return $calls[0][1][0];
+    }
+
+    /**
+     * AC8 (#430) through `wp kalaka money-settings apply`: a malformed payer question (D1a), a
+     * shareable charge with one (D8b) and two charges sharing one payer question key (D8a) are each
+     * refused early, whole, with the CLI's English line, and nothing is saved.
+     */
+    public function testCliRefusesAMalformedShareableAndSharedPayerQuestion(): void
+    {
+        $this->usePayerKind(new TestPayerKindSource());
+        $oneOption = self::payerCharge();
+        $oneOption['payer_field']['options'] = [$oneOption['payer_field']['options'][0]];
+        $other = self::payerCharge();
+        $other['key'] = 'masik';
+        $other['label'] = 'Másik';
+
+        $cases = [
+            'D1a one option' => [$oneOption],
+            'D8b shareable with a payer question' => [self::payerCharge() + ['shareable' => true]],
+            'D8a two charges share a payer key' => [self::payerCharge(), $other],
+        ];
+        foreach ($cases as $name => $charges) {
+            $text = $this->applyFails(['components' => ['extras' => ['charges' => $charges]]]);
+            self::assertSame('The settings of "extras" are not valid.', $text, $name);
+            self::assertSame([], $this->extras->charges($this->event), $name);
+        }
+    }
+
+    /** AC8 (#430, D8) through the CLI: giving a payer question to a charge a caller points at is refused. */
+    public function testCliRefusesAPayerQuestionOnACallersCharge(): void
+    {
+        $this->usePayerKind(new TestPayerKindSource());
+        $with = clone Contributions::current();
+        $with->extraChargeCaller(new TestPayerChargeCaller());
+        Contributions::record($with);
+
+        $text = $this->applyFails(['components' => ['extras' => ['charges' => [self::payerCharge()]]]]);
+
+        self::assertSame('The settings of "extras" are not valid.', $text);
+        self::assertSame([], $this->extras->charges($this->event));
+    }
+
+    /**
+     * AC8 (#430, D7) through the CLI: removing the payer question while an open registration holds its
+     * answer is refused with the CLI's English line, and the stored charge keeps its question.
+     */
+    public function testCliRefusesRemovingAHeldPayerAnswer(): void
+    {
+        $this->usePayerKind(new TestPayerKindSource());
+        $this->command()->apply(
+            [(string) $this->event],
+            ['file' => $this->file(['components' => ['extras' => ['charges' => [self::payerCharge()]]]]), 'yes' => true]
+        );
+        $this->registerWith('00A0', ['csomag' => '1', 'ki_fizet' => 'en']);
+
+        $text = $this->applyFails(['components' => ['extras' => ['charges' => [
+            self::item('csomag', 'Csomag', '5000'),
+        ]]]]);
+
+        self::assertSame(
+            'The settings of "extras" are refused: an offer is selected by open registrations.',
+            $text
+        );
+        self::assertSame('ki_fizet', $this->extras->charges($this->event)[0]->payerField?->key);
     }
 }

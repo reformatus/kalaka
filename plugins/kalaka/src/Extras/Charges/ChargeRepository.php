@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Kalaka\Extras\Charges;
 
+use Kalaka\Extras\Api\PayerField;
+use Kalaka\Extras\Api\PayerOption;
 use Kalaka\Foundation\Api\Audit\Subject;
 use Kalaka\Foundation\Api\Money\Currency;
 use Kalaka\Foundation\Api\Money\Money;
@@ -66,6 +68,18 @@ final class ChargeRepository extends EntityRepository
             'currency' => $entity->amount->currency()->value,
             'shareable' => $entity->shareable ? 1 : 0,
             'payer' => $entity->payer,
+            'payer_field' => $entity->payerField === null ? null : (wp_json_encode([
+                'key' => $entity->payerField->key,
+                'label' => $entity->payerField->label,
+                'options' => array_map(
+                    static fn (PayerOption $option): array => [
+                        'value' => $option->value,
+                        'label' => $option->label,
+                        'payer' => $option->payer,
+                    ],
+                    $entity->payerField->options
+                ),
+            ]) ?: null),
         ];
     }
 
@@ -80,7 +94,33 @@ final class ChargeRepository extends EntityRepository
             (int) $row['version'],
             (bool) $row['shareable'],
             (string) $row['payer'],
+            self::payerField($row['payer_field'] ?? null),
         );
+    }
+
+    /** The stored payer question, or none: a row saved before the column reads NULL. */
+    private static function payerField(mixed $stored): ?PayerField
+    {
+        if (!is_string($stored) || $stored === '') {
+            return null;
+        }
+        $decoded = json_decode($stored, true);
+        if (!is_array($decoded) || !is_string($decoded['key'] ?? null) || !is_string($decoded['label'] ?? null)) {
+            return null;
+        }
+        $options = [];
+        foreach (is_array($decoded['options'] ?? null) ? $decoded['options'] : [] as $option) {
+            if (
+                is_array($option)
+                && is_string($option['value'] ?? null)
+                && is_string($option['label'] ?? null)
+                && is_string($option['payer'] ?? null)
+            ) {
+                $options[] = new PayerOption($option['value'], $option['label'], $option['payer']);
+            }
+        }
+
+        return new PayerField($decoded['key'], $decoded['label'], $options);
     }
 
     protected function subject(object $record): Subject

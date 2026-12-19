@@ -186,6 +186,16 @@ interface FormHost
     public function pointedChargeKeys(Form $form): array;
 
     /**
+     * The event's extra charges with a payer question, as the charge's field key and its payer question's key
+     * (`Engine\SlotRules::payerQuestionProblem()`): a form holding a charge's key must hold that charge's payer
+     * question too, and not as a multi-select choice. A form being served that breaks the rule is closed, like
+     * one without the account block; a published save breaking it is refused.
+     *
+     * @return list<array{charge: string, payer: string}>
+     */
+    public function payerQuestions(Form $form): array;
+
+    /**
      * The field keys of the event that drive money: extension-declared fields and money-relevant ones (the
      * price tier, the share's two answers, offer consents, extra charges, the donation, the congregation
      * field), and the keys a fee component charges whatever the event's settings say

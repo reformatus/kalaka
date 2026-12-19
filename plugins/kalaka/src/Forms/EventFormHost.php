@@ -31,6 +31,7 @@ use Kalaka\Forms\Engine\Condition\ConditionKeys;
 use Kalaka\Forms\Engine\FormPosts;
 use Kalaka\Forms\Engine\FormWalk;
 use Kalaka\Forms\Engine\SubmitGuard;
+use Kalaka\Extras\Api\Extras;
 use Kalaka\Forms\ParticipantField\SharedKeyCheck;
 use Kalaka\Foundation\Api\Actor\AccountActor;
 use Kalaka\Foundation\Api\Actor\Actor;
@@ -772,6 +773,18 @@ final class EventFormHost implements FormHost
         }
 
         return array_values(array_unique($keys));
+    }
+
+    public function payerQuestions(Form $form): array
+    {
+        $pairs = [];
+        foreach ((new Extras())->charges($form->eventId) as $charge) {
+            if ($charge->payerField !== null) {
+                $pairs[] = ['charge' => $charge->key, 'payer' => $charge->payerField->key];
+            }
+        }
+
+        return $pairs;
     }
 
     /**

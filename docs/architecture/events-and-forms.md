@@ -103,7 +103,9 @@ flowchart TB
 - **The slot's rule:** every form in it holds exactly one contact email, one
   display name, the account block in an event with accounts, and every field
   an extension requires (the ladder's `price_tier`), required and outside any
-  condition. A form that lacks one is closed until fixed.
+  condition. A form holding an extra charge's field holds that charge's payer
+  question too, not as a multi-select choice. A form that lacks one is closed
+  until fixed.
 - **An additional form never creates a registration** and never counts toward
   capacity. It writes to the active registration
   ([Registrations](registrations-and-identity.md#access)) or to the one its

@@ -31,14 +31,16 @@ use Kalaka\Registrations\Api\RegistrationKey;
  * key equals the charge's key calls it, by the field's type: a consent counts the amount once (a `1`), a number
  * field whose stored decimals are 0 counts it a positive whole `n` times, and every other type charges
  * nobody. Each charge is its own ledger line, `extras:<charge key>` (one item per charge,
- * `FeeTargets::ofItems()`), on the fixed payer the charge names (the participant unless set), named by the
+ * `FeeTargets::ofItems()`), on the fixed payer the charge names (the participant unless set), or — a charge
+ * with a payer question — on the payer its answer names; a called charge whose payer answer is empty or no
+ * declared option owes nothing on nobody, with no warning. Named by the
  * charge's label (`NamedFeeComponent`). A charge has no condition of its
  * own; anything else (no field with
  * the key, empty, 0, negative, a field that allows decimals) charges nothing, with no warning. It reads only the
  * registration's facts and its own current settings, or the proposed ones in a preview. Support composes earlier
  * and never covers a charge. The congregation share composes earlier too and takes into its base what the
  * registration owes for the charges marked `shareable` (`shareableOwed()`, by the same rule as the lines); such a
- * charge is the participant's, and its line stays theirs.
+ * charge is the participant's, and its line stays theirs: a charge with a payer question is never shareable.
  */
 final class ExtrasComponent implements
     ConfigurableFeeComponent,
@@ -87,6 +89,12 @@ final class ExtrasComponent implements
     {
         $payers = [];
         foreach ($this->chargesOf($eventId) as $charge) {
+            if ($charge->payerField !== null) {
+                foreach ($charge->payerField->options as $option) {
+                    $payers[$option->payer] = true;
+                }
+                continue;
+            }
             $payers[$charge->payer] = true;
         }
 
@@ -125,7 +133,8 @@ final class ExtrasComponent implements
         $total = Money::zero($currency);
         foreach ($this->chargesOf($facts->registration->eventId) as $charge) {
             $line = self::line($facts, $charge, $currency);
-            if ($line === null) {
+            $payer = $line === null ? null : self::payerOf($facts, $charge);
+            if ($line === null || $payer === null) {
                 continue;
             }
             try {
@@ -133,7 +142,7 @@ final class ExtrasComponent implements
             } catch (SystemFailure) {
                 continue;
             }
-            $lines[$charge->key] = [$line, $charge->shareable, $charge->payer];
+            $lines[$charge->key] = [$line, $charge->shareable, $payer];
         }
 
         return $lines;
@@ -163,7 +172,7 @@ final class ExtrasComponent implements
     {
         $charges = [];
         foreach ((new Extras())->charges($eventId) as $charge) {
-            $charges[] = [
+            $item = [
                 'key' => $charge->key,
                 'label' => $charge->label,
                 'amount' => PlainAmount::of($charge->amount),
@@ -171,6 +180,21 @@ final class ExtrasComponent implements
                 'shareable' => $charge->shareable,
                 'payer' => $charge->payer,
             ];
+            if ($charge->payerField !== null) {
+                $item['payer_field'] = [
+                    'key' => $charge->payerField->key,
+                    'label' => $charge->payerField->label,
+                    'options' => array_map(
+                        static fn ($option): array => [
+                            'value' => $option->value,
+                            'label' => $option->label,
+                            'payer' => $option->payer,
+                        ],
+                        $charge->payerField->options
+                    ),
+                ];
+            }
+            $charges[] = $item;
         }
 
         return ['charges' => $charges];
@@ -233,6 +257,34 @@ final class ExtrasComponent implements
     public static function calledByForm(RegistrationFacts $facts, string $key): bool
     {
         return self::quantity($facts, $key) > 0;
+    }
+
+    /**
+     * The payer a called charge's line lands on: the fixed payer of a charge without a payer question, or the
+     * payer the payer answer names — nothing when the charge has a payer question and the answer is empty or
+     * no declared option (such a charge owes nothing on nobody).
+     */
+    private static function payerOf(RegistrationFacts $facts, Charge $charge): ?string
+    {
+        if ($charge->payerField === null) {
+            return $charge->payer;
+        }
+        try {
+            $value = $facts->get($charge->payerField->key);
+        } catch (SystemFailure) {
+            return null;
+        }
+        // A choice fact's data is the list of chosen values; the payer question takes one answer.
+        $data = $value->data;
+        $answer = is_string($data) ? $data : null;
+        if (is_array($data) && count($data) === 1) {
+            $answer = reset($data) ?: null;
+        }
+        if ($answer === null) {
+            return null;
+        }
+
+        return $charge->payerField->payerFor($answer);
     }
 
     /**

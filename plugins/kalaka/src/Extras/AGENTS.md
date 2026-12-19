@@ -34,11 +34,15 @@ plugin. It holds two fee components at the extras stage and is core money
   the event may hold a field for a pointed charge (Forms closes it). A caller with settings, an
   `Api\ExtraChargeSettings`, carries them as a `ConfigurableFeeComponent`
   through the money settings file. `ChargeRemovalGuard` refuses taking out a
-  charge a caller points at.
+  charge a caller points at. A caller cannot point at a charge with a payer
+  question, and the charges' save cannot give a payer question to a pointed
+  charge: both saves refuse (`ChargesInput`; the late fee's own input).
 - Its fee components `extras` and `donation` compose at the extras stage,
   return a value and write nothing. Each reads its settings as they are now:
   there is no tariff snapshot. Each charge is the line of the one fixed `payer`
-  it names (the participant unless set); the donation stays the participant's.
+  it names (the participant unless set), or of the payer its payer question's
+  answer names; a called charge with no payer answer, or none of its options,
+  owes nothing on nobody, with no warning; the donation stays the participant's.
   Support composes earlier and never covers them. The congregation share
   composes earlier too and takes into its base what the registration owes for
   the charges marked `shareable` (such a charge is the participant's, and its
@@ -51,7 +55,11 @@ plugin. It holds two fee components at the extras stage and is core money
   form-writable, titled with the charge's label (`ParticipantFields\Api\ParticipantFields::declareExtensionField()`
   in `SetExtraCharges`), and so does the donation's `adomany` (a number
   field, titled `Adomány`) on every save, with or without
-  charges. The type is the charge's setting `type`, `consent`
+  charges. A charge with a payer question declares that choice field beside
+  its own, in the same save: the question's key, its label as the title, its
+  options (value and label), `extension` source, form-writable and money
+  relevant; a form field joining it offers only the declared options, as
+  every `extension` choice field's does. The type is the charge's setting `type`, `consent`
   when absent or `number`; the document's `show` reads it
   back from the declared field. A form field joins the field by taking its
   key and never creates it. A `form` field of the same type that holds the key
@@ -78,9 +86,12 @@ plugin. It holds two fee components at the extras stage and is core money
 - The save refuses: a key given twice, a key that is the donation's, a key
   that does not match `^[a-z][a-z0-9_]*$` or holds more than 40 characters,
   a label outside 1 to 191 characters, a malformed amount, more than 50
-  charges, a property besides `key`, `label`, `amount`, `type`, `shareable` and
-  `payer`, a `shareable` that is not a boolean, a `payer` that is not a
-  payer-kind ID, a `shareable` beside another payer than the participant (D4),
+  charges, a property besides `key`, `label`, `amount`, `type`, `shareable`, `payer` and
+  `payer_field`, a `shareable` that is not a boolean, a `payer` that is not a
+  payer-kind ID, a `shareable` beside another payer than the participant (D4), a `shareable` beside a
+  payer question, a payer question whose key is the charge's own, the donation's, another charge's key or
+  another payer question's, whose label is outside 1 to 191 characters, or whose options are not 2 to 10
+  with unique values, malformed labels and payers that are not payer-kind IDs,
   a type besides `consent` and `number`,
   a key a staff or system field holds, a declared field of another type, a
   number field with the charge's key that allows decimals, and a number charge
@@ -94,7 +105,12 @@ plugin. It holds two fee components at the extras stage and is core money
   per item and payer, `FeeTargets::ofItems()`); a charge key holds at most 40
   characters, the most an item key takes. Removing a charge, or a registration
   that no longer owes it, reverses that charge's line alone; changing the
-  charge's payer reverses the old payer's line and writes the new payer's. The component names
+  charge's payer reverses the old payer's line and writes the new payer's, and
+  changing or clearing a payer answer does the same. While an open registration
+  holds a payer answer, the preview and the save refuse removing that option,
+  removing the payer question or changing its key (`ChargeRemovalGuard`,
+  `refuseRemovingChosen()` per held option value); changing an option's payer
+  is allowed. The component names
   the line with the charge's label (`Pricing\Api\NamedFeeComponent`), found by
   its source key; a removed charge's lines carry no name at all. [UNAPPROVED R485]
 - The donation is the value of the event's number field with the fixed key
@@ -122,6 +138,7 @@ plugin. It holds two fee components at the extras stage and is core money
   `settingsToArray()` and `settingsFromArray()`, which only call
   `Api\Extras`; `shareable` (false when a charge leaves it out) and `payer` (the
   participant when a charge leaves it out) are written and read with them, and
+  `payer_field` (only when a charge carries a payer question) after `payer`;
   `show` prints `payer` after `shareable`, so its own output applies unchanged.
   The component names its charges' payer kinds through `Pricing\Api\NamesPayers`
   for the money settings check. The donation has no setting, so it is not
