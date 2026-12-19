@@ -133,6 +133,35 @@ final class Access
     }
 
     /**
+     * Every grant action the actor holds on the event, across its grants, in order of first appearance. A
+     * grant whose view is missing or unreadable holds nothing and contributes none, as in `heldViews()`.
+     * This is the event-level read (no registration target): the caller decides what an action means there,
+     * full access aside.
+     *
+     * @return list<string>
+     */
+    public function actionsOn(Actor $actor, int $eventId): array
+    {
+        $userId = self::userIdOf($actor);
+        if ($userId === null) {
+            return [];
+        }
+        $actions = [];
+        foreach ($this->grants->forUser($eventId, $userId) as $grant) {
+            if (Grant::viewShape($grant) === false) {
+                continue;
+            }
+            foreach ($grant['actions'] as $action) {
+                if (!in_array($action, $actions, true)) {
+                    $actions[] = $action;
+                }
+            }
+        }
+
+        return $actions;
+    }
+
+    /**
      * The views the actor holds through grants that contain the registration now, each with the actions its
      * grant carries: for the detail read, where a grant's view decides what is shown and its actions what
      * the holder may do. One statement for the grants, and one for each grant's filter. Full access holds

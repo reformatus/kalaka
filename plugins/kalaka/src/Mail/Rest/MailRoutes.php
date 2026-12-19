@@ -21,6 +21,7 @@ use Kalaka\Mail\Api\Deliveries;
 use Kalaka\Mail\Api\EventMailStats;
 use Kalaka\Mail\Api\MailBodies;
 use Kalaka\Mail\Api\MailBodyInfo;
+use Kalaka\Mail\Api\MailAccess;
 use Kalaka\Mail\Api\MailHold;
 use Kalaka\Mail\Api\MailStats;
 use Kalaka\Mail\Api\MailTemplates;
@@ -37,9 +38,13 @@ use Kalaka\Mail\Pause\MailState;
  * `Api` read's own, and the JSON carries what they say. Times are UTC `Y-m-d\TH:i:s\Z`; a user is
  * `{id, name}`, or null for the system and the command line.
  *
- * The gate of every route is full access, except the preview, whose gate is `Access::mayReachAdmin()` and whose
- * access check (`AdminAccess::check()`) runs inside the read, before anything about the codes. An event's
- * existence is checked after the gate (404).
+ * The site-wide sender read's gate is full access. An event route's gate is the event right it serves
+ * (`Api\MailAccess`: the overview for the troubled list and the batches, the template edit for a new
+ * unassigned template, the action-mail edit for a point's new template and the reminder preview, any
+ * mail section for the event read, whose payload then carries only the parts the rights allow: no
+ * levélkeret, no counts, no switches for a viewer). The preview's gate is `Access::mayReachAdmin()` and
+ * its access check (`AdminAccess::check()`) runs inside the read, before anything about the codes. An
+ * event's existence is checked after the gate (404).
  *
  * - `GET /events/{id}/mail`: the event's mail page: the action mails (the sending points) with `can` and
  *   `refusals` of a switch, the `template` each holds (`{id, status, title, subject, modified, uses_frame,
@@ -82,7 +87,7 @@ final class MailRoutes
         Boundary::route(self::NAMESPACE, self::EVENT . '/mail', [
             'methods' => 'GET',
             'callback' => [self::class, 'eventMail'],
-            'permission_callback' => $full,
+            'permission_callback' => [self::class, 'permissionForAnyMailSection'],
             'args' => ['id' => $id],
         ]);
         Boundary::route(self::NAMESPACE, '/mail', [
@@ -93,31 +98,31 @@ final class MailRoutes
         Boundary::route(self::NAMESPACE, self::EVENT . '/mail/troubled', [
             'methods' => 'GET',
             'callback' => [self::class, 'troubled'],
-            'permission_callback' => $full,
+            'permission_callback' => [self::class, 'permissionForOverview'],
             'args' => ['id' => $id],
         ]);
         Boundary::route(self::NAMESPACE, self::EVENT . '/mail/batches', [
             'methods' => 'GET',
             'callback' => [self::class, 'batches'],
-            'permission_callback' => $full,
+            'permission_callback' => [self::class, 'permissionForOverview'],
             'args' => ['id' => $id],
         ]);
         Boundary::route(self::NAMESPACE, self::EVENT . '/mail/batches/(?P<batch>[1-9][0-9]*)', [
             'methods' => 'GET',
             'callback' => [self::class, 'batch'],
-            'permission_callback' => $full,
+            'permission_callback' => [self::class, 'permissionForOverview'],
             'args' => ['id' => $id, 'batch' => ['type' => 'integer', 'minimum' => 1, 'required' => true]],
         ]);
         Boundary::route(self::NAMESPACE, self::EVENT . '/mail/templates', [
             'methods' => 'POST',
             'callback' => [self::class, 'newUnassignedTemplate'],
-            'permission_callback' => $full,
+            'permission_callback' => [self::class, 'permissionForEditTemplates'],
             'args' => ['id' => $id],
         ]);
         Boundary::route(self::NAMESPACE, self::EVENT . '/mail/points/(?P<mail>[a-z_]+)/template', [
             'methods' => 'POST',
             'callback' => [self::class, 'newTemplate'],
-            'permission_callback' => $full,
+            'permission_callback' => [self::class, 'permissionForEditActionMails'],
             'args' => ['id' => $id, 'mail' => ['type' => 'string', 'required' => true]],
         ]);
         // The selection is the use case's own schema (codes, or a view with the grid's filters and search), so a
@@ -126,7 +131,7 @@ final class MailRoutes
         Boundary::route(self::NAMESPACE, self::EVENT . '/mail/reminder/preview', [
             'methods' => 'POST',
             'callback' => [self::class, 'reminderPreview'],
-            'permission_callback' => $full,
+            'permission_callback' => [self::class, 'permissionForEditActionMails'],
             'args' => ['id' => $id, 'moments' => ['required' => false]],
         ]);
         Boundary::route(self::NAMESPACE, self::EVENT . '/mail/manual/preview', [
@@ -141,6 +146,50 @@ final class MailRoutes
     public static function permission(): bool
     {
         if (!current_user_can(AdminAccess::FULL_ACCESS)) {
+            throw new PermissionDenied();
+        }
+
+        return true;
+    }
+
+    /** @throws PermissionDenied without the overview right on the event */
+    public static function permissionForOverview(\WP_REST_Request $request): bool
+    {
+        return self::permissionFor($request, static fn (array $rights): bool => $rights['overview']);
+    }
+
+    /** @throws PermissionDenied without the template edit right on the event */
+    public static function permissionForEditTemplates(\WP_REST_Request $request): bool
+    {
+        return self::permissionFor($request, static fn (array $rights): bool => $rights['edit_templates']);
+    }
+
+    /** @throws PermissionDenied without the action-mail edit right on the event */
+    public static function permissionForEditActionMails(\WP_REST_Request $request): bool
+    {
+        return self::permissionFor($request, static fn (array $rights): bool => $rights['edit_action_mails']);
+    }
+
+    /** @throws PermissionDenied without any mail section on the event */
+    public static function permissionForAnyMailSection(\WP_REST_Request $request): bool
+    {
+        return self::permissionFor(
+            $request,
+            static fn (array $rights): bool => $rights['overview'] || $rights['view_templates']
+                || $rights['view_action_mails']
+        );
+    }
+
+    /**
+     * @param \Closure(array{full: bool, overview: bool, view_templates: bool, edit_templates: bool,
+     *     view_action_mails: bool, edit_action_mails: bool}): bool $allows
+     * @throws PermissionDenied
+     */
+    private static function permissionFor(\WP_REST_Request $request, \Closure $allows): bool
+    {
+        $eventId = (int) $request->get_param('id');
+        $rights = (new MailAccess())->rights(get_current_user_id(), $eventId);
+        if (!$allows($rights)) {
             throw new PermissionDenied();
         }
 
@@ -169,6 +218,9 @@ final class MailRoutes
     {
         $event = self::event($request);
         $eventId = $event->id;
+        $access = new MailAccess();
+        $userId = get_current_user_id();
+        $rights = $access->rights($userId, $eventId);
         $settings = new ActionMailSettings();
         $mails = $settings->ofEvent($eventId);
         $bodies = (new MailBodies())->ofEvent($eventId);
@@ -177,16 +229,31 @@ final class MailRoutes
             $facts[$body->id] = $body->facts;
         }
         $switches = $settings->switchesOf($mails, $event, $facts);
-        $stats = (new MailStats())->ofEvents([$eventId])[$eventId] ?? new EventMailStats();
+        $stats = $rights['overview']
+            ? ((new MailStats())->ofEvents([$eventId])[$eventId] ?? new EventMailStats())
+            : new EventMailStats();
+        $shownBodies = $rights['view_templates']
+            ? $bodies
+            : array_values(array_filter(
+                $rights['view_action_mails'] ? $bodies : [],
+                static fn (MailBodyInfo $body): bool => $body->usedBy !== null
+            ));
 
         return new \WP_REST_Response([
             'event_id' => $eventId,
             'held' => MailHold::isHeld($event),
-            'layout_html' => $mails->layoutHtml,
-            'mails' => array_map(
-                static fn (array $mail): array => $mail + $switches[$mail['mail']] + self::point($mail, $bodies),
+            'layout_html' => $rights['full'] ? $mails->layoutHtml : null,
+            'mails' => $rights['view_action_mails'] ? array_map(
+                static function (array $mail) use ($switches, $bodies, $rights): array {
+                    $switch = $switches[$mail['mail']];
+                    if (!$rights['edit_action_mails']) {
+                        $switch['can'] = ['enable' => false, 'switch_off' => false];
+                    }
+
+                    return $mail + $switch + self::point($mail, $bodies, $rights['edit_action_mails']);
+                },
                 $mails->toArray()['mails']
-            ),
+            ) : [],
             'bodies' => array_map(static fn (MailBodyInfo $body): array => [
                 'id' => $body->id,
                 'subject' => $body->subject,
@@ -194,8 +261,8 @@ final class MailRoutes
                 'used_by' => $body->usedBy,
                 'modified' => self::time($body->modified),
                 'uses_frame' => $body->usesFrame,
-                'edit_url' => $body->editUrl,
-            ], $bodies),
+                'edit_url' => $access->canEditPost($userId, $body->id) ? $body->editUrl : null,
+            ], $shownBodies),
             'stats' => [
                 'queued' => $stats->queued,
                 'sent' => $stats->sent,
@@ -203,9 +270,9 @@ final class MailRoutes
                 'with_error' => $stats->withError,
                 'stuck_sending' => $stats->stuckSending,
             ],
-            'can' => ['clear_event' => MailHold::mayClear($event)],
+            'can' => ['clear_event' => $rights['full'] && MailHold::mayClear($event)],
             'reminder' => [
-                'moments' => (new Reminders())->momentsOf($eventId),
+                'moments' => $rights['view_action_mails'] ? (new Reminders())->momentsOf($eventId) : [],
             ],
         ]);
     }
@@ -374,9 +441,10 @@ final class MailRoutes
      *
      * @param array<string, mixed> $mail the point's setting (`ActionMailSetting::toArray()`)
      * @param list<MailBodyInfo> $bodies the event's templates
+     * @param bool $editable whether the viewer may edit a used template (its `edit_url` is then null, D14)
      * @return array{template: ?array<string, mixed>, wired: bool}
      */
-    private static function point(array $mail, array $bodies): array
+    private static function point(array $mail, array $bodies, bool $editable): array
     {
         $held = null;
         foreach ($bodies as $body) {
@@ -393,7 +461,7 @@ final class MailRoutes
                 'subject' => $held->subject,
                 'modified' => self::time($held->modified),
                 'uses_frame' => $held->usesFrame,
-                'edit_url' => $held->editUrl,
+                'edit_url' => $editable ? $held->editUrl : null,
             ],
             'wired' => $mail['mail'] === PaymentReminder::KEY
                 || (ActionMail::tryFrom((string) $mail['mail'])?->isWired() ?? false),
@@ -403,7 +471,7 @@ final class MailRoutes
     /**
      * `POST /events/{id}/mail/templates`: a new, empty draft template of the event, assigned to no point (the
      * screen's unassigned templates); no point's template changes and no point switches off
-     * (`Api\MailTemplates::createDraft()`). Full access, like the other mail routes. [UNAPPROVED N1184]
+     * (`Api\MailTemplates::createDraft()`). Full access or the template edit action (D4). [UNAPPROVED N1184]
      *
      * @param \WP_REST_Request<array<string, mixed>> $request
      */
@@ -419,7 +487,8 @@ final class MailRoutes
 
     /**
      * `POST /events/{id}/mail/points/{mail}/template`: a new, empty draft template for the sending point,
-     * assigned to it, the point switched off (`Api\MailTemplates`). Full access, like the settings abilities.
+     * assigned to it, the point switched off (`Api\MailTemplates`). Full access or the action-mail edit
+     * action (D6), like the settings abilities.
      * [UNAPPROVED N1177]
      *
      * @param \WP_REST_Request<array<string, mixed>> $request

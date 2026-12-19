@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Kalaka\Mail\Body;
 
+use Kalaka\Admin\Api\AdminAccess;
+use Kalaka\Foundation\Api\Error\PermissionDenied;
 use Kalaka\Foundation\Api\Error\RuleViolation;
+use Kalaka\Mail\Api\MailAccess;
 use Kalaka\Mail\Catalogue\ActionMailRepository;
 
 /**
@@ -20,6 +23,10 @@ use Kalaka\Mail\Catalogue\ActionMailRepository;
  * - REST (the block editor): `MailRestController` refuses a delete, and `rest_pre_insert_kalaka_mail` an
  *   update that sets another status or another event, both before anything is stored, with
  *   `kalaka_mail_in_use` (409) and `RuleViolation`'s text with the reason `IN_USE`.
+ * - A grantee (a logged-in user without full access) never moves a template to another event, on any
+ *   path: its event is set when it is made. Trashing or deleting one they may not edit is refused too;
+ *   the REST post capabilities already refuse the editor's edit, publish and trash of a used template
+ *   for the template edit action (D4, `Api\MailAccess`).
  */
 final class BodyInUse
 {
@@ -46,7 +53,7 @@ final class BodyInUse
      */
     public static function onPreTrash(mixed $trash, \WP_Post $post): mixed
     {
-        return $post->post_type === MailPosts::POST_TYPE && self::inUse($post->ID) ? false : $trash;
+        return $post->post_type === MailPosts::POST_TYPE && self::refused($post->ID) ? false : $trash;
     }
 
     /**
@@ -56,7 +63,43 @@ final class BodyInUse
      */
     public static function onPreDelete(mixed $delete, \WP_Post $post): mixed
     {
-        return $post->post_type === MailPosts::POST_TYPE && self::inUse($post->ID) ? false : $delete;
+        return $post->post_type === MailPosts::POST_TYPE && self::refused($post->ID) ? false : $delete;
+    }
+
+    /** Whether trashing or deleting the body is refused: a switched-on point uses it, or the saver may not edit it. */
+    private static function refused(int $postId): bool
+    {
+        return self::inUse($postId) || self::granteeMayNotEdit($postId);
+    }
+
+    /** Whether a logged-in user without full access may not edit this template (a used one for D4, another event's). */
+    private static function granteeMayNotEdit(int $postId): bool
+    {
+        $userId = get_current_user_id();
+
+        return $userId > 0
+            && !AdminAccess::userIsFull($userId)
+            && !(new MailAccess())->canEditPost($userId, $postId);
+    }
+
+    /** Whether a logged-in user without full access is moving the template to another event (or none). */
+    private static function granteeMovesEvent(int $postId, mixed $value): bool
+    {
+        $userId = get_current_user_id();
+        if ($userId < 1 || AdminAccess::userIsFull($userId)) {
+            return false;
+        }
+        $stored = (new MailPosts())->eventOf($postId);
+        if ($stored !== null) {
+            return !(is_scalar($value) && (string) $value === (string) $stored);
+        }
+        // First assignment (the template is being made): only the event's own editors may set it.
+        if (!is_scalar($value) || preg_match('/\A[1-9][0-9]*\z/', (string) $value) !== 1) {
+            return true;
+        }
+        $rights = (new MailAccess())->rights($userId, (int) $value);
+
+        return !$rights['edit_templates'] && !$rights['edit_action_mails'];
     }
 
     /**
@@ -96,7 +139,7 @@ final class BodyInUse
             return $prepared;
         }
         $id = (int) ($prepared->ID ?? 0);
-        if ($id <= 0 || !self::inUse($id)) {
+        if ($id <= 0) {
             return $prepared;
         }
         $status = $prepared->post_status ?? null;
@@ -105,8 +148,12 @@ final class BodyInUse
             ? $meta[MailPosts::META_EVENT_ID]
             : null;
         $stored = (new MailPosts())->eventOf($id);
-        if ((is_string($status) && $status !== 'publish') || ($event !== null && (int) $event !== $stored)) {
+        $eventChanged = $event !== null && (int) $event !== $stored;
+        if (self::inUse($id) && ((is_string($status) && $status !== 'publish') || $eventChanged)) {
             return self::error();
+        }
+        if ($eventChanged && self::granteeMovesEvent($id, $event)) {
+            return (new PermissionDenied())->toWpError();
         }
 
         return $prepared;
@@ -125,7 +172,7 @@ final class BodyInUse
         $stored = (new MailPosts())->eventOf($objectId);
         $same = is_scalar($value) && $stored !== null && (string) $value === (string) $stored;
 
-        return !$same && self::inUse($objectId) ? false : $check;
+        return !$same && (self::inUse($objectId) || self::granteeMovesEvent($objectId, $value)) ? false : $check;
     }
 
     /**
@@ -139,7 +186,7 @@ final class BodyInUse
             return $check;
         }
 
-        return self::inUse($objectId) ? false : $check;
+        return self::inUse($objectId) || self::granteeMovesEvent($objectId, null) ? false : $check;
     }
 
     /** Whether a switched-on action mail of the body's event uses the body. */

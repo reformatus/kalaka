@@ -7,6 +7,8 @@ namespace Kalaka\Mail\Api;
 use Kalaka\Admin\Api\AdminAccess;
 use Kalaka\Events\Api\Events;
 use Kalaka\Foundation\Api\Actor\Actor;
+use Kalaka\Foundation\Api\Actor\CliActor;
+use Kalaka\Foundation\Api\Actor\UserActor;
 use Kalaka\Foundation\Api\Error\InvalidInput;
 use Kalaka\Foundation\Api\Error\NotFound;
 use Kalaka\Foundation\Api\Error\PermissionDenied;
@@ -68,18 +70,22 @@ final class MailTemplates
 
     /**
      * An empty draft template of the event, assigned to no point: no point's template changes and no point
-     * switches off. Full access only, like the mail screens' other writes and reads; a point's own template is
+     * switches off. Full access, or the template edit action on the event (D4); a point's own template is
      * `createFor()`. [UNAPPROVED N1184]
      *
      * @return array{id: int, edit_url: string} the new post and its edit URL
      * @throws NotFound when there is no such event
-     * @throws PermissionDenied without full access
+     * @throws PermissionDenied without full access or the action on the event
      * @throws SystemFailure when WordPress does not make the post
      */
     public function createDraft(int $eventId, Actor $actor): array
     {
         $this->events->find($eventId) ?? throw new NotFound();
-        if (!AdminAccess::isFull($actor)) {
+        $userId = $actor instanceof UserActor || $actor instanceof CliActor ? $actor->userId : null;
+        if (
+            !AdminAccess::isFull($actor)
+            && !($userId !== null && $userId > 0 && (new MailAccess())->rights($userId, $eventId)['edit_templates'])
+        ) {
             throw new PermissionDenied();
         }
 

@@ -14,6 +14,7 @@ use Kalaka\Foundation\Api\UseCase\AdminUseCase;
 use Kalaka\Foundation\Api\UseCase\Context;
 use Kalaka\Mail\Api\ActionMail;
 use Kalaka\Mail\Api\ActionMailSettings;
+use Kalaka\Mail\Api\MailAccess;
 use Kalaka\Mail\Api\PaymentReminder;
 
 /**
@@ -22,7 +23,7 @@ use Kalaka\Mail\Api\PaymentReminder;
  * "Words": one to one), and only a published body switches a mail on: any body of the event may be assigned, a
  * draft included, and a mail switched off may keep one that is no longer published. Unassigning or swapping the
  * body of a mail that is on switches it off, unless the call says `enabled` itself.
- * Site-level, like every Mail use case: only full access, WP-CLI and the system run it.
+ * An event use case carried by `MailAccess::EDIT_ACTION_MAILS` (D6), or full access, WP-CLI and the system.
  * [UNAPPROVED N1178]
  *
  * It reads no WordPress data in its transaction: the body's facts (`MailBody`) are read before the run and
@@ -85,14 +86,14 @@ final class UpdateActionMail implements AdminUseCase
         ];
     }
 
-    public function action(): ?string
+    public function action(): string
     {
-        return null;
+        return MailAccess::EDIT_ACTION_MAILS;
     }
 
     public function event(array $input): ?int
     {
-        return null;
+        return isset($input['event_id']) && is_numeric($input['event_id']) ? (int) $input['event_id'] : null;
     }
 
     public function targets(array $input): array
