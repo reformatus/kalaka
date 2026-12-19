@@ -471,7 +471,7 @@ final class MailRoutes
     /**
      * `POST /events/{id}/mail/templates`: a new, empty draft template of the event, assigned to no point (the
      * screen's unassigned templates); no point's template changes and no point switches off
-     * (`Api\MailTemplates::createDraft()`). Full access or the template edit action (D4). [UNAPPROVED N1184]
+     * (`Api\MailTemplates::createDraft()`). Full access or the template edit action (D4).
      *
      * @param \WP_REST_Request<array<string, mixed>> $request
      */

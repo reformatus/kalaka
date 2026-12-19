@@ -565,7 +565,7 @@ final class EventPage
             'troubled' => $rights['overview'] ? (new Deliveries())->troubled($event->id) : [],
             'batches' => $rights['overview'] ? (new ManualMails())->batches($event->id) : [],
             // The clear act is offered only while `ClearEventMail` would run, the same check the route's `can` uses;
-            // the use case refuses again. Clearing stays full access's (D10). [UNAPPROVED N1284]
+            // the use case refuses again. Clearing stays full access's (D10).
             'canClear' => $rights['full'] && MailHold::mayClear($event),
             'reminder' => [
                 'enabled' => $rights['view_action_mails']

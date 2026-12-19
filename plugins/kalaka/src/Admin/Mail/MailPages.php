@@ -20,7 +20,7 @@ use Kalaka\Mail\Api\MailAccess;
  * own menu item, and the site's „Kaláka › Levelezés” page the paused banner names. Both are empty containers plus
  * a configuration; every read and act goes through `kalaka-admin/v1` and the abilities, so the page decides no
  * access: the site page is full access's, an event page shows the sections its visitor's mail actions allow
- * (D15), and a visitor with none gets the refusal. [UNAPPROVED N271] The one
+ * (D15), and a visitor with none gets the refusal. The one
  * exception is the sender page's settings form (the hourly budget, owner ruling 8.6): WordPress's own settings
  * form, printed here in PHP after the app's mount, and its notices (`settings_errors()`), because the budget is a
  * setting and not a state.
