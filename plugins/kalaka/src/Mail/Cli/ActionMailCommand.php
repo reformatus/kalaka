@@ -203,7 +203,7 @@ final class ActionMailCommand
                 throw $error;
             }
 
-            $id = self::save($existing, $eventId, $content, $title);
+            $id = self::save($existing, $eventId, $content, $title, AdminAccess::isFull($actor));
             if ($existing === null) {
                 try {
                     $input = ['event_id' => $eventId, 'mail' => $action, 'body_id' => $id];
@@ -261,10 +261,12 @@ final class ActionMailCommand
      *
      * @throws CommandFailure when WordPress does not store it as given
      */
-    private static function save(?int $existing, int $eventId, string $content, ?string $title): int
+    private static function save(?int $existing, int $eventId, string $content, ?string $title, bool $trusted): int
     {
-        // Full access is trusted like `unfiltered_html`: the content is stored as written (as the layout is).
-        $kses = has_filter('content_save_pre', 'wp_filter_post_kses') !== false;
+        // Full access is trusted like `unfiltered_html`: the content is stored as written (as the layout
+        // is). A grantee's content keeps WordPress's kses filtering, and the check below refuses whatever
+        // it would change (D12).
+        $kses = $trusted && has_filter('content_save_pre', 'wp_filter_post_kses') !== false;
         $entities = has_filter('content_save_pre', 'convert_invalid_entities');
         if ($kses) {
             kses_remove_filters();

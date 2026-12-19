@@ -13,12 +13,14 @@ use Kalaka\Foundation\Api\Actor\UserActor;
 use Kalaka\Foundation\Api\Entry\Boundary;
 use Kalaka\Foundation\Api\Error\NotFound;
 use Kalaka\Foundation\Api\Error\PermissionDenied;
+use Kalaka\Mail\Api\MailAccess;
 
 /**
  * The mail screens (prototype, unapproved as a whole): the event's „Levelek” page, a submenu item of the event's
  * own menu item, and the site's „Kaláka › Levelezés” page the paused banner names. Both are empty containers plus
  * a configuration; every read and act goes through `kalaka-admin/v1` and the abilities, so the page decides no
- * access: the reads are full access's, and a visitor without it gets the refusal. [UNAPPROVED N271] The one
+ * access: the site page is full access's, an event page shows the sections its visitor's mail actions allow
+ * (D15), and a visitor with none gets the refusal. The one
  * exception is the sender page's settings form (the hourly budget, owner ruling 8.6): WordPress's own settings
  * form, printed here in PHP after the app's mount, and its notices (`settings_errors()`), because the budget is a
  * setting and not a state.
@@ -48,11 +50,32 @@ final class MailPages
         . 'c2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiIGZvbnQtc2l6ZT0iMTkiIGZpbGw9'
         . 'ImJsYWNrIj5LPC90ZXh0Pjwvc3ZnPg==';
 
-    /** `admin_menu`, after the grid's own menu so the event's menu item exists. Full access only. */
+    /**
+     * `admin_menu`, after the grid's own menu so the event's menu item exists. Full access gets the site
+     * page and every event's; a grantee gets only the events whose mail page their actions open (D15):
+     * never the site-wide „Levelezés” page, and `kalaka_manual_mail` alone opens none.
+     */
     public static function menu(): void
     {
         $userId = get_current_user_id();
-        if (!Access::mayReachAdmin($userId) || !(new Access())->isFull(new UserActor($userId))) {
+        if (!Access::mayReachAdmin($userId)) {
+            return;
+        }
+        if (!(new Access())->isFull(new UserActor($userId))) {
+            $mail = new MailAccess();
+            foreach ((new Events())->notArchived() as $event) {
+                if ($mail->canReachMailPage($userId, $event->id)) {
+                    add_submenu_page(
+                        GridPage::slug($event),
+                        Texts::EVENT_PAGE,
+                        Texts::EVENT_PAGE,
+                        'read',
+                        self::slug($event),
+                        [self::class, 'render']
+                    );
+                }
+            }
+
             return;
         }
         // A new top-level item with its own submenu: the item lands on the „Levelezés” page and its submenu holds
@@ -177,15 +200,20 @@ final class MailPages
 
     /**
      * @throws NotFound for an event that does not exist
-     * @throws PermissionDenied without full access
+     * @throws PermissionDenied without full access (the site page, the levélkeret), or without a mail
+     *     section on the event (its page; `EventPage` decides again)
      */
     private static function html(): string
     {
         $userId = get_current_user_id();
-        if (!(new Access())->isFull(new UserActor($userId))) {
+        $full = (new Access())->isFull(new UserActor($userId));
+        $page = self::page();
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a read, the same one `EventPage` makes
+        $view = isset($_GET['view']) ? sanitize_key(wp_unslash($_GET['view'])) : '';
+        if (!$full && ($page === null || $page === 0 || $view === 'layout')) {
             throw new PermissionDenied();
         }
-        $page = self::page() ?? throw new NotFound();
+        $page ??= throw new NotFound();
         $config = [
             'rest' => '/' . self::NAMESPACE,
             'adminUrl' => admin_url(),

@@ -91,10 +91,15 @@ reached; the grant defines who holds the view.**
   REST or WP-CLI. On multisite, super admins pass every check.
 - **Actions that are not a column** (withdraw, remove, admit, confirm without
   payment, record money, view money, answer a request, send a manual mail,
-  regenerate link, notes, audit history) are carried by the grant, never by
-  WordPress roles. Modules declare them
+  view the mail overview, view mail templates, edit mail templates, view the
+  action mails, edit the action mails, regenerate link, notes, audit history)
+  are carried by the grant, never by WordPress roles. Modules declare them
   ([Modules](modules-and-extensions.md#the-module-interface)); a grant lists
-  them one by one, with no default bundles yet.
+  them one by one, with no default bundles yet. Where an area has something
+  to see and something to change, it gets a `view_…` and an `edit_…` action,
+  and the edit action includes the view action, as recording money includes
+  viewing it; one-off acts (sending, confirming, admitting) stay single
+  actions.
 - **A grant holds a use case only by name:** the use case names an action the
   grant carries, or it is a field change with at least one target; either way
   every target is inside the grant's view. Anything else is full access only.

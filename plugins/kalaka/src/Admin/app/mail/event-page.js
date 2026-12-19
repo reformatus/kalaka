@@ -168,6 +168,7 @@ export function bindReminderSettings( button ) {
 		openModal( ( close ) => (
 			<ReminderSettingsModal
 				texts={ config.texts }
+				readOnly={ Boolean( config.reminder && config.reminder.can_edit === false ) }
 				enabled={ Boolean( config.reminder && config.reminder.enabled ) }
 				initial={ ( config.reminder && config.reminder.moments ) || [] }
 				previewCount={ ( moments ) => reminderPreviewCount( moments ) }
@@ -395,9 +396,11 @@ export function TroubledWindow( { close } ) {
 				) : (
 					<ReadState data={ data } />
 				) }
-				<p>
-					<a href={ config.urls.sender }>{ texts.senderLink }</a>
-				</p>
+				{ config.urls.sender ? (
+					<p>
+						<a href={ config.urls.sender }>{ texts.senderLink }</a>
+					</p>
+				) : null }
 			</div>
 			<div className="kalaka-modal-actions">
 				<Button variant="primary" onClick={ close }>

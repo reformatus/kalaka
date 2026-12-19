@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Kalaka\Mail;
 
 use Kalaka\Admin\Api\Abilities;
-use Kalaka\Admin\Api\AdminAccess;
 use Kalaka\Forms\Api\BlockHost;
 use Kalaka\Foundation\Api\Entry\Boundary;
 use Kalaka\Foundation\Api\Module\AbstractModule;
 use Kalaka\Foundation\Api\Module\Contributions;
 use Kalaka\Foundation\Api\Module\Schema;
 use Kalaka\Foundation\Api\UseCase\Runner;
+use Kalaka\Mail\Api\MailAccess;
 use Kalaka\Mail\Api\MailQueue;
 use Kalaka\Mail\Api\ManualMails;
 use Kalaka\Mail\Body\BodyCheck;
@@ -213,11 +213,20 @@ SQL;
 
     /**
      * The per-event actions grants may carry (foundation.md, "Views and grants"): sending a manual mail to
-     * registrations inside the grant's view (`kalaka/send-manual-mail`).
+     * registrations inside the grant's view (`kalaka/send-manual-mail`), and the mail area's own actions
+     * (spec #435, D1–D6): the overview, seeing and editing templates, and seeing and editing the action
+     * mails. The edit actions include their views; no other action includes another (D8).
      */
     public function capabilities(): array
     {
-        return [ManualMails::GRANT_ACTION];
+        return [
+            ManualMails::GRANT_ACTION,
+            MailAccess::VIEW_OVERVIEW,
+            MailAccess::VIEW_TEMPLATES,
+            MailAccess::EDIT_TEMPLATES,
+            MailAccess::VIEW_ACTION_MAILS,
+            MailAccess::EDIT_ACTION_MAILS,
+        ];
     }
 
     public function contribute(Contributions $to): void
@@ -237,6 +246,9 @@ SQL;
             Boundary::background('mail sender', static fn (): mixed => $sender->send());
         });
         add_action('init', [$this, 'register']);
+        // The per-post mail capabilities and the post type's coarse primitives (`Api\MailAccess`).
+        add_filter('map_meta_cap', [MailAccess::class, 'metaCaps'], 10, 4);
+        add_filter('user_has_cap', [MailAccess::class, 'userHasCap'], 10, 4);
         add_action('rest_api_init', [MailRoutes::class, 'register']);
         // The hourly budget as a WordPress setting over the sender's state row. [UNAPPROVED N1188]
         add_action('admin_init', [BudgetSetting::class, 'register']);
@@ -252,8 +264,10 @@ SQL;
     /**
      * The Mail use cases as abilities, each the one entry a screen and the command line share. The two that read
      * WordPress data first make their use case per call (`prepared()`, the same call the PHP entries make).
-     * Every one is site-level and full access's, except the manual send, which a grant carries. The labels and
-     * descriptions are drafts for the lektor. [UNAPPROVED T510, T511, T512, T513, T514, T515, T516]
+     * The point settings, the reminder moments and the manual send are event use cases a grant can carry
+     * (`MailAccess::EDIT_ACTION_MAILS`, `ManualMails::GRANT_ACTION`); every other one is site-level and
+     * full access's. The labels and descriptions are drafts for the lektor.
+     * [UNAPPROVED T510, T511, T512, T513, T514, T515, T516]
      */
     private function registerAbilities(): void
     {
@@ -330,12 +344,15 @@ SQL;
 
     /**
      * Mail bodies are edited in the block editor (mail.md, "Content"; the event's layout is raw HTML, not a
-     * post) by full access only, like forms: every capability, REST reads included (`MailRestController`),
-     * needs `kalaka_full_access`. No admin menu item; its labels mirror `kalaka_form`'s.
+     * post). The meta capabilities name the mail's own (`MailAccess::*_POST_META`, never
+     * `kalaka_full_access`, so full access stays a plain capability and never a capability name posts
+     * remember, as with forms); the `map_meta_cap` filter (`Api\MailAccess`) decides each of them per
+     * post for a grantee, and the primitive capabilities name the mail's own, which a holder of the
+     * matching grant action on any event holds as a whole. No admin
+     * menu item; its labels mirror `kalaka_form`'s.
      */
     private function registerPostType(): void
     {
-        $full = AdminAccess::FULL_ACCESS;
         register_post_type(MailPosts::POST_TYPE, [
             'public' => false,
             // Owner 2026-11-16: a mail body is a "levélsablon"; the labels mirror kalaka_form's approved ones.
@@ -370,21 +387,31 @@ SQL;
             'supports' => ['title', 'editor', 'revisions', 'custom-fields'],
             'map_meta_cap' => false,
             'capabilities' => [
-                'edit_post' => $full,
-                'read_post' => $full,
-                'delete_post' => $full,
-                'edit_posts' => $full,
-                'edit_others_posts' => $full,
-                'delete_posts' => $full,
-                'publish_posts' => $full,
-                'read_private_posts' => $full,
-                'create_posts' => $full,
+                // Distinct names, never the full-access capability: with `map_meta_cap` off WordPress
+                // rewrites the asked meta cap to this name before the `map_meta_cap` filter, which is
+                // how `MailAccess` tells an edit, a read and a delete apart.
+                'edit_post' => MailAccess::EDIT_POST_META,
+                'read_post' => MailAccess::READ_POST_META,
+                'delete_post' => MailAccess::DELETE_POST_META,
+                'edit_posts' => MailAccess::EDIT_POSTS,
+                'edit_others_posts' => MailAccess::EDIT_OTHERS_POSTS,
+                'delete_posts' => MailAccess::DELETE_POSTS,
+                'delete_others_posts' => MailAccess::DELETE_OTHERS_POSTS,
+                'delete_private_posts' => MailAccess::DELETE_PRIVATE_POSTS,
+                'delete_published_posts' => MailAccess::DELETE_PUBLISHED_POSTS,
+                'edit_private_posts' => MailAccess::EDIT_PRIVATE_POSTS,
+                'edit_published_posts' => MailAccess::EDIT_PUBLISHED_POSTS,
+                'publish_posts' => MailAccess::PUBLISH_POSTS,
+                'read_private_posts' => MailAccess::READ_PRIVATE_POSTS,
+                'create_posts' => MailAccess::CREATE_POSTS,
             ],
         ]);
     }
 
     /**
-     * The event of a mail document, as post meta in REST for full access only; called by `register()`.
+     * The event of a mail document and whether its template uses the levélkeret, as post meta in REST;
+     * called by `register()`. Both follow who may edit the template (`Api\MailAccess`): the event is set
+     * when the template is made and written once, the flag by the template's editor (D4, D6).
      *
      * @internal
      */
@@ -394,8 +421,7 @@ SQL;
             'type' => 'integer',
             'single' => true,
             'show_in_rest' => true,
-            'auth_callback' => static fn (bool $allowed, string $metaKey, int $postId, int $userId): bool
-                => user_can($userId, AdminAccess::FULL_ACCESS),
+            'auth_callback' => [MailAccess::class, 'eventMetaAuth'],
         ]);
         // Whether the levélkeret wraps the template: the template's own flag, true until set.
         register_post_meta(MailPosts::POST_TYPE, MailPosts::META_USES_FRAME, [
@@ -403,8 +429,7 @@ SQL;
             'single' => true,
             'default' => true,
             'show_in_rest' => true,
-            'auth_callback' => static fn (bool $allowed, string $metaKey, int $postId, int $userId): bool
-                => user_can($userId, AdminAccess::FULL_ACCESS),
+            'auth_callback' => [MailAccess::class, 'frameMetaAuth'],
         ]);
     }
 

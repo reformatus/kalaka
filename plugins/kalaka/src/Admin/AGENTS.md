@@ -123,8 +123,10 @@ settings ([Core modules](../../../../docs/architecture/modules-and-extensions.md
   the grid shows it as „–”. It is never a filter term or a counted-members column. A grid row carries
   `awaits_answer` as true, false or null (N/A) from the same expression in the page's one statement, whether or not
   the view lists the column.
-- The mail pages (`Mail\MailPages`, `app/mail/`) are full access's and decide no
-  access: they show only what the mail reads return, every change is an ability
+- The mail pages (`Mail\MailPages`, `app/mail/`) decide no access: the site page
+  is full access's, an event page shows only the sections the visitor's mail
+  grant actions allow on that event (`Mail\Api\MailAccess`, D15; `kalaka_manual_mail`
+  alone opens none) and every change is an ability
   call, and the page reads again after it; a typed or chosen draft is dropped
   only when its act succeeded. The one exception is the hourly budget: the site
   page's PHP settings form posts it to `options.php`, and `Mail\Pause\BudgetSetting`

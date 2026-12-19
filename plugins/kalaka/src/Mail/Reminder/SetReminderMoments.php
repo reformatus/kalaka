@@ -8,13 +8,15 @@ use Kalaka\Events\Api\Events;
 use Kalaka\Foundation\Api\Error\NotFound;
 use Kalaka\Foundation\Api\UseCase\AdminUseCase;
 use Kalaka\Foundation\Api\UseCase\Context;
+use Kalaka\Mail\Api\MailAccess;
 use Kalaka\Mail\Api\PaymentReminder;
 
 /**
  * Saves one event's payment-reminder moments (D2, D10): the dialog's rows, judged by `ReminderMoment::list()`
- * (D11's refusals) and stored in sending order in `kalaka_reminders`. Site-level, like every Mail use case:
- * only full access, WP-CLI and the system run it. Saving changes no delivery: the next periodic run queues
- * what the new rows make due (D12), and the screen warns first when that is anything (D13).
+ * (D11's refusals) and stored in sending order in `kalaka_reminders`. An event use case carried by
+ * `MailAccess::EDIT_ACTION_MAILS` (D6), or full access, WP-CLI and the system. Saving changes no
+ * delivery: the next periodic run queues what the new rows make due (D12), and the screen warns first
+ * when that is anything (D13).
  */
 final class SetReminderMoments implements AdminUseCase
 {
@@ -44,14 +46,14 @@ final class SetReminderMoments implements AdminUseCase
         ];
     }
 
-    public function action(): ?string
+    public function action(): string
     {
-        return null;
+        return MailAccess::EDIT_ACTION_MAILS;
     }
 
     public function event(array $input): ?int
     {
-        return null;
+        return isset($input['event_id']) && is_numeric($input['event_id']) ? (int) $input['event_id'] : null;
     }
 
     public function targets(array $input): array

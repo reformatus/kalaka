@@ -40,7 +40,13 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   delivery from its send batch (`Body\ManualMailComposer`) and every other as
   an action mail (`Body\ActionMailComposer`).
 - A mail body is a `kalaka_mail` post of one event (`kalaka_event_id`),
-  edited in the block editor by full access only; its blocks are content and
+  edited in the block editor by full access, by the event's
+  `kalaka_edit_mail_templates` action for a template no point uses and by its
+  `kalaka_edit_action_mails` action for one a point uses (`Api\MailAccess`:
+  the per-post capabilities, the five actions declared beside
+  `kalaka_manual_mail`, the map_meta_cap/user_has_cap filters, and the
+  overview/view split of the page; a grantee's save is kses-filtered as for a
+  user without `unfiltered_html`); its blocks are content and
   the condition blocks, never a field block or a form-only block (refused
   at save, `field_in_document`, `form_block_in_document`). An event's layout is raw HTML
   with `{{content}}` exactly once and otherwise only typed `{{key}}` placeholders of the values
@@ -54,7 +60,8 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   layout live in Mail's tables (`kalaka_action_mails`, `kalaka_mail_layouts`),
   never in post meta, with one exception: whether the layout (the levélkeret)
   wraps a mail is a property of its template, the post meta `kalaka_uses_frame`
-  (`MailPosts::usesFrame()`, true until set, full access writes it), read by
+  (`MailPosts::usesFrame()`, true until set, the template's editor writes it
+  per D4/D6), read by
   `MailRenderer::renderBody()` for an action mail and a manual mail alike; no
   action mail setting and no manual send carries it. A body serves one action mail only (mail.md, "Words":
   `UpdateActionMail` refuses another mail's body, and `body_id` is unique).
@@ -270,11 +277,14 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   saving user (a refusal is a settings error with the use case's text), `pre_update_option` hands back the old
   value so a save through it writes no option row (the filters exist on the admin side only), and the group's
   capability is full access.
-- Every Mail use case is site-level: only the system, WP-CLI and full access
-  run it, except `kalaka/send-manual-mail`, an event use case carried by the
-  grant action `kalaka_manual_mail` (`Api\ManualMails::GRANT_ACTION`) for the registrations its `selection` names,
-  which must all be inside the grant's view: listed codes, or the rows of a view the holder holds that the grid's
-  filters and search leave.
+- The Mail use cases are site-level (only the system, WP-CLI and full access
+  run them), except three event use cases a grant can carry:
+  `kalaka/send-manual-mail`, carried by `kalaka_manual_mail`
+  (`Api\ManualMails::GRANT_ACTION`) for the registrations its `selection` names,
+  which must all be inside the grant's view (listed codes, or the rows of a view the holder holds that the grid's
+  filters and search leave); and `kalaka/update-action-mail` and
+  `kalaka/set-reminder-moments`, carried by `kalaka_edit_action_mails`
+  (`Api\MailAccess::EDIT_ACTION_MAILS`).
 - A manual mail is one send batch (`Manual\MailBatch`, `kalaka_mail_batches`)
   and its members (`kalaka_mail_batch_members`: a code and an outcome, queued
   or skipped because it is not registered (withdrawn, removed or waitlisted); never an address, a name or rendered
@@ -343,7 +353,10 @@ bodies, the renderer, the per-event action-mail catalogue and the manual mail.
   (`prepared()`). `kalaka/queue-payment-reminders` is no ability: only the
   periodic step runs it, as the system. The screens' reads are `Rest\MailRoutes` under
   `kalaka-admin/v1`: delivery only, with every rule the use case's or an `Api`
-  read's own. They are for full access, except the manual mail's preview: its gate
+  read's own. The site-wide sender read is for full access; an event read or write is gated by the event
+  right it serves (`Api\MailAccess`: overview for the troubled list and batches, template edit for a new
+  unassigned template, action-mail edit for a point's new template and the reminder preview, any mail
+  section for the filtered event read), except the manual mail's preview: its gate
   is `Access::mayReachAdmin()` and `Api\ManualMails::preview()` runs
   `AdminAccess::check()` before the plan, so an unknown code and a code outside the
   view give the same refusal, and the event's existence is looked for after it. The preview takes the same

@@ -128,7 +128,8 @@ export function ImmediateModal( { texts, count, variant, onConfirm, close } ) {
  * The moments dialog. `initial` is the stored (or default) list as `{ days_before, time }` rows;
  * `previewCount( moments )` answers D13's number for rows not yet saved, used only while the point is
  * on (`enabled`); `saveMoments( moments )` saves through the server. A refused save shows the server's
- * or D11's text and keeps the dialog.
+ * or D11's text and keeps the dialog. With `readOnly` (a viewer of the action mails, #435) the rows only
+ * show: no editing, no add, no save.
  */
 export function ReminderSettingsModal( {
 	texts,
@@ -136,6 +137,7 @@ export function ReminderSettingsModal( {
 	initial,
 	previewCount,
 	saveMoments,
+	readOnly = false,
 	close,
 } ) {
 	const [ rows, setRows ] = useState(
@@ -157,6 +159,9 @@ export function ReminderSettingsModal( {
 	};
 
 	const save = async () => {
+		if ( readOnly ) {
+			return;
+		}
 		const refusal = validateReminderRows( rows, texts );
 		if ( refusal ) {
 			setError( refusal );
@@ -196,6 +201,7 @@ export function ReminderSettingsModal( {
 							min="0"
 							max="365"
 							step="1"
+							disabled={ readOnly }
 							aria-label={ texts.reminderDaysField }
 							value={ row.days }
 							onChange={ ( event ) =>
@@ -205,6 +211,7 @@ export function ReminderSettingsModal( {
 						<span>{ texts.reminderRowMid }</span>
 						<input
 							type="time"
+							disabled={ readOnly }
 							aria-label={ texts.reminderTimeField }
 							value={ row.time }
 							onChange={ ( event ) =>
@@ -216,7 +223,7 @@ export function ReminderSettingsModal( {
 							icon={ trash }
 							aria-label={ texts.reminderRemove }
 							title={ texts.reminderRemove }
-							disabled={ rows.length === 1 }
+							disabled={ readOnly || rows.length === 1 }
 							onClick={ () =>
 								setRows( rows.filter( ( _row, i ) => i !== index ) )
 							}
@@ -224,24 +231,28 @@ export function ReminderSettingsModal( {
 					</div>
 				) ) }
 			</fieldset>
-			<Button
-				variant="secondary"
-				onClick={ () => setRows( [ ...rows, { days: '', time: '' } ] ) }
-			>
-				{ texts.reminderAdd }
-			</Button>
+			{ ! readOnly && (
+				<Button
+					variant="secondary"
+					onClick={ () => setRows( [ ...rows, { days: '', time: '' } ] ) }
+				>
+					{ texts.reminderAdd }
+				</Button>
+			) }
 			{ error && <p role="alert">{ error }</p> }
 			<div className="kalaka-modal-actions">
-				<Button
-					variant="primary"
-					onClick={ save }
-					disabled={ busy }
-					// The focus stays here while busy, so the warning window can give it back.
-					accessibleWhenDisabled
-					isBusy={ busy }
-				>
-					{ texts.save }
-				</Button>
+				{ ! readOnly && (
+					<Button
+						variant="primary"
+						onClick={ save }
+						disabled={ busy }
+						// The focus stays here while busy, so the warning window can give it back.
+						accessibleWhenDisabled
+						isBusy={ busy }
+					>
+						{ texts.save }
+					</Button>
+				) }
 				<Button variant="tertiary" onClick={ close } disabled={ busy }>
 					{ texts.cancel }
 				</Button>

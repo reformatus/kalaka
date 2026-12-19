@@ -87,6 +87,10 @@ safe.
   off and has its own template. Assigning or swapping a template switches the
   point off; a point cannot be switched on with an unpublished template, and a
   template a switched-on point uses cannot be unpublished, trashed or moved.
+  Seeing the points is the `kalaka_view_action_mails` grant action, switching
+  them and assigning their templates the `kalaka_edit_action_mails` one (full
+  access may do both); the reminder's moments are saved with the edit action
+  too, and seen with the view one.
 - **No set-password link in Kaláka's mail.** A new account is verified
   through WordPress's own new-user mail
   ([Registrations](registrations-and-identity.md#accounts-on-the-registration-form)):
@@ -140,7 +144,14 @@ activated.**
 ## Content
 
 - **Every template is edited in the block editor** and stored as a block
-  document (`kalaka_mail` posts), by full access only. **Blocks in a template
+  document (`kalaka_mail` posts): by full access, by the event's
+  `kalaka_edit_mail_templates` action for a template no action mail point
+  uses, and by its `kalaka_edit_action_mails` action for one a point uses
+  (switched on or off); seeing the templates is the `kalaka_view_mail_templates`
+  action (the edit ones include it) and, for a used template, also the
+  `kalaka_view_action_mails` one. A grantee's save goes through WordPress's
+  kses filtering for a user without `unfiltered_html`; full access keeps
+  unfiltered saving. **Blocks in a template
   are content and conditions,** never form fields. The layout is a raw HTML
   wrapper with one content placeholder; besides it, only typed `{{key}}`
   placeholders of values every mail's context holds (the recipient's, the

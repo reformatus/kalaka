@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Kalaka\Admin\Mail;
 
 use Kalaka\Events\Api\Event;
+use Kalaka\Foundation\Api\Error\PermissionDenied;
 use Kalaka\Mail\Api\ActionMailSetting;
 use Kalaka\Mail\Api\ActionMailSettings;
 use Kalaka\Mail\Api\BatchInfo;
 use Kalaka\Mail\Api\Deliveries;
 use Kalaka\Mail\Api\EventMailStats;
+use Kalaka\Mail\Api\MailAccess;
 use Kalaka\Mail\Api\MailBodies;
 use Kalaka\Mail\Api\MailBodyInfo;
 use Kalaka\Mail\Api\MailHold;
@@ -22,8 +24,11 @@ use Kalaka\Mail\Api\TroubledDelivery;
  * tabs. The „Áttekintés” box (the figures in one row, the failures and the group mails each behind a window, the
  * clear act), „Küldési pontok”, „Hozzá nem rendelt sablonok”, then „Levélkeret”, which opens the same admin page with
  * `&view=layout`. Every act and every read is the server's: this class only lays out what `Mail\Api` reports, so no
- * rule is copied here. The client does only the dynamic parts (`app/mail/event-page.js`): the switch, the choose
- * dialog, the X, the two new-template buttons, the two windows, the clear and the layout save. Words are `Texts`'
+ * rule is copied here. A grantee sees only the sections their mail actions allow (D15: the overview with D2, the
+ * points' templates with D3 and their settings with D5/D6, the unassigned templates with D3/D4, the levélkeret
+ * never), each act only with its edit action; the server decides every call again. The client does only the
+ * dynamic parts (`app/mail/event-page.js`): the switch, the choose dialog, the X, the two new-template buttons,
+ * the two windows, the clear and the layout save. Words are `Texts`'
  * constants. [UNAPPROVED N1280 N1296]
  *
  * The look is WordPress's own (the owner's 2026-11-28 rework): the page's thin stylesheet
@@ -32,26 +37,64 @@ use Kalaka\Mail\Api\TroubledDelivery;
  */
 final class EventPage
 {
-    /** The overview, the points, the unassigned list, or the levélkeret screen. */
+    /**
+     * The overview, the points, the unassigned list, or the levélkeret screen, by the visitor's mail
+     * actions on the event.
+     *
+     * @throws PermissionDenied without a mail section on the event, or for the levélkeret without full access
+     */
     public static function render(Event $event): string
     {
+        $rights = self::rights($event);
+        self::gate($rights);
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a read
         $view = isset($_GET['view']) ? sanitize_key(wp_unslash($_GET['view'])) : '';
         if ($view === 'layout') {
-            return self::layout($event);
+            return self::layout($event, $rights);
         }
 
-        $data = self::data($event);
+        $data = self::data($event, $rights);
         $html = '<div class="wrap kalaka-mail-wrap kalaka-mail-event"><h1>' . esc_html($event->name) . '</h1>';
         if ($data['held']) {
             $html .= '<div class="notice notice-warning inline"><p>' . esc_html(Texts::HELD) . '</p></div>';
         }
-        $html .= self::overview($event, $data);
-        $html .= self::points($data);
-        $html .= self::unassigned($data);
-        $html .= self::frame($event);
+        if ($rights['overview']) {
+            $html .= self::overview($event, $data);
+        }
+        if ($rights['view_templates'] || $rights['view_action_mails']) {
+            $html .= self::points($data, $rights);
+        }
+        if ($rights['view_templates']) {
+            $html .= self::unassigned($data, $rights);
+        }
+        if ($rights['full']) {
+            $html .= self::frame($event);
+        }
 
         return $html . '</div>';
+    }
+
+    /**
+     * The current user's mail rights on the event (`Mail\Api\MailAccess`).
+     *
+     * @return array{full: bool, overview: bool, view_templates: bool, edit_templates: bool,
+     *     view_action_mails: bool, edit_action_mails: bool}
+     */
+    private static function rights(Event $event): array
+    {
+        return (new MailAccess())->rights(get_current_user_id(), $event->id);
+    }
+
+    /**
+     * @param array{full: bool, overview: bool, view_templates: bool, edit_templates: bool,
+     *     view_action_mails: bool, edit_action_mails: bool} $rights
+     * @throws PermissionDenied without any mail section on the event
+     */
+    private static function gate(array $rights): void
+    {
+        if (!$rights['full'] && !$rights['overview'] && !$rights['view_templates'] && !$rights['view_action_mails']) {
+            throw new PermissionDenied();
+        }
     }
 
     /**
@@ -64,18 +107,21 @@ final class EventPage
      */
     public static function config(Event $event): array
     {
-        $data = self::data($event);
+        $rights = self::rights($event);
+        self::gate($rights);
+        $data = self::data($event, $rights);
 
         return [
             'event' => $event->id,
             'rest' => '/kalaka-admin/v1',
-            'bodies' => array_map(static fn (MailBodyInfo $body): array => [
+            // The choose dialog's bodies are an action-mail edit act; a viewer gets none.
+            'bodies' => $rights['edit_action_mails'] ? array_map(static fn (MailBodyInfo $body): array => [
                 'id' => $body->id,
                 'label' => self::bodyLabel($body, $data['bodies']),
             ], array_values(array_filter(
                 $data['bodies'],
                 static fn (MailBodyInfo $body): bool => $body->status === 'publish'
-            ))),
+            ))) : [],
             'batches' => array_map(static fn (BatchInfo $batch): array => [
                 'id' => $batch->id,
                 'subject' => (string) $batch->subject,
@@ -137,8 +183,9 @@ final class EventPage
             ],
             'reminder' => $data['reminder'],
             'urls' => [
-                'layout' => self::layoutUrl($event),
-                'sender' => admin_url('admin.php?page=' . MailPages::siteSlug()),
+                // Both are full access's screens; a grantee gets no link to either (D10, D15).
+                'layout' => $rights['full'] ? self::layoutUrl($event) : '',
+                'sender' => $rights['full'] ? admin_url('admin.php?page=' . MailPages::siteSlug()) : '',
             ],
         ];
     }
@@ -213,16 +260,24 @@ final class EventPage
      * „Küldési pontok”: one line per point: the point, its template's subject, status, levélkeret use and last
      * change, the switch, and the acts. A filled point offers „Szerkesztés” and the X; an empty one „Sablon
      * kiválasztása” and „Új sablon” (the owner's flow: after the X, the two buttons again). [UNAPPROVED N1300]
+     * A template viewer (D3) sees the template columns only, no switch and no acts; an action-mail viewer
+     * (D5) sees the switch disabled and the reminder settings (its dialog then only shows the moments), and
+     * only the edit action (D6, full access included) gets the acts.
      *
      * @param array<string, mixed> $data see `data()`
+     * @param array{full: bool, overview: bool, view_templates: bool, edit_templates: bool,
+     *     view_action_mails: bool, edit_action_mails: bool} $rights
      */
-    private static function points(array $data): string
+    private static function points(array $data, array $rights): string
     {
         $html = '<h2>' . esc_html(Texts::SECTION_POINTS) . '</h2>';
         $html .= '<div class="kalaka-mail-panel kalaka-mail-panel--table">';
         $html .= '<table class="kalaka-mail-table kalaka-mail-points"><thead><tr>';
         $columns = [Texts::POINT_COLUMN, Texts::TEMPLATE_COLUMN, Texts::TEMPLATE_STATUS, Texts::USES_FRAME,
-            Texts::MODIFIED, Texts::SWITCH_COLUMN];
+            Texts::MODIFIED];
+        if ($rights['view_action_mails']) {
+            $columns[] = Texts::SWITCH_COLUMN;
+        }
         foreach ($columns as $word) {
             $html .= '<th scope="col">' . esc_html($word) . '</th>';
         }
@@ -245,13 +300,19 @@ final class EventPage
             } else {
                 $html .= self::templateCells($body);
             }
-            $html .= self::cell(Texts::SWITCH_COLUMN, self::toggle($mail, $data));
-            $html .= '<td class="kalaka-mail-acts"><span class="kalaka-mail-buttons">'
-                . ($mail->key === \Kalaka\Mail\Api\PaymentReminder::KEY ? self::reminderSettingsButton() : '')
-                . ($body === null
+            if ($rights['view_action_mails']) {
+                $html .= self::cell(Texts::SWITCH_COLUMN, self::toggle($mail, $data, $rights));
+            }
+            $acts = '';
+            if ($mail->key === \Kalaka\Mail\Api\PaymentReminder::KEY && $rights['view_action_mails']) {
+                $acts .= self::reminderSettingsButton();
+            }
+            if ($rights['edit_action_mails']) {
+                $acts .= $body === null
                     ? self::chooseButton($mail) . self::newButton($mail)
-                    : self::editButton($body) . self::removeButton($mail))
-                . '</span></td>';
+                    : self::editButton($body) . self::removeButton($mail);
+            }
+            $html .= '<td class="kalaka-mail-acts"><span class="kalaka-mail-buttons">' . $acts . '</span></td>';
             $html .= '</tr>';
         }
 
@@ -290,13 +351,16 @@ final class EventPage
      * an act was refused. [UNAPPROVED N1292 N1301]
      *
      * @param array<string, mixed> $data see `data()`
+     * @param array{full: bool, overview: bool, view_templates: bool, edit_templates: bool,
+     *     view_action_mails: bool, edit_action_mails: bool} $rights
      */
-    private static function toggle(ActionMailSetting $mail, array $data): string
+    private static function toggle(ActionMailSetting $mail, array $data, array $rights): string
     {
         $switch = $data['switches'][$mail->key] ?? [
             'can' => ['enable' => false, 'switch_off' => false],
         ];
-        $allowed = $mail->enabled ? $switch['can']['switch_off'] : $switch['can']['enable'];
+        $allowed = $rights['edit_action_mails']
+            && ($mail->enabled ? $switch['can']['switch_off'] : $switch['can']['enable']);
         $classes = 'components-form-toggle' . ($mail->enabled ? ' is-checked' : '') . ($allowed ? '' : ' is-disabled');
 
         return '<span class="' . $classes . '">'
@@ -377,12 +441,17 @@ final class EventPage
      * (`POST …/mail/templates`) and opens its editor. [UNAPPROVED N1304]
      *
      * @param array<string, mixed> $data see `data()`
+     * @param array{full: bool, overview: bool, view_templates: bool, edit_templates: bool,
+     *     view_action_mails: bool, edit_action_mails: bool} $rights
      */
-    private static function unassigned(array $data): string
+    private static function unassigned(array $data, array $rights): string
     {
         $html = '<div class="kalaka-mail-heading"><h2>' . esc_html(Texts::SECTION_UNASSIGNED) . '</h2>'
-            . '<button type="button" class="button button-compact" data-kalaka-new-unassigned>'
-            . esc_html(Texts::NEW_TEMPLATE) . '</button></div>';
+            . ($rights['edit_templates']
+                ? '<button type="button" class="button button-compact" data-kalaka-new-unassigned>'
+                    . esc_html(Texts::NEW_TEMPLATE) . '</button>'
+                : '')
+            . '</div>';
         $html .= '<div class="kalaka-mail-panel kalaka-mail-panel--table">';
         $html .= '<table class="kalaka-mail-table kalaka-mail-unassigned"><thead><tr>';
         foreach ([Texts::TEMPLATE_COLUMN, Texts::TEMPLATE_STATUS, Texts::USES_FRAME, Texts::MODIFIED] as $word) {
@@ -399,7 +468,8 @@ final class EventPage
             }
             $any = true;
             $html .= '<tr>' . self::templateCells($body);
-            $html .= '<td class="kalaka-mail-acts"><span class="kalaka-mail-buttons">' . self::editButton($body)
+            $html .= '<td class="kalaka-mail-acts"><span class="kalaka-mail-buttons">'
+                . ($rights['edit_templates'] ? self::editButton($body) : '')
                 . '</span></td>';
             $html .= '</tr>';
         }
@@ -425,9 +495,17 @@ final class EventPage
      * „Levélkeret”: a plain code editor on half the screen (the other half is the roadmap's preview), the whole width
      * below 782 px; no help line (owner 2026-11-28). [UNAPPROVED N1308]
      */
-    private static function layout(Event $event): string
+    /**
+     * @param array{full: bool, overview: bool, view_templates: bool, edit_templates: bool,
+     *     view_action_mails: bool, edit_action_mails: bool} $rights
+     * @throws PermissionDenied without full access: the levélkeret stays full access's, also for reading (D10)
+     */
+    private static function layout(Event $event, array $rights): string
     {
-        $data = self::data($event);
+        if (!$rights['full']) {
+            throw new PermissionDenied();
+        }
+        $data = self::data($event, $rights);
         $html = '<div class="wrap kalaka-mail-wrap kalaka-mail-event"><h1>' . esc_html(Texts::LAYOUT_TITLE) . '</h1>';
         $html .= '<p><a href="' . esc_url(self::pageUrl($event)) . '">' . esc_html(Texts::BACK_TO_PAGE) . '</a></p>';
         $html .= '<div class="kalaka-mail-layout">';
@@ -442,8 +520,12 @@ final class EventPage
     }
 
     /**
-     * Every read the page lays out, one round: the settings, the bodies and their facts, the counts, the queues.
+     * Every read the page lays out, one round, for the sections the rights allow: the settings, the bodies
+     * and their facts, the counts, the queues. A section's read runs only with its right, so nothing the
+     * visitor may not see is read onto the page (the layout's html only for full access, D10).
      *
+     * @param array{full: bool, overview: bool, view_templates: bool, edit_templates: bool,
+     *     view_action_mails: bool, edit_action_mails: bool} $rights
      * @return array{mails: list<ActionMailSetting>, layoutHtml: string, bodies: list<MailBodyInfo>,
      *     bodiesById: array<int, MailBodyInfo>,
      *     points: array<string, array{template: ?MailBodyInfo, wired: bool}>,
@@ -452,38 +534,47 @@ final class EventPage
      *         switch_off: ?array{code: string, message: string}}, enable_unavailable: ?string}>,
      *     stats: EventMailStats, held: bool, troubled: list<TroubledDelivery>,
      *     batches: list<BatchInfo>, canClear: bool,
-     *     reminder: array{enabled: bool, moments: list<array{days_before: int, time: string}>}}
+     *     reminder: array{enabled: bool, can_edit: bool,
+     *         moments: list<array{days_before: int, time: string}>}}
      */
-    private static function data(Event $event): array
+    private static function data(Event $event, array $rights): array
     {
         $actions = new ActionMailSettings();
+        $withSettings = $rights['view_templates'] || $rights['view_action_mails'] || $rights['full'];
         $settings = $actions->ofEvent($event->id);
-        $bodies = (new MailBodies())->ofEvent($event->id);
+        $bodies = $withSettings ? (new MailBodies())->ofEvent($event->id) : [];
         $facts = [];
         $bodiesById = [];
         foreach ($bodies as $body) {
             $facts[$body->id] = $body->facts;
             $bodiesById[$body->id] = $body;
         }
-        $stats = (new MailStats())->ofEvents([$event->id])[$event->id] ?? new EventMailStats();
+        $stats = $rights['overview']
+            ? ((new MailStats())->ofEvents([$event->id])[$event->id] ?? new EventMailStats())
+            : new EventMailStats();
 
         return [
             'mails' => $settings->mails,
-            'layoutHtml' => $settings->layoutHtml,
+            'layoutHtml' => $rights['full'] ? $settings->layoutHtml : '',
             'bodies' => $bodies,
             'bodiesById' => $bodiesById,
             'points' => self::pointFacts($settings->mails, $bodiesById),
-            'switches' => $actions->switchesOf($settings, $event, $facts),
+            'switches' => $withSettings ? $actions->switchesOf($settings, $event, $facts) : [],
             'stats' => $stats,
             'held' => MailHold::isHeld($event),
-            'troubled' => (new Deliveries())->troubled($event->id),
-            'batches' => (new ManualMails())->batches($event->id),
+            'troubled' => $rights['overview'] ? (new Deliveries())->troubled($event->id) : [],
+            'batches' => $rights['overview'] ? (new ManualMails())->batches($event->id) : [],
             // The clear act is offered only while `ClearEventMail` would run, the same check the route's `can` uses;
-            // the use case refuses again. [UNAPPROVED N1284]
-            'canClear' => MailHold::mayClear($event),
+            // the use case refuses again. Clearing stays full access's (D10).
+            'canClear' => $rights['full'] && MailHold::mayClear($event),
             'reminder' => [
-                'enabled' => $settings->mailByKey(\Kalaka\Mail\Api\PaymentReminder::KEY)->enabled,
-                'moments' => (new \Kalaka\Mail\Api\Reminders())->momentsOf($event->id),
+                'enabled' => $rights['view_action_mails']
+                    ? $settings->mailByKey(\Kalaka\Mail\Api\PaymentReminder::KEY)->enabled
+                    : false,
+                'can_edit' => $rights['edit_action_mails'],
+                'moments' => $rights['view_action_mails']
+                    ? (new \Kalaka\Mail\Api\Reminders())->momentsOf($event->id)
+                    : [],
             ],
         ];
     }
